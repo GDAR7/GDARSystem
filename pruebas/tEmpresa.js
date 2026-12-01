@@ -79,7 +79,7 @@ es('Sixto entra a Control de Proyecto',(sx.areas||[]).includes('controlProyecto'
 es('  con los cuatro módulos del recuadro',(sx.areaModules.controlProyecto||[]).join(','),
   'pizarra,avanceMT,dailyReport,recrecimiento');
 es('  y puede editarlos, incluido el tareo',(sx.readOnlyModules||[]).join(','),'');
-es('  sin perder lo que ya tenía',(sx.areaModules.administracion||[]).join(','),'asistencia,tareaje');
+es('  sin perder lo que ya tenía (y con el Resumen Diario)',(sx.areaModules.administracion||[]).join(','),'asistencia,tareaje,resumenTareaje');
 
 console.log('\n== Registro de campo: solo el Parte de Turno ==');
 const campo=['ERV_RO','WIL_VE','EDW_QU','MIS_TE'];

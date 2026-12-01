@@ -53,7 +53,7 @@ const EMPRESA_USERS=A=>[
   {codigo:'ANT_CER',nombre:'Antony Cerquin Z.',cargo:'Ing. Planeamiento',areas:['general','administracion','controlProyecto','controlEquipos','mantenimiento','seguridad','costControl','operaciones','bienestarSocial'],areaModules:{mantenimiento:['masterEquipos'],seguridad:['cursosSeguridad'],operaciones:['parteTurno','planTrabajo','supervision'],bienestarSocial:['viaticos']}},
   {codigo:'J_A_TA',nombre:'Javier Tamara C. ',cargo:'Data Enter - 01',areas:['controlEquipos','controlProyecto','administracion','seguridad'],areaModules:{controlProyecto:['pizarra','recrecimiento'],administracion:['asistencia','resumenTareaje'],seguridad:['cursosSeguridad']},pizarraTabs:[3,4,5]},
   // Del Máster de Equipos solo ve la pestaña de Vencimientos (masterTabs)
-  {codigo:'SIX_GQUI',nombre:'Sixto Quisoccapa G.',cargo:'Lider Control de EQ.',areas:['controlEquipos','administracion','seguridad','controlProyecto','mantenimiento'],areaModules:{administracion:['asistencia','tareaje'],seguridad:['cursosSeguridad'],controlProyecto:['pizarra','avanceMT','dailyReport','recrecimiento'],mantenimiento:['masterEquipos']},masterTabs:['venc']},
+  {codigo:'SIX_GQUI',nombre:'Sixto Quisoccapa G.',cargo:'Lider Control de EQ.',areas:['controlEquipos','administracion','seguridad','controlProyecto','mantenimiento'],areaModules:{administracion:['asistencia','tareaje','resumenTareaje'],seguridad:['cursosSeguridad'],controlProyecto:['pizarra','avanceMT','dailyReport','recrecimiento'],mantenimiento:['masterEquipos']},masterTabs:['venc']},
   {codigo:'MARTONY',nombre:'Antony Martinez',cargo:'Data Enter - 02',areas:['administracion','controlEquipos','controlProyecto','seguridad'],areaModules:{administracion:['asistencia','resumenTareaje','tareaje'],controlProyecto:['recrecimiento','dailyReport'],seguridad:['cursosSeguridad']}},
   {codigo:'PIE_SA',nombre:'Piero Sanchez',cargo:'Control de equipos - 02',areas:['administracion','controlEquipos','seguridad','operaciones'],areaModules:{administracion:['asistencia','resumenTareaje','tareaje'],operaciones:['parteTurno']},readOnlyModules:['tareaje']},
   // Lo mismo que Piero Sanchez y, además, registra el Parte de Turno (con edición)
@@ -75,3 +75,5 @@ const EMPRESA_USERS=A=>[
 // si este archivo no cargara, al menos se ve algo en lugar de un hueco.
 (()=>{const el=document.getElementById('logoEmpresa');
   if(el){el.src=EMPRESA.logo;el.alt=EMPRESA.nombre;}})();
+
+  

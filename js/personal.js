@@ -436,6 +436,8 @@ function calcHoras(e,s){
   const m=(sh*60+sm)-(eh*60+em);if(m<=0)return '—';return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m';}catch{return '—';}
 }
 
+// Devuelve true si trajo asistencia y tareaje de la fecha; false si falló algo
+// (sin señal, sesión vencida…). Quien la llama puede ignorarlo como antes.
 async function loadAsistenciaFecha(fecha){
   try{
     const[asiRes,tarRes]=await Promise.all([
@@ -447,7 +449,15 @@ async function loadAsistenciaFecha(fecha){
       DB.tareaje=DB.tareaje.filter(r=>r.fecha!==fecha);
       DB.tareaje.push(...tarRes.data.map(toCamel));
     }
-  }catch(e){console.warn('[Asistencia]',e);}
+    return !asiRes.error&&!tarRes.error;
+  }catch(e){console.warn('[Asistencia]',e);return false;}
+}
+// Motivo legible de un error de Supabase / de red
+function _tarMotivo(e){
+  const m=String((e&&(e.message||e))||'');
+  if(/fetch|network|conexi|timeout|Load failed/i.test(m))return'Sin conexión a internet (o señal débil)';
+  if(/JWT|jwt|expired|row-level security|permission|401|403/i.test(m))return'La sesión venció o no tiene permiso. Cierre sesión y vuelva a ingresar';
+  return m||'Error desconocido';
 }
 
 // ── ESCÁNER QR ──
@@ -832,15 +842,40 @@ const AM_DIAS_A5=4;
 async function registrarTareoAsistencia(){
   const fecha=document.getElementById('asiDate')?.value||today();
   toast('Cargando asistencia de '+fecha+'...');
-  await loadAsistenciaFecha(fecha);
+  // Sin traer bien la asistencia y el tareaje del día no se sigue: con datos
+  // viejos se crearían tareos duplicados de quienes ya lo tenían.
+  if(!await loadAsistenciaFecha(fecha)){
+    alert('⚠ No se pudo leer la asistencia del '+fecha+' desde el servidor.\n\nRevise la conexión a internet (o cierre sesión y vuelva a ingresar) e intente de nuevo.\n\nNo se registró nada.');
+    return;
+  }
   const asis=DB.asistencia.filter(a=>a.fecha===fecha&&a.horaEntrada);
   if(!asis.length){toast('No hay personal con hora marcada en '+fecha,true);return;}
+  // Personas con hora marcada que no están en la lista cargada (antes salían
+  // como "#151"): se traen del servidor en una sola consulta.
+  const faltan=[...new Set(asis.map(a=>a.personalId).filter(id=>!DB.personal.some(x=>x.id===id)))];
+  if(faltan.length){
+    try{
+      const{data,error}=await supa.from('personal').select('*').in('id',faltan);
+      if(error)throw error;
+      (data||[]).map(toCamel).forEach(p=>{if(!DB.personal.some(x=>x.id===p.id))DB.personal.push(p);});
+    }catch(e){
+      alert('⚠ No se pudo cargar la lista de personal ('+_tarMotivo(e)+').\n\nIntente de nuevo. No se registró nada.');
+      return;
+    }
+  }
   if(!confirm(`Se registrará el tareo (TD/TN/A5) de ${asis.length} persona(s) con hora de entrada del ${fecha}.\n\n¿Continuar?`))return;
-  let ok=0,err=0,a5=0;
+  let ok=0,err=0,a5=0,motivo='';
   const fallidos=[];
+  // Un reintento automático por persona (la señal en obra se corta a ratos)
+  const guardar=async rec=>{
+    let e=await supaUpsert('tareaje',rec);
+    if(e){await new Promise(r=>setTimeout(r,1500));e=await supaUpsert('tareaje',rec);}
+    if(e&&!motivo)motivo=_tarMotivo(e);
+    return e;
+  };
   for(const a of asis){
     const p=DB.personal.find(x=>x.id===a.personalId);
-    if(!p){err++;fallidos.push('#'+a.personalId);continue;}
+    if(!p){err++;fallidos.push('#'+a.personalId+' (no existe en Personal)');continue;}
     const h=parseInt(String(a.horaEntrada).slice(0,2),10);
     const turno=(h>=5&&h<17)?'TD':'TN';
     // Con el tareaje por tramos, tarDiasObraAntes completa con lo no cargado
@@ -855,11 +890,11 @@ async function registrarTareoAsistencia(){
     let e;
     if(existente){
       existente.tipo=tipo;
-      e=await supaUpsert('tareaje',existente);
+      e=await guardar(existente);
     }else{
       const rec={id:nid('tar'),personalId:p.id,fecha,tipo,proy:p.proy||''};
       DB.tareaje.push(rec);
-      e=await supaUpsert('tareaje',rec);
+      e=await guardar(rec);
       if(e)DB.tareaje=DB.tareaje.filter(r=>r!==rec); // no quedó en servidor: retirar copia local
     }
     if(e){err++;fallidos.push(`${p.ape}, ${p.nom}`);}
@@ -869,7 +904,10 @@ async function registrarTareoAsistencia(){
   if(AP==='tareaje')rTareaje();
   const msg=`Tareo registrado: ${ok} ✓${a5?` · ${a5} A5 (ingreso nuevo)`:''}${err?` · ${err} FALLARON`:''}`;
   toast(msg,err>0);
-  if(err)alert('⚠ No se pudo registrar el tareo de:\n\n'+fallidos.join('\n')+'\n\nVuelva a presionar "Registrar Tareo" para reintentar solo los pendientes.');
+  if(err)alert('⚠ No se pudo registrar el tareo de '+err+' persona(s)'
+    +(motivo?'\n\nMotivo: '+motivo:'')
+    +'\n\n'+fallidos.join('\n')
+    +'\n\nVuelva a presionar "Registrar Tareo" para reintentar.');
 }
 
 function _swSelTipo(k){

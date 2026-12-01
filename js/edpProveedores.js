@@ -572,7 +572,7 @@ function rEdpProveedores(){
   const _sim=_mon==='DOLARES'?'US$':_mon==='EUROS'?'€':'S/';
 
   const descRows=[
-    ...D.insumos.map(i=>({desc:`Consumo: ${i.desc} (${_edpFmtDMY(i.fecha)} · ${i.auxCod})`,und:i.und,cant:i.cant,precio:i.precio,total:i.total})),
+    ...D.insumos.map(i=>({grupo:'A',desc:`Consumo: ${i.desc} (${_edpFmtDMY(i.fecha)} · ${i.auxCod})`,und:i.und,cant:i.cant,precio:i.precio,total:i.total})),
     ...(D.horasAtencion>0?[(()=>{
       // El importe sale del cuadro de recursos, que es lo que se imprime.
       // El C.U.H. se prorratea sobre el período del EDP, no sobre el de los
@@ -585,7 +585,7 @@ function rEdpProveedores(){
         ? arCalcular(D.atenciones,_p).total
         : +(D.horasAtencion*_edpTarifaAtencion).toFixed(2);
       const _h=+D.horasAtencion.toFixed(2);
-      return{desc:'Atención mecánica por parte de Ecosermo',und:'hh',cant:_h,
+      return{grupo:'B',desc:'Atención mecánica por parte de Ecosermo',und:'hh',cant:_h,
         precio:_h>0?+(_t/_h).toFixed(4):0,total:+_t.toFixed(2)};
     })()]:[]),
     ..._edpManualRows('desc')
@@ -841,7 +841,7 @@ async function _edpGuardar(){
   const cantEquipo=CQ.total;
   const montoEquipo=+(cantEquipo*tarifa).toFixed(2);
   const descRows=[
-    ...D.insumos.map(i=>({desc:`Consumo: ${i.desc} (${_edpFmtDMY(i.fecha)} · ${i.auxCod})`,und:i.und,cant:i.cant,precio:i.precio,total:i.total})),
+    ...D.insumos.map(i=>({grupo:'A',desc:`Consumo: ${i.desc} (${_edpFmtDMY(i.fecha)} · ${i.auxCod})`,und:i.und,cant:i.cant,precio:i.precio,total:i.total})),
     ...(D.horasAtencion>0?[(()=>{
       // El importe sale del cuadro de recursos, que es lo que se imprime.
       // El C.U.H. se prorratea sobre el período del EDP, no sobre el de los
@@ -854,7 +854,7 @@ async function _edpGuardar(){
         ? arCalcular(D.atenciones,_p).total
         : +(D.horasAtencion*_edpTarifaAtencion).toFixed(2);
       const _h=+D.horasAtencion.toFixed(2);
-      return{desc:'Atención mecánica por parte de Ecosermo',und:'hh',cant:_h,
+      return{grupo:'B',desc:'Atención mecánica por parte de Ecosermo',und:'hh',cant:_h,
         precio:_h>0?+(_t/_h).toFixed(4):0,total:+_t.toFixed(2)};
     })()]:[]),
     ..._edpManualRows('desc')
@@ -1110,8 +1110,24 @@ function _edpDocHtml(eq,H,D,F){
     </tr>`;
   })()}`;
 
-  const filasDesc=F.descRows.length
-    ?F.descRows.map((r,i)=>`<tr>
+  // En la hoja del EDP los descuentos automáticos van resumidos, una línea por
+  // letra, con el monto ya calculado: el detalle está en la hoja "Detalle de
+  // Descuentos" (A. insumos, B. atención mecánica). Así no se ve duplicado.
+  // Los descuentos manuales siguen saliendo uno por uno. Los totales no cambian.
+  const _descResumen=(()=>{
+    const LBL={A:'DESCUENTO A — Insumos suministrados por Ecosermo (ver Detalle de Descuentos)',
+               B:'DESCUENTO B — Atención mecánica por parte de Ecosermo (ver Detalle de Descuentos)'};
+    const out=[],acum={};
+    F.descRows.forEach(r=>{
+      if(!r.grupo||!LBL[r.grupo]){out.push(r);return;}
+      if(!acum[r.grupo]){acum[r.grupo]={desc:LBL[r.grupo],und:'Glb',cant:1,precio:0,total:0};out.push(acum[r.grupo]);}
+      acum[r.grupo].total=+(acum[r.grupo].total+r.total).toFixed(2);
+      acum[r.grupo].precio=acum[r.grupo].total;
+    });
+    return out;
+  })();
+  const filasDesc=_descResumen.length
+    ?_descResumen.map((r,i)=>`<tr>
       <td style="${TD};text-align:center">2.${String(i+1).padStart(2,'0')}</td>
       <td style="${TD}">${r.desc}</td>
       <td style="${TD};text-align:center">${r.und}</td>
@@ -1454,7 +1470,7 @@ function _edpDocumentoHtml(autoPrint){
   const cantEquipo=CQ.total;
   const totEquipo=+(cantEquipo*tarifa).toFixed(2);
   const descRows=[
-    ...D.insumos.map(i=>({desc:`Consumo: ${i.desc} (${_edpFmtDMY(i.fecha)} · ${i.auxCod})`,und:i.und,cant:i.cant,precio:i.precio,total:i.total})),
+    ...D.insumos.map(i=>({grupo:'A',desc:`Consumo: ${i.desc} (${_edpFmtDMY(i.fecha)} · ${i.auxCod})`,und:i.und,cant:i.cant,precio:i.precio,total:i.total})),
     ...(D.horasAtencion>0?[(()=>{
       // El importe sale del cuadro de recursos, que es lo que se imprime.
       // El C.U.H. se prorratea sobre el período del EDP, no sobre el de los
@@ -1467,7 +1483,7 @@ function _edpDocumentoHtml(autoPrint){
         ? arCalcular(D.atenciones,_p).total
         : +(D.horasAtencion*_edpTarifaAtencion).toFixed(2);
       const _h=+D.horasAtencion.toFixed(2);
-      return{desc:'Atención mecánica por parte de Ecosermo',und:'hh',cant:_h,
+      return{grupo:'B',desc:'Atención mecánica por parte de Ecosermo',und:'hh',cant:_h,
         precio:_h>0?+(_t/_h).toFixed(4):0,total:+_t.toFixed(2)};
     })()]:[]),
     ..._edpManualRows('desc')
