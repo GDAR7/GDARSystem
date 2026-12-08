@@ -35,7 +35,7 @@ es('Supabase se creó con la URL de empresa.js',creado.u,SUPA_URL);
 es('  y con su llave',creado.k.startsWith('sb_publishable_'),true);
 
 console.log('\n== Los usuarios siguen intactos ==');
-es('cantidad',USERS.length,22);   // Bella Cruz (BELCRU) salió el 17/11/2026; entró Wendy Velasquez (WEN_VE)
+es('cantidad',USERS.length,22);   // Bella Cruz (BELCRU) salió el 17/11/2026; entró Wendy Velasquez (WEN_VE7)
 const u=c=>USERS.find(x=>x.codigo===c);
 es('el suyo existe',!!u('EIBEL25'),true);
 es('  y ve todas las áreas',u('EIBEL25').areas.length,Object.keys(AREAS).length);
@@ -45,7 +45,7 @@ es('Antony Cerquin conserva su recorte',!!u('ANT_CER').areaModules,true);
 es('Noelia entra a Remuneraciones',u('NOEPAL').areas.includes('remuneraciones'),true);
 es('la supervisión externa sigue limitada',u('CP.BISA_').areas.includes('remuneraciones'),false);
 es('ningún código repetido',new Set(USERS.map(x=>x.codigo)).size,USERS.length);
-es('Wendy ve solo Administración',u('WEN_VE').areas.join(),'administracion');
+es('Wendy ve solo Administración',u('WEN_VE7').areas.join(),'administracion');
 es('todos tienen nombre y cargo',USERS.every(x=>x.nombre&&x.cargo),true);
 
 // ── Permisos: el recorte por módulo solo cuenta dentro de areaModules ──────
