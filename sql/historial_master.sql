@@ -1,9 +1,3 @@
--- ══ MÁSTER DE EQUIPOS · HISTORIAL DE CAMBIOS ═══════════════════════════════
--- Anota cada cambio en las dos tablas del Máster de Equipos:
---   · equipos           (incluye sus documentos e imágenes)
---   · subtipos_equipo
--- Ninguna otra tabla se registra.
---
 -- Lo anota la BASE (un trigger), no la pantalla: no se puede saltar aunque
 -- alguien escriba por fuera del sistema. Por cada cambio guarda:
 --   · en              : cuándo
@@ -14,7 +8,6 @@
 --   · cambios         : en editar, SOLO los campos que cambiaron
 --                       {campo:{antes,despues}}; en crear/eliminar, la fila
 --                       completa. Un guardado sin cambios no anota nada.
---
 -- Solo el administrador (EIBEL25) puede LEERLO, y NADIE puede editarlo ni
 -- borrarlo desde el sistema: no hay políticas de escritura. El trigger
 -- escribe con permisos propios (security definer).
@@ -87,7 +80,6 @@ begin
     return old;
   end if;
 end $$;
-
 drop trigger if exists hm_equipos on public.equipos;
 create trigger hm_equipos
   after insert or update or delete on public.equipos
@@ -97,9 +89,7 @@ drop trigger if exists hm_subtipos on public.subtipos_equipo;
 create trigger hm_subtipos
   after insert or update or delete on public.subtipos_equipo
   for each row execute function public.hm_registrar();
-
 notify pgrst, 'reload schema';
-
 -- ── Comprobación ───────────────────────────────────────────────────────────
 -- Debe devolver los 2 triggers.
 select event_object_table as tabla, trigger_name, string_agg(event_manipulation, ', ') as eventos

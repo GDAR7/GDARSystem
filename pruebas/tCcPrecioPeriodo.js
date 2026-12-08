@@ -124,6 +124,7 @@ es('precio absurdo: rechazado',tabla.find(t=>t.periodo==='2026-09-20').precio,16
 
 console.log('\n== Lista por período (📅) ==');
 ev('_ccpcAbrir()');
+
 const L=nodos.ccpcOverlay.innerHTML;
 es('muestra los 12 períodos del año',(L.match(/onchange="_ccpcGuardar\('2026-\d\d-20',this\.value\)"/g)||[]).length,12);
 es('marca el período en pantalla',/Octubre 2026 <span[^>]*>◀ en pantalla/.test(L),true);

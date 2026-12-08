@@ -30,3 +30,4 @@ select count(*) filter (where creado_en is not null) as con_hora,
        count(*) filter (where creado_en is null)     as sin_hora,
        count(*)                                      as total
 from public.ventas;
+
