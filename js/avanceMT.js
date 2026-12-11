@@ -658,6 +658,13 @@ function _amtSemBar(opts){
     ${opts.cap!==false?`<div style="width:1px;height:18px;background:var(--border)"></div>
     <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap">Cap. m³/viaje</span>
     <input type="number" min="1" step="0.5" value="${_amtCapM3}" onchange="_amtSetCap(this.value)" style="${inpS};width:58px" title="Capacidad de carga por viaje en m³">`:''}
+    ${opts.destino?`<div style="width:1px;height:18px;background:var(--border)"></div>
+    <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap">Destino</span>
+    <button id="amtDstBtn" onclick="_amtOpenDstFilter()" title="Elija uno o varios destinos" style="font-size:.72rem;padding:.2rem .55rem;border-radius:5px;border:1px solid ${_amtOdDestinos.size?'#06b6d4':'var(--border)'};background:var(--panel2);color:${_amtOdDestinos.size?'#06b6d4':'var(--text)'};cursor:pointer;min-width:150px;max-width:260px;text-align:left;display:flex;align-items:center;gap:.4rem">
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_amtOdDestinos.size===0?'Todos':_amtOdDestinos.size===1?_amtOdH([..._amtOdDestinos][0]):_amtOdDestinos.size+' destinos'}</span>
+      <span style="font-size:.6rem;color:var(--muted2)">▾</span>
+      ${_amtOdDestinos.size?'<span onclick="event.stopPropagation();_amtOdDestinos.clear();_amtRender()" style="font-size:.65rem;color:#ef4444" title="Limpiar">✕</span>':''}
+    </button>`:''}
     ${opts.guardia?`<div style="width:1px;height:18px;background:var(--border)"></div>
     <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap">Guardia</span>
     <select onchange="_amtOpGuardia=this.value;_amtRender()" style="${inpS};border-color:${_amtOpGuardia?'#06b6d4':'var(--border)'};cursor:pointer" title="Guardia registrada en el parte diario">
@@ -1207,12 +1214,61 @@ function _amtRenderSemMatriz(body){
 }
 
 // ── TAB 8: ORIGEN → DESTINO (viajes que salen de cada frente, con material) ──
+// Filtro de destino (uno o varios; vacío = todos). Totales, porcentajes y Excel
+// se calculan solo con lo que queda a la vista.
+let _amtOdDestinos=new Set();
+let _amtDstDropEl=null;
+const _amtOdDst=v=>v.destino||'(sin destino)';
+// Destinos de la semana con sus viajes. Los ya marcados siguen en la lista
+// aunque esa semana no tengan viajes, para poder desmarcarlos.
+function _amtOdDstLista(){
+  const{fIni,fFin}=_amtSemInfo();
+  const n={};_amtOdDestinos.forEach(d=>n[d]=0);
+  _amtSemViajes(fIni,fFin).forEach(v=>{const d=_amtOdDst(v);n[d]=(n[d]||0)+v.cant;});
+  return Object.keys(n).sort((a,b)=>a.localeCompare(b,'es')).map(d=>({destino:d,viajes:n[d]}));
+}
+function _amtOdDstMarcar(d){
+  if(d==null)_amtOdDestinos.clear();
+  else if(_amtOdDestinos.has(d))_amtOdDestinos.delete(d);
+  else _amtOdDestinos.add(d);
+  _amtRender();
+}
+function _amtOpenDstFilter(){
+  if(_amtDstDropEl){_amtDstDropEl._cerrar();return;}
+  const div=document.createElement('div');
+  div.style.cssText='position:fixed;z-index:99990;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:.4rem .35rem;box-shadow:0 8px 32px rgba(0,0,0,.55);width:290px;max-height:320px;overflow-y:auto;font-family:inherit';
+  const pintar=()=>{
+    const lista=_amtOdDstLista();
+    const fila=(txt,n,on,ix)=>`<div data-ix="${ix}" style="display:flex;align-items:center;gap:9px;padding:.28rem .45rem;border-radius:6px;cursor:pointer;font-size:.72rem;${on&&ix>=0?'background:rgba(6,182,212,.12);color:#06b6d4;font-weight:700':'color:var(--text);font-weight:500'}">
+      <input type="checkbox" ${on?'checked':''} tabindex="-1" style="flex:0 0 15px;width:15px;height:15px;margin:0;pointer-events:none;accent-color:#06b6d4">
+      <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${_amtOdH(txt)}">${_amtOdH(txt)}</span>
+      ${ix>=0?`<span style="font-family:monospace;font-size:.66rem;color:var(--muted2)">${n.toLocaleString()} v</span>`:''}</div>`;
+    div.innerHTML=`<div style="border-bottom:1px solid var(--border);padding-bottom:.25rem;margin-bottom:.2rem">${fila('Todos los destinos',0,!_amtOdDestinos.size,-1)}</div>`
+      +lista.map((x,i)=>fila(x.destino,x.viajes,_amtOdDestinos.has(x.destino),i)).join('');
+    div.querySelectorAll('[data-ix]').forEach(el=>{el.onclick=()=>{
+      const i=+el.dataset.ix, y=div.scrollTop;
+      _amtOdDstMarcar(i<0?null:lista[i].destino);pintar();div.scrollTop=y;
+    };});
+  };
+  const fuera=e=>{if(!div.contains(e.target)&&!e.target.closest('#amtDstBtn'))div._cerrar();};
+  div._cerrar=()=>{div.remove();_amtDstDropEl=null;document.removeEventListener('click',fuera,true);};
+  pintar();
+  document.body.appendChild(div);_amtDstDropEl=div;
+  const b=document.getElementById('amtDstBtn');
+  const r=b?b.getBoundingClientRect():{top:100,left:100,bottom:130};
+  const alto=div.offsetHeight;
+  div.style.left=Math.max(5,Math.min(r.left,window.innerWidth-295))+'px';
+  div.style.top=(r.bottom+4+alto>window.innerHeight?Math.max(5,r.top-alto-4):r.bottom+4)+'px';
+  document.addEventListener('click',fuera,true);
+}
 function _amtRenderSemOrigen(body){
   const info=_amtSemInfo();
   const{fIni,fFin,rango}=info;
   const TH=_AMT_TH,TD=_AMT_TD;
   // Origen: campo del viaje; si falta, se toma el inicio del tramo
-  const vs=_amtSemViajes(fIni,fFin).map(v=>({...v,ori:_amtOdOri(v)}));
+  const vs=_amtSemViajes(fIni,fFin).filter(v=>!_amtOdDestinos.size||_amtOdDestinos.has(_amtOdDst(v)))
+    .map(v=>({...v,ori:_amtOdOri(v)}));
+  const dstTxt=[..._amtOdDestinos].join(', ');
   _amtOdRutas=[];
 
   // grupos[origen] = {m3,viajes,vd,vn, rutas:{destino||material:{destino,material,m3,viajes,vd,vn}}}
@@ -1222,7 +1278,7 @@ function _amtRenderSemOrigen(body){
     const g=grupos[v.ori];
     g.m3+=v.m3;g.viajes+=v.cant;
     if(v.noche)g.vn+=v.cant;else g.vd+=v.cant;
-    const dst=v.destino||'(sin destino)';
+    const dst=_amtOdDst(v);
     const mat=v.material||'(sin material)';
     const k=dst+'||'+mat;
     if(!g.rutas[k])g.rutas[k]={destino:dst,material:mat,m3:0,viajes:0,vd:0,vn:0};
@@ -1277,7 +1333,7 @@ function _amtRenderSemOrigen(body){
   _amtSemExportData={
     name:'origen_destino_'+fIni+'.xlsx',
     aoa:[
-      ['ORIGEN → DESTINO — '+rango],
+      ['ORIGEN → DESTINO — '+rango+(dstTxt?' — Destino: '+dstTxt:'')],
       ['Origen','Destino','Material','Viajes','☀ Día','🌙 Noche','m³','% del origen'],
       ...origenes.flatMap(ori=>{
         const g=grupos[ori];
@@ -1289,7 +1345,7 @@ function _amtRenderSemOrigen(body){
     ]
   };
 
-  body.innerHTML=_amtSemBar({rango})+`
+  body.innerHTML=_amtSemBar({rango,destino:true})+`
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;margin-bottom:.9rem">
     ${_amtKpi('Orígenes / Frentes','<b style="font-size:1.3rem">'+origenes.length+'</b>','#f97316')}
     ${_amtKpi('Viajes de la Semana','<b style="font-size:1.3rem">'+totalViajes.toLocaleString()+'</b>','#3b82f6')}
@@ -1309,9 +1365,9 @@ function _amtRenderSemOrigen(body){
         <th style="${TH};text-align:right">m³</th>
         <th style="${TH};text-align:left">% del origen</th>
       </tr></thead>
-      <tbody>${filas||`<tr><td colspan="7" style="text-align:center;padding:2.5rem;color:var(--muted2);font-size:.85rem">Sin viajes registrados en esta semana (${rango})</td></tr>`}</tbody>
+      <tbody>${filas||`<tr><td colspan="7" style="text-align:center;padding:2.5rem;color:var(--muted2);font-size:.85rem">Sin viajes ${dstTxt?'hacia '+_amtOdH(dstTxt):'registrados'} en esta semana (${rango})</td></tr>`}</tbody>
       ${origenes.length?`<tfoot><tr style="background:var(--panel2);border-top:2px solid var(--border)">
-        <td colspan="3" style="${TD};font-size:.65rem;font-weight:700;color:var(--muted2);text-transform:uppercase;text-align:right">TOTAL GENERAL</td>
+        <td colspan="3" style="${TD};font-size:.65rem;font-weight:700;color:var(--muted2);text-transform:uppercase;text-align:right">${dstTxt?'TOTAL FILTRADO':'TOTAL GENERAL'}</td>
         <td style="${TD};text-align:right;font-family:monospace;font-weight:900;color:#3b82f6">${totalViajes.toLocaleString()}</td>
         <td style="${TD}"></td>
         <td style="${TD};text-align:right;font-family:monospace;font-weight:900;color:var(--ctl)">${_amtFmt1(totalM3)}</td>
