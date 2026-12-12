@@ -137,6 +137,33 @@ ev('_rhgExcel()');
 es('descarga con nombre de las fechas',aviso,'✓ Excel descargado: histograma_personal_2026-10-12_2026-10-18.xlsx');
 es('PDF: fondo del gráfico blanco',/\.graf\{background:#fff/.test(fs.readFileSync(R+'js/rosterHistograma.js','utf8')),true);
 
+console.log('\n== Vista Por cargo ==');
+ev("_rhgDesde='2026-10-12';_rhgHasta='2026-10-18';_rhgGuardia='';_rhgCargos.clear();_rhgSetVista('cargo')");
+es('selector Total / Por cargo',/_rhgSetVista\('total'\)/.test(H())&&/_rhgSetVista\('cargo'\)/.test(H()),true);
+es('cargos ordenados por personal en obra',ev('_rhgUlt.grupos.join()'),'ING. RESIDENTE,OP. EXCAVADORA,OP. VOLQUETE');
+es('13/10 por cargo (el DL a mano no cuenta)',ev("JSON.stringify(_rhgUlt.filas[1].g)"),
+  '{"ING. RESIDENTE":{"dia":1,"noche":0},"OP. EXCAVADORA":{"dia":3,"noche":0},"OP. VOLQUETE":{"dia":0,"noche":2}}');
+es('la suma por cargo cuadra con el total de cada día',ev("_rhgUlt.filas.every(f=>Object.values(f.g).reduce((s,v)=>s+v.dia+v.noche,0)===f.obra)"),true);
+es('tabla Promedio por cargo',/Promedio por cargo en el rango/.test(H())&&/Máximo en un día/.test(H()),true);
+es('aclara los colores',/color fuerte = turno día, claro = turno noche/.test(H()),true);
+// Más de 10 cargos: los 10 con más personal y el resto en OTROS
+const extra=[];for(let i=0;i<11;i++)extra.push({id:100+i,ape:'Q'+i,nom:'Y',est:'Activo',guardia:'C',cargo:'CARGO '+String.fromCharCode(65+i)});
+ev('DB.personal.push(...'+JSON.stringify(extra)+');rRosterHistograma()');
+es('con 14 cargos: 10 aparte + OTROS',ev('_rhgUlt.grupos.length+" · "+_rhgUlt.grupos.at(-1)'),'11 · OTROS');
+es('OTROS junta los 4 restantes',ev('_rhgUlt.resGrupos.at(-1).cargos.length'),4);
+es('y no se pierde gente',ev("_rhgUlt.filas.every(f=>Object.values(f.g).reduce((s,v)=>s+v.dia+v.noche,0)===f.obra)"),true);
+es('el color claro de la noche',ev("_rhgClaro('#2563eb',.55)"),'#9db9f6');
+// Excel en esta vista: tercera hoja con su gráfico
+const z2=Buffer.from(ev('_rhgXlsxBytes(_rhgUlt)'));
+const zip2={};p=0;
+while(z2.readUInt32LE(p)===0x04034b50){const tam=z2.readUInt32LE(p+18),nl=z2.readUInt16LE(p+26);zip2[z2.slice(p+30,p+30+nl).toString()]=z2.slice(p+30+nl,p+30+nl+tam).toString();p+=30+nl+tam;}
+es('Excel: hoja Por cargo con gráfico',/name="Por cargo"/.test(zip2['xl/workbook.xml'])&&!!zip2['xl/charts/chart3.xml']&&/sheet3\.xml/.test(zip2['[Content_Types].xml']),true);
+es('Excel: Total en obra = suma de la fila',/<f>SUM\(C4:X4\)<\/f>/.test(zip2['xl/worksheets/sheet3.xml']),true);
+es('Excel: barras lado a lado, 2 series por cargo',/<c:grouping val="clustered"\/>/.test(zip2['xl/charts/chart3.xml'])&&(zip2['xl/charts/chart3.xml'].match(/<c:ser>/g)||[]).length,22);
+es('Excel: dice qué cargos van en OTROS',/OTROS = CARGO/.test(zip2['xl/worksheets/sheet3.xml']),true);
+ev("DB.personal=DB.personal.filter(p=>p.id<100);_rhgSetVista('total')");
+es('vista Total: sin hoja Por cargo',!/Por cargo/.test(Buffer.from(ev('_rhgXlsxBytes(_rhgUlt)')).toString('latin1').match(/<sheets>.*<\/sheets>/)[0]),true);
+
 console.log('\n== index.html ==');
 const IX=fs.readFileSync(R+'index.html','utf8');
 es('botón de la pestaña',/id="rosterTabBtn-hist"/.test(IX),true);

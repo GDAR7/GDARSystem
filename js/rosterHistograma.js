@@ -21,6 +21,19 @@ const _RHG_MAX_DIAS=370;
 const _RHG_COL={dia:'#10b981',noche:'#818cf8',libre:'#64748b',aus:'#ef4444',tot:'#f59e0b'};
 const _rhgEsc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const _rhgCargoDe=p=>(p.cargo||'Sin cargo').toUpperCase().trim();
+// Vista "Por cargo": una barra por cargo en cada día, apilada día (color
+// fuerte) / noche (el mismo color, claro). Se muestran los 10 cargos con más
+// personal en obra del rango; el resto se junta en OTROS.
+let _rhgVista='total';
+const _RHG_TOP=10;
+const _RHG_PALETA=['#2563eb','#f59e0b','#10b981','#ef4444','#8b5cf6','#06b6d4','#f97316','#ec4899','#84cc16','#a16207'];
+const _RHG_OTROS='OTROS';
+const _rhgColorGrupo=(g,i)=>g===_RHG_OTROS?'#64748b':_RHG_PALETA[i%_RHG_PALETA.length];
+// Mezcla un color con blanco (k = 0..1): el tono claro del turno noche
+function _rhgClaro(hex,k){
+  const n=parseInt(hex.slice(1),16),m=c=>Math.round(c+(255-c)*k);
+  return'#'+[m(n>>16),m((n>>8)&255),m(n&255)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
 
 // Lunes de la semana de hoy (con today(), la fecha que usa todo el sistema)
 function _rhgLunesHoy(){return _rosterLunes(new Date(today()+'T12:00:00'));}
@@ -62,18 +75,42 @@ function _rhgDatos(){
     if(!h||+o.id>+h.id)ovr.set(k,o);
   });
   const filas=dias.map(d=>{
-    const f={fecha:d,dow:_rosterDia(d),sem:_rhgSemana(d),dia:0,noche:0,libre:0,aus:0};
+    const f={fecha:d,dow:_rosterDia(d),sem:_rhgSemana(d),dia:0,noche:0,libre:0,aus:0,porCargo:{}};
     personas.forEach(p=>{
       const o=ovr.get((+p.id)+'|'+d);
       const t=o?o.tipo:_rosterTipoPersona(d,_rosterGetCfg(p.guardia),p.id);
       if(!t)return;
+      const enObra=_ROSTER_OBRA.includes(t);
       if(t==='TN')f.noche++;
-      else if(_ROSTER_OBRA.includes(t))f.dia++;
+      else if(enObra)f.dia++;
       else if(t==='D'||t==='DL')f.libre++;
       else if(_ROSTER_AUS.includes(t))f.aus++;
+      if(enObra){
+        const c=_rhgCargoDe(p),pc=f.porCargo[c]||(f.porCargo[c]={dia:0,noche:0});
+        if(t==='TN')pc.noche++;else pc.dia++;
+      }
     });
     f.obra=f.dia+f.noche;
     return f;
+  });
+  // Cargos ordenados por personal en obra del rango: los 10 primeros van
+  // aparte y el resto se suma en OTROS
+  const totCargo={};
+  filas.forEach(f=>Object.entries(f.porCargo).forEach(([c,v])=>{totCargo[c]=(totCargo[c]||0)+v.dia+v.noche;}));
+  const orden=Object.keys(totCargo).sort((a,b)=>totCargo[b]-totCargo[a]||a.localeCompare(b,'es'));
+  const top=orden.slice(0,_RHG_TOP);
+  const enTop=new Set(top);
+  const grupos=orden.length>top.length?[...top,_RHG_OTROS]:top;
+  filas.forEach(f=>{
+    f.g={};grupos.forEach(g=>{f.g[g]={dia:0,noche:0};});
+    Object.entries(f.porCargo).forEach(([c,v])=>{const g=enTop.has(c)?c:_RHG_OTROS;f.g[g].dia+=v.dia;f.g[g].noche+=v.noche;});
+  });
+  const resGrupos=grupos.map((g,i)=>{
+    const v=filas.map(f=>f.g[g].dia+f.g[g].noche),n=filas.length||1;
+    return{grupo:g,color:_rhgColorGrupo(g,i),
+      cargos:g===_RHG_OTROS?orden.filter(c=>!enTop.has(c)):[g],
+      promDia:filas.reduce((a,f)=>a+f.g[g].dia,0)/n,promNoche:filas.reduce((a,f)=>a+f.g[g].noche,0)/n,
+      prom:v.reduce((a,b)=>a+b,0)/n,max:v.length?Math.max(...v):0};
   });
   // Semanas: se agrupan por el lunes de cada fecha
   const semanas=[];
@@ -93,7 +130,7 @@ function _rhgDatos(){
   });
   const v=filas.map(f=>f.obra);
   const iMax=v.indexOf(Math.max(...v)),iMin=v.indexOf(Math.min(...v));
-  return{dias,filas,semanas,personas:personas.length,
+  return{dias,filas,semanas,personas:personas.length,grupos,resGrupos,
     cargos:[...new Set(todas.filter(p=>!_rhgGuardia||p.guardia===_rhgGuardia).map(_rhgCargoDe))].sort((a,b)=>a.localeCompare(b,'es')),
     prom:v.length?v.reduce((a,b)=>a+b,0)/v.length:0,
     max:filas[iMax]||null,min:filas[iMin]||null,
@@ -105,6 +142,19 @@ function _rhgDMY(iso){const[y,m,d]=iso.split('-');return`${d}/${m}/${y}`;}
 function _rhgFiltroTxt(){
   return[_rhgGuardia?'Guardia '+_rhgGuardia:'Todas las guardias',
     _rhgCargos.size?'Cargos: '+[..._rhgCargos].join(', '):'Todos los cargos'].join(' · ');
+}
+function _rhgSetVista(v){_rhgVista=v==='cargo'?'cargo':'total';rRosterHistograma();}
+// Tabla resumen por cargo (vista Por cargo); claro=true para el PDF
+function _rhgTablaCargos(D,claro){
+  const td='padding:.35rem .6rem;text-align:right',tdl='padding:.35rem .6rem;text-align:left';
+  const filas=D.resGrupos.map(r=>`<tr>
+      <td style="${tdl};font-weight:700;white-space:nowrap" title="${_rhgEsc(r.cargos.join(', '))}"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${r.color};margin-right:.4rem;vertical-align:-1px"></span>${_rhgEsc(r.grupo)}${r.grupo===_RHG_OTROS?` <span style="font-weight:400;font-size:.62rem;opacity:.75">(${r.cargos.length} cargos)</span>`:''}</td>
+      <td style="${td}">${_rhgF1(r.promDia)}</td><td style="${td}">${_rhgF1(r.promNoche)}</td>
+      <td style="${td};font-weight:800">${_rhgF1(r.prom)}</td><td style="${td}">${r.max}</td></tr>`).join('');
+  const th=claro?'':'background:var(--panel2);font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted2)';
+  return`<table style="width:100%;border-collapse:collapse;font-size:.74rem;font-variant-numeric:tabular-nums">
+    <thead><tr style="${th}"><th style="${tdl}">Cargo</th><th style="${td}">Prom. turno día</th><th style="${td}">Prom. turno noche</th><th style="${td}">Prom. en obra</th><th style="${td}">Máximo en un día</th></tr></thead>
+    <tbody>${filas||'<tr><td colspan="5" style="padding:1rem;text-align:center">Sin personal en obra en el rango</td></tr>'}</tbody></table>`;
 }
 
 function rRosterHistograma(){
@@ -150,6 +200,10 @@ function rRosterHistograma(){
         <span style="font-size:.6rem;color:var(--muted2)">▾</span>
         ${nC?'<span onclick="event.stopPropagation();_rhgCargos.clear();rRosterHistograma()" style="font-size:.65rem;color:#ef4444" title="Limpiar">✕</span>':''}
       </button>
+      <div style="width:1px;height:18px;background:var(--border)"></div>
+      <span style="${lblS}">Vista</span>
+      <div style="display:flex;gap:.2rem">${[['total','Total'],['cargo','Por cargo']].map(([k,l])=>{const on=_rhgVista===k;
+        return`<button onclick="_rhgSetVista('${k}')" style="font-size:.72rem;padding:.22rem .6rem;border-radius:6px;cursor:pointer;font-weight:700;border:1px solid ${on?'#06b6d4':'var(--border)'};background:${on?'rgba(6,182,212,.15)':'var(--panel)'};color:${on?'#06b6d4':'var(--muted2)'}">${l}</button>`;}).join('')}</div>
       <button onclick="_rhgExcel()" style="margin-left:auto;background:#166534;color:#fff;border:none;border-radius:7px;padding:.32rem .9rem;font-size:.78rem;font-weight:700;cursor:pointer">📊 Excel</button>
       <button onclick="_rhgPdf()" style="background:#1e3a5f;color:#fff;border:none;border-radius:7px;padding:.32rem .9rem;font-size:.78rem;font-weight:700;cursor:pointer">🖨️ PDF</button>
     </div>
@@ -162,11 +216,14 @@ function rRosterHistograma(){
     ${D.cortado?`<div style="font-size:.7rem;color:#f59e0b;margin-bottom:.5rem">Se muestran solo los primeros ${_RHG_MAX_DIAS} días del rango.</div>`:''}
     <div class="card" style="margin-bottom:.9rem;border:1px solid var(--border)">
       <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.4rem;padding:.6rem .9rem 0">
-        <span style="font-size:.78rem;font-weight:800;color:var(--text)">Personal en obra por día · ${_rhgDMY(D.dias[0])} al ${_rhgDMY(D.dias[D.dias.length-1])}</span>
-        <span style="font-size:.64rem;color:var(--muted)">Programado en el Roster · no es la asistencia real · Turno día incluye DLT y A5</span>
+        <span style="font-size:.78rem;font-weight:800;color:var(--text)">Personal en obra por día${_rhgVista==='cargo'?' y cargo':''} · ${_rhgDMY(D.dias[0])} al ${_rhgDMY(D.dias[D.dias.length-1])}</span>
+        <span style="font-size:.64rem;color:var(--muted)">${_rhgVista==='cargo'?'Cada barra es un cargo: color fuerte = turno día, claro = turno noche · ':''}Programado en el Roster · no es la asistencia real · Turno día incluye DLT y A5</span>
       </div>
-      <div style="height:340px;position:relative;padding:.4rem .7rem .7rem"><canvas id="rhgChart"></canvas></div>
+      <div style="height:${_rhgVista==='cargo'?400:340}px;position:relative;padding:.4rem .7rem .7rem"><canvas id="rhgChart"></canvas></div>
     </div>
+    ${_rhgVista==='cargo'?`<div class="card" style="padding:0;border:1px solid var(--border);margin-bottom:.9rem">
+      <div style="padding:.5rem .8rem;font-size:.7rem;font-weight:800;color:var(--text)">Promedio por cargo en el rango${D.grupos.includes(_RHG_OTROS)?` <span style="font-weight:400;color:var(--muted2)">· los ${_RHG_TOP} cargos con más personal; el resto va en OTROS</span>`:''}</div>
+      <div class="tbl-wrap">${_rhgTablaCargos(D,false)}</div></div>`:''}
     <div class="card" style="padding:0;border:1px solid var(--border)">
       <div class="tbl-wrap">
       <table style="width:100%;border-collapse:collapse;font-size:.74rem;font-variant-numeric:tabular-nums">
@@ -188,6 +245,7 @@ function _rhgConfig(D,claro){
   const hoy=today();
   const T=claro?{txt:'#334155',tot:'#0f172a',sep:'rgba(71,85,105,.55)',sem:'#b45309',grid:'rgba(100,116,139,.22)',dom:'#dc2626',hoy:'#b45309',fondo:'#ffffff'}
                :{txt:'#8b93a7',tot:'#cbd5e1',sep:'rgba(148,163,184,.45)',sem:'#f59e0b',grid:'rgba(139,147,167,.12)',dom:'#f87171',hoy:'#f59e0b',fondo:null};
+  const porCargo=_rhgVista==='cargo';
   const semanas={
     id:'rhgSemanas',
     beforeDraw(ch){
@@ -197,11 +255,16 @@ function _rhgConfig(D,claro){
     afterDatasetsDraw(ch){
       const{ctx,chartArea:a,scales:{x}}=ch;
       ctx.save();
-      // total encima de cada barra (si caben)
+      // total del día encima de su barra (o de su grupo de barras, en la vista por cargo)
       if(D.filas.length<=70){
         ctx.font='700 10px sans-serif';ctx.fillStyle=T.tot;ctx.textAlign='center';
-        const m=ch.getDatasetMeta(1);
-        D.filas.forEach((f,i)=>{if(!f.obra||!m.data[i])return;ctx.fillText(f.obra,m.data[i].x,m.data[i].y-4);});
+        const metas=ch.data.datasets.map((_,k)=>ch.getDatasetMeta(k)).filter(m=>!m.hidden);
+        D.filas.forEach((f,i)=>{
+          if(!f.obra)return;
+          let y=Infinity;
+          metas.forEach(m=>{const el=m.data[i];if(el&&ch.data.datasets[m.index].data[i]>0)y=Math.min(y,el.y);});
+          if(y<Infinity)ctx.fillText(f.obra,x.getPixelForValue(i),y-4);
+        });
       }
       // separador de semana antes de cada lunes y su etiqueta
       ctx.font='700 10px sans-serif';ctx.textAlign='left';
@@ -220,7 +283,12 @@ function _rhgConfig(D,claro){
     type:'bar',
     data:{
       labels:D.filas.map(f=>[_rosterFmt(f.fecha),_DN[f.dow]]),
-      datasets:[
+      datasets:porCargo
+        // dos series por cargo (día y noche) en la misma pila = una barra por cargo
+        ?D.resGrupos.flatMap(r=>[
+          {label:r.grupo,data:D.filas.map(f=>f.g[r.grupo].dia),backgroundColor:r.color,stack:r.grupo,turno:'día'},
+          {label:r.grupo+' · noche',data:D.filas.map(f=>f.g[r.grupo].noche),backgroundColor:_rhgClaro(r.color,.55),stack:r.grupo,turno:'noche'}])
+        :[
         {label:'Turno día',data:D.filas.map(f=>f.dia),backgroundColor:_RHG_COL.dia+'CC',borderRadius:2,stack:'s'},
         {label:'Turno noche',data:D.filas.map(f=>f.noche),backgroundColor:_RHG_COL.noche+'CC',borderRadius:2,stack:'s'}
       ]
@@ -229,8 +297,12 @@ function _rhgConfig(D,claro){
       responsive:!claro,maintainAspectRatio:false,animation:false,
       layout:{padding:{top:34}},
       plugins:{
-        legend:{position:'bottom',labels:{color:T.txt,font:{size:10},boxWidth:12}},
+        legend:{position:'bottom',labels:{color:T.txt,font:{size:10},boxWidth:12,
+          // en la vista por cargo, una sola entrada por cargo (la del turno día)
+          filter:(it,data)=>!porCargo||data.datasets[it.datasetIndex].turno==='día'},
+          ...(porCargo?{onClick:()=>{}}:{})},
         tooltip:{callbacks:{
+          label:c=>porCargo?`${c.dataset.stack} · turno ${c.dataset.turno}: ${c.parsed.y}`:`${c.dataset.label}: ${c.parsed.y}`,
           title:it=>{const f=D.filas[it[0].dataIndex];return`${_DN[f.dow]} ${_rhgDMY(f.fecha)} · Sem ${f.sem}`;},
           footer:it=>{const f=D.filas[it[0].dataIndex];return`En obra: ${f.obra}\nDía libre: ${f.libre}\nAusencias: ${f.aus}`;}
         }}
@@ -253,8 +325,9 @@ function _rhgDibujar(D){
 function _rhgImagenClara(D){
   if(typeof Chart==='undefined')return'';
   const cv=document.createElement('canvas');
-  cv.width=1500;cv.height=520;
-  cv.style.cssText='position:fixed;left:-99999px;top:0;width:1500px;height:520px';
+  const alto=_rhgVista==='cargo'?600:520;
+  cv.width=1500;cv.height=alto;
+  cv.style.cssText=`position:fixed;left:-99999px;top:0;width:1500px;height:${alto}px`;
   document.body.appendChild(cv);
   let img='';
   try{const ch=new Chart(cv,_rhgConfig(D,true));img=ch.toBase64Image('image/png');ch.destroy();}
@@ -369,8 +442,8 @@ function _rhgGrafXml(o){
 <c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1300" b="1"/></a:pPr><a:r><a:rPr lang="es-PE" sz="1300" b="1"><a:solidFill><a:srgbClr val="0F172A"/></a:solidFill></a:rPr><a:t>${_rhgX(o.titulo)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
 <c:autoTitleDeleted val="0"/>
 <c:plotArea><c:layout/>
-<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>${barras}
-<c:gapWidth val="45"/><c:overlap val="100"/><c:axId val="5001"/><c:axId val="5002"/></c:barChart>
+<c:barChart><c:barDir val="col"/><c:grouping val="${o.agrupado?'clustered':'stacked'}"/><c:varyColors val="0"/>${barras}
+<c:gapWidth val="${o.agrupado?70:45}"/><c:overlap val="${o.agrupado?0:100}"/><c:axId val="5001"/><c:axId val="5002"/></c:barChart>
 ${linea}
 <c:catAx><c:axId val="5001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>
 <c:numFmt formatCode="${o.cat.ejeFmt||'General'}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>
@@ -486,6 +559,29 @@ function _rhgXlsxBytes(D){
     barras:[{nom:'Prom. turno día',col:'E',color:'10B981',vals:D.semanas.map(s=>+s.promDia.toFixed(6)),fmt:'0.0'},{nom:'Prom. turno noche',col:'F',color:'818CF8',vals:D.semanas.map(s=>+s.promNoche.toFixed(6)),fmt:'0.0'}],
     total:{nom:'Prom. en obra',col:'G',vals:D.semanas.map(s=>+s.prom.toFixed(6)),fmt:'0.0'}});
   const anchoG=Math.max(14,Math.min(30,Math.ceil(D.filas.length*0.55)));
+  // ── Por cargo (solo en esa vista): dos columnas por cargo, día y noche; el
+  // total del día es la suma de la fila. Gráfico con barras lado a lado (Excel
+  // no tiene barras agrupadas y apiladas a la vez).
+  const conCargo=_rhgVista==='cargo'&&D.resGrupos.length>0;
+  let hoja3=null,g3=null,ancho3=null,dib3=null;
+  if(conCargo){
+    const H3='Por cargo',G=D.resGrupos,nc=2+G.length*2,cT=_rhgCol(nc);
+    const enc=['Fecha','Día',...G.flatMap(r=>[r.grupo+' · día',r.grupo+' · noche']),'Total en obra'].map(v=>({v,s:1}));
+    const datos=D.filas.map((f,i)=>{const r=R0+i;return[{v:_rhgSerial(f.fecha),s:2},{v:_DN[f.dow],s:7},
+      ...G.flatMap(g=>[{v:f.g[g.grupo].dia,s:3},{v:f.g[g.grupo].noche,s:3}]),{f:`SUM(C${r}:${_rhgCol(nc-1)}${r})`,v:f.obra,s:9}];});
+    const pie3=(lbl,fn,F)=>[{v:lbl,s:8},{v:'',s:8},...Array.from({length:G.length*2+1},(_,k)=>{const c=_rhgCol(2+k);
+      const vals=D.filas.map(f=>k===G.length*2?f.obra:f.g[G[k>>1].grupo][k%2?'noche':'dia']);
+      return{f:`${F}(${c}${R0}:${c}${R1})`,v:fn(vals),s:4};})];
+    const notaOtros=D.grupos.includes(_RHG_OTROS)?' · OTROS = '+G[G.length-1].cargos.join(', '):'';
+    hoja3=[[{v:tit,s:5}],[{v:sub+notaOtros,s:6}],enc,...datos,pie3('Promedio',prom,'AVERAGE'),pie3('Máximo',a=>Math.max(...a),'MAX')];
+    ancho3=[12,7,...G.flatMap(()=>[11,11]),12];
+    g3=_rhgGrafXml({hoja:H3,titulo:'Personal en obra por día y cargo (color fuerte = día, claro = noche)',rh:3,r0:R0,r1:R1,agrupado:true,
+      cat:{tipo:'num',col:'A',vals:D.filas.map(f=>_rhgSerial(f.fecha)),fmt:'dd/mm/yyyy',ejeFmt:'dd/mm'},
+      barras:G.flatMap((g,k)=>[
+        {nom:g.grupo+' · día',col:_rhgCol(2+k*2),color:g.color.slice(1).toUpperCase(),vals:D.filas.map(f=>f.g[g.grupo].dia)},
+        {nom:g.grupo+' · noche',col:_rhgCol(3+k*2),color:_rhgClaro(g.color,.55).slice(1).toUpperCase(),vals:D.filas.map(f=>f.g[g.grupo].noche)}])});
+    dib3=_rhgDibujoXml(0,R1+3,Math.max(16,Math.min(40,Math.ceil(D.filas.length*G.length*0.12))),R1+3+26);
+  }
   const NS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const rel=(id,tipo,dest)=>`<Relationship Id="${id}" Type="${NS}/${tipo}" Target="${dest}"/>`;
   const rels=x=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${x}</Relationships>`;
@@ -495,12 +591,12 @@ function _rhgXlsxBytes(D){
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
 ${ov('xl/workbook.xml','officedocument.spreadsheetml.sheet.main+xml')}${ov('xl/worksheets/sheet1.xml','officedocument.spreadsheetml.worksheet+xml')}${ov('xl/worksheets/sheet2.xml','officedocument.spreadsheetml.worksheet+xml')}
 ${ov('xl/styles.xml','officedocument.spreadsheetml.styles+xml')}${ov('xl/drawings/drawing1.xml','officedocument.drawing+xml')}${ov('xl/drawings/drawing2.xml','officedocument.drawing+xml')}
-${ov('xl/charts/chart1.xml','officedocument.drawingml.chart+xml')}${ov('xl/charts/chart2.xml','officedocument.drawingml.chart+xml')}</Types>`],
+${ov('xl/charts/chart1.xml','officedocument.drawingml.chart+xml')}${ov('xl/charts/chart2.xml','officedocument.drawingml.chart+xml')}${conCargo?ov('xl/worksheets/sheet3.xml','officedocument.spreadsheetml.worksheet+xml')+ov('xl/drawings/drawing3.xml','officedocument.drawing+xml')+ov('xl/charts/chart3.xml','officedocument.drawingml.chart+xml'):''}</Types>`],
     ['_rels/.rels',rels(rel('rId1','officeDocument','xl/workbook.xml'))],
     ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${NS}"><bookViews><workbookView/></bookViews>
-<sheets><sheet name="${H1}" sheetId="1" r:id="rId1"/><sheet name="${H2}" sheetId="2" r:id="rId2"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
-    ['xl/_rels/workbook.xml.rels',rels(rel('rId1','worksheet','worksheets/sheet1.xml')+rel('rId2','worksheet','worksheets/sheet2.xml')+rel('rId3','styles','styles.xml'))],
+<sheets><sheet name="${H1}" sheetId="1" r:id="rId1"/><sheet name="${H2}" sheetId="2" r:id="rId2"/>${conCargo?'<sheet name="Por cargo" sheetId="3" r:id="rId4"/>':''}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+    ['xl/_rels/workbook.xml.rels',rels(rel('rId1','worksheet','worksheets/sheet1.xml')+rel('rId2','worksheet','worksheets/sheet2.xml')+rel('rId3','styles','styles.xml')+(conCargo?rel('rId4','worksheet','worksheets/sheet3.xml'):''))],
     ['xl/styles.xml',_RHG_ESTILOS],
     ['xl/worksheets/sheet1.xml',_rhgHoja(dia,[12,7,9,11,12,11,10,11],3,true)],
     ['xl/worksheets/sheet2.xml',_rhgHoja(sem,[11,12,12,7,14,15,14,10,10],3,true)],
@@ -511,7 +607,13 @@ ${ov('xl/charts/chart1.xml','officedocument.drawingml.chart+xml')}${ov('xl/chart
     ['xl/drawings/_rels/drawing1.xml.rels',rels(rel('rId1','chart','../charts/chart1.xml'))],
     ['xl/drawings/_rels/drawing2.xml.rels',rels(rel('rId1','chart','../charts/chart2.xml'))],
     ['xl/charts/chart1.xml',g1],
-    ['xl/charts/chart2.xml',g2]
+    ['xl/charts/chart2.xml',g2],
+    ...(conCargo?[
+      ['xl/worksheets/sheet3.xml',_rhgHoja(hoja3,ancho3,3,true)],
+      ['xl/worksheets/_rels/sheet3.xml.rels',rels(rel('rId1','drawing','../drawings/drawing3.xml'))],
+      ['xl/drawings/drawing3.xml',dib3],
+      ['xl/drawings/_rels/drawing3.xml.rels',rels(rel('rId1','chart','../charts/chart3.xml'))],
+      ['xl/charts/chart3.xml',g3]]:[])
   ]);
 }
 function _rhgExcel(){
@@ -538,9 +640,10 @@ function _rhgPdf(){
     table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #cbd5e1;padding:3px 6px;text-align:right}
     th{background:#e2e8f0;text-transform:uppercase;font-size:9px}td:nth-child(-n+2),th:nth-child(-n+2){text-align:left}
   </style></head><body>
-    <h1>Histograma de personal en obra (programado)</h1>
-    <div class="sub">${_rhgDMY(D.dias[0])} al ${_rhgDMY(D.dias[D.dias.length-1])} · ${_rhgEsc(_rhgFiltroTxt())} · Promedio ${_rhgF1(D.prom)} personas/día · Máximo ${D.max?D.max.obra:'—'} · Mínimo ${D.min?D.min.obra:'—'}</div>
+    <h1>Histograma de personal en obra${_rhgVista==='cargo'?' por cargo':''} (programado)</h1>
+    <div class="sub">${_rhgDMY(D.dias[0])} al ${_rhgDMY(D.dias[D.dias.length-1])} · ${_rhgEsc(_rhgFiltroTxt())} · Promedio ${_rhgF1(D.prom)} personas/día · Máximo ${D.max?D.max.obra:'—'} · Mínimo ${D.min?D.min.obra:'—'}${_rhgVista==='cargo'?' · Cada barra es un cargo: color fuerte = turno día, claro = turno noche':''}</div>
     ${img?`<div class="graf"><img src="${img}"></div>`:''}
+    ${_rhgVista==='cargo'?`<div style="margin-bottom:8px">${_rhgTablaCargos(D,true)}</div>`:''}
     <table><thead><tr><th>Semana</th><th>Fechas</th><th>Prom. turno día</th><th>Prom. turno noche</th><th>Prom. en obra</th><th>Máximo</th><th>Mínimo</th></tr></thead><tbody>${filas}</tbody></table>
   </body></html>`;
   const w=window.open('','_blank');
