@@ -1010,6 +1010,7 @@
     <button id="rosterTabBtn-fbnv" onclick="_rosterTab('fbnv')" style="background:transparent;color:var(--muted2);border:none;border-radius:7px 7px 0 0;padding:.4rem 1rem;font-size:.78rem;font-weight:700;cursor:pointer">🛡️ Guardias FBNV</button>
     <button id="rosterTabBtn-turno" onclick="_rosterTab('turno')" style="background:transparent;color:var(--muted2);border:none;border-radius:7px 7px 0 0;padding:.4rem 1rem;font-size:.78rem;font-weight:700;cursor:pointer">👷 Por turno</button>
     <button id="rosterTabBtn-trans" onclick="_rosterTab('trans')" style="background:transparent;color:var(--muted2);border:none;border-radius:7px 7px 0 0;padding:.4rem 1rem;font-size:.78rem;font-weight:700;cursor:pointer">🚐 Transporte</button>
+    <button id="rosterTabBtn-hist" onclick="_rosterTab('hist')" style="background:transparent;color:var(--muted2);border:none;border-radius:7px 7px 0 0;padding:.4rem 1rem;font-size:.78rem;font-weight:700;cursor:pointer">📶 Histograma</button>
   </div>
   <div id="rosterBody"></div>
   <div id="gdRosBody" style="display:none"></div>
@@ -1017,6 +1018,8 @@
   <div id="rtnBody" style="display:none"></div>
   <!-- Capacidad de transporte por turno, según el Roster (js/rosterTransporte.js) -->
   <div id="rtBody" style="display:none"></div>
+  <!-- Personal en obra por día, programado, con filtros de fecha, guardia y cargo (js/rosterHistograma.js) -->
+  <div id="rhgBody" style="display:none"></div>
 </div>
 
 <!-- RESUMEN DIARIO TAREAJE – página completa -->
@@ -3423,7 +3426,7 @@
 <script src="js/empresa.js?v=15"></script>
 <script src="js/config.js?v=61"></script>
 <script src="js/utils.js?v=45"></script>
-<script src="js/personal.js?v=31"></script>
+<script src="js/personal.js?v=32"></script>
 <script src="js/asistenciaCargo.js?v=10"></script>
 <script src="js/rosterTransporte.js?v=3"></script>
 <script src="js/planilla.js?v=29"></script>
@@ -3440,6 +3443,7 @@
 <script src="js/cursosSeguridad.js?v=3"></script>
 <script src="js/guardiasFbnv.js?v=22"></script>
 <script src="js/rosterTurnos.js?v=2"></script>
+<script src="js/rosterHistograma.js?v=1"></script>
 <script src="js/combustible.js?v=12"></script>
 <script src="js/requerimientos.js?v=24"></script>
 <script src="js/reembolsables_otros.js?v=20"></script>

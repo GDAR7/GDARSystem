@@ -1,0 +1,123 @@
+// RR.HH. · Roster de Guardias · pestaña 📶 Histograma.
+// Personas en obra por día según lo programado (TD + DLT + A5 = turno día,
+// TN = turno noche), con semanas de lunes a domingo, filtros de fecha, guardia
+// y cargo, y Excel. Tiene que cuadrar con la fila TD + TN · TOTAL del Cronograma.
+const fs=require('fs'),vm=require('vm');
+const R='c:/Users/LENOVO/OneDrive/Documents/GitHub/GDARSystem/';
+let ok=0,mal=0;
+const es=(l,g,e)=>{const b=String(g)===String(e);b?ok++:mal++;
+  console.log((b?'  OK  ':'  MAL ')+l.padEnd(62)+'= '+g+(b?'':'  (esperado '+e+')'));};
+
+// Ciclo 14 + 7. A de día y B de noche desde el 01/10 (trabajan del 01 al 14,
+// descansan del 15 al 21); C de día desde el 08/10.
+const personal=[];
+let id=1;
+const alta=(n,guardia,cargo,extra)=>{for(let i=0;i<n;i++)personal.push({id:id++,ape:'P'+id,nom:'X',est:'Activo',guardia,cargo,...(extra||{})});};
+alta(3,'A','OP. EXCAVADORA');      // 1-3
+alta(2,'B','OP. VOLQUETE');        // 4-5
+alta(2,'C','ING. RESIDENTE');      // 6-7
+alta(1,'A','PEON',{est:'Cesado'}); // 8: no cuenta
+alta(1,null,'PEON');               // 9: sin guardia, no cuenta
+const DB={personal,proyectos:[],
+  rosterConfig:[{id:1,guardia:'A',fechaInicio:'2026-10-01',turno:'DIA',activo:true},
+                {id:2,guardia:'B',fechaInicio:'2026-10-01',turno:'NOCHE',activo:true},
+                {id:3,guardia:'C',fechaInicio:'2026-10-08',turno:'DIA',activo:true}],
+  personalRosterCfg:[],
+  rosterOvr:[
+    {id:1,personalId:1,fecha:'2026-10-14',tipo:'A5'},
+    {id:2,personalId:2,fecha:'2026-10-14',tipo:'DM'},
+    {id:3,personalId:3,fecha:'2026-10-14T00:00:00+00:00',tipo:'F'},
+    {id:4,personalId:4,fecha:'2026-10-14',tipo:'P'},
+    {id:9,personalId:6,fecha:'2026-10-13',tipo:'DL'},   // repetido: vale el de id más alto
+    {id:5,personalId:6,fecha:'2026-10-13',tipo:'TN'}
+  ]};
+
+const nodos={};
+const Nodo=id=>({id,innerHTML:'',textContent:'',value:'',style:{},
+  appendChild(){},remove(){},addEventListener(){},querySelector(){return null;},querySelectorAll(){return [];}});
+const nodo=id=>nodos[id]||(nodos[id]=Nodo(id));
+let hojas={},archivo=null;
+const ctx=vm.createContext({
+  DB,console,Date,Math,Number,String,Object,Array,JSON,Set,Map,isFinite,parseInt,parseFloat,Promise,setTimeout,clearTimeout,
+  document:{getElementById:nodo,createElement:()=>Nodo('tmp'),addEventListener(){},querySelector:()=>null,querySelectorAll:()=>[],body:{appendChild(){}}},
+  window:{location:{href:'https://ecosermo.gdarei.com/index.html'},open:()=>null},
+  localStorage:{getItem:()=>null,setItem(){},removeItem(){}},
+  toast:()=>{},today:()=>'2026-10-14',
+  supa:{from(){return {select:async()=>({data:[]}),upsert:async()=>({})};}},
+  EMPRESA:{nombre:'ECOSERMO'},nid:()=>1,syncSheet(){},supaUpsert:async()=>null,supaDelete:async()=>{},confirm:()=>true,
+  XLSX:{utils:{aoa_to_sheet:aoa=>({aoa}),book_new:()=>({}),book_append_sheet:(wb,ws,n)=>{hojas[n]=ws.aoa;}},writeFile:(wb,n)=>{archivo=n;}}
+});
+for(const f of ['personal.js','guardiasFbnv.js','rosterHistograma.js'])
+  vm.runInContext(fs.readFileSync(R+'js/'+f,'utf8'),ctx,{filename:f});
+const ev=x=>vm.runInContext(x,ctx);
+const dia=f=>ev(`_rhgUlt.filas.find(x=>x.fecha==='${f}')`);
+const txt=f=>{const x=dia(f);return`día ${x.dia} · noche ${x.noche} · libre ${x.libre} · aus ${x.aus}`;};
+
+console.log('\n== La pestaña ==');
+ev("_rhgDesde='2026-10-05';_rhgHasta='2026-10-25';_rosterTab('hist')");
+const H=()=>nodos.rhgBody.innerHTML;
+es('se muestra y oculta las otras',nodos.rhgBody.style.display+'|'+nodos.rosterBody.style.display+'|'+nodos.rtnBody.style.display,'|none|none');
+es('filtros de fecha, guardia y cargo',/_rhgSet\('desde'/.test(H())&&/_rhgSet\('hasta'/.test(H())&&/_rhgSet\('guardia'/.test(H())&&/id="rhgCargoBtn"/.test(H()),true);
+es('aclara que es lo programado',/Programado en el Roster/.test(H()),true);
+es('KPI con borde en los 4 lados',(H().match(/border:1px solid #[0-9a-f]{6};border-top:3px/g)||[]).length,4);
+es('21 días del rango',ev('_rhgUlt.filas.length'),21);
+
+console.log('\n== Conteo por día ==');
+es('14/10: A5 al día, DM/F/P ausencias, B noche, C día',txt('2026-10-14'),'día 3 · noche 1 · libre 0 · aus 3');
+es('13/10: el cambio repetido toma el de id más alto (DL)',txt('2026-10-13'),'día 4 · noche 2 · libre 1 · aus 0');
+es('18/10: A y B descansan, C trabaja',txt('2026-10-18'),'día 2 · noche 0 · libre 5 · aus 0');
+es('cesados y sin guardia no cuentan',ev('_rhgUlt.personas'),7);
+// Cuadra con la jornada programada que usan Guardias FBNV y Por turno
+const obraFbnv=f=>ev(`Object.values(_gdTiposRoster('${f}')).filter(t=>_ROSTER_OBRA.includes(t)).length`);
+es('cuadra con el programado del 14/10 y 18/10',[obraFbnv('2026-10-14'),obraFbnv('2026-10-18')].join(','),[dia('2026-10-14').obra,dia('2026-10-18').obra].join(','));
+
+console.log('\n== Semanas de lunes a domingo ==');
+es('3 semanas',ev('_rhgUlt.semanas.map(s=>s.sem+":"+s.desde+"→"+s.hasta).join(" | ")'),
+  '41:2026-10-05→2026-10-11 | 42:2026-10-12→2026-10-18 | 43:2026-10-19→2026-10-25');
+const s42=ev('_rhgUlt.semanas[1]');
+es('sem 42: máximo, mínimo y promedio',s42.max+' / '+s42.min+' / '+s42.prom.toFixed(2),'7 / 2 / 3.57');
+ev("_rhgDesde='2026-10-08';_rhgHasta='2026-10-14';rRosterHistograma()");
+es('semana incompleta: se marca con sus días',ev('_rhgUlt.semanas.map(s=>s.n).join(",")'),'4,3');
+es('y la tabla lo avisa',/\(4 d\)/.test(H()),true);
+
+console.log('\n== Filtros ==');
+ev("_rhgDesde='2026-10-05';_rhgHasta='2026-10-25';_rhgGuardia='B';rRosterHistograma()");
+es('Guardia B: solo noche',txt('2026-10-13'),'día 0 · noche 2 · libre 0 · aus 0');
+es('la lista de cargos sigue a la guardia',ev('_rhgUlt.cargos.join()'),'OP. VOLQUETE');
+ev("_rhgGuardia='';_rhgMarcar('ING. RESIDENTE');_rhgMarcar('OP. VOLQUETE')");
+es('dos cargos a la vez',ev('_rhgUlt.personas')+' · '+txt('2026-10-12'),'4 · día 2 · noche 2 · libre 0 · aus 0');
+es('el botón dice cuántos',/2 cargos/.test(H()),true);
+es('la lista muestra todos los cargos',ev('_rhgUlt.cargos.length'),3);
+ev("_rhgMarcar('OP. VOLQUETE')");
+es('desmarcar quita solo ese',ev('_rhgUlt.personas'),2);
+ev("_rhgMarcar(null)");
+es('Todos vuelve a todo',ev('_rhgUlt.personas'),7);
+
+console.log('\n== Fechas ==');
+ev("_rhgSet('hasta','2026-10-01')");
+es('hasta antes de desde: se iguala',ev('_rhgHasta'),'2026-10-05');
+ev("_rhgSet('desde','2026-10-20')");
+es('desde después de hasta: 5 semanas',ev('_rhgDesde+"→"+_rhgHasta'),'2026-10-20→2026-11-23');
+ev('_rhgSemanas(4)');
+es('4 sem desde el lunes de hoy',ev('_rhgDesde+"→"+_rhgHasta'),'2026-10-12→2026-11-08');
+ev('_rhgMover(7)');
+es('▶ corre una semana',ev('_rhgDesde+"→"+_rhgHasta'),'2026-10-19→2026-11-15');
+ev("_rhgDesde='2025-01-01';_rhgHasta='2027-12-31';rRosterHistograma()");
+es('rango muy largo: se corta y avisa',ev('_rhgUlt.filas.length')+' · '+/primeros 370 días/.test(H()),'370 · true');
+
+console.log('\n== Excel ==');
+ev("_rhgDesde='2026-10-12';_rhgHasta='2026-10-18';_rhgGuardia='A';rRosterHistograma();_rhgExcel()");
+es('archivo',archivo,'histograma_personal_2026-10-12_2026-10-18.xlsx');
+es('hojas por día y por semana',Object.keys(hojas).join(),'Por día,Por semana');
+es('el título dice el filtro',/Guardia A · Todos los cargos$/.test(hojas['Por día'][0][0]),true);
+es('fila del 14/10',hojas['Por día'][4].join('|'),'14/10/2026|MI|42|1|0|1|0|2');
+es('fila de la semana',hojas['Por semana'][2].slice(0,4).join('|'),'42|12/10/2026|18/10/2026|7');
+
+console.log('\n== index.html ==');
+const IX=fs.readFileSync(R+'index.html','utf8');
+es('botón de la pestaña',/id="rosterTabBtn-hist"/.test(IX),true);
+es('contenedor',/id="rhgBody"/.test(IX),true);
+es('el script carga después de personal.js',IX.indexOf('<script src="js/rosterHistograma.js')>IX.indexOf('<script src="js/personal.js'),true);
+
+console.log('\n'+(mal?'✗ '+mal+' FALLAS':'OK todo bien')+'  ·  '+ok+'/'+(ok+mal));
+process.exit(mal?1:0);
