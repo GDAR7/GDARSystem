@@ -8,7 +8,7 @@ const SRC=fs.readFileSync(R+'js/avanceMT.js','utf8');
 const tramo=(a,b)=>SRC.slice(SRC.indexOf(a),SRC.indexOf(b));
 const ctx={console,Math,JSON,Object,Array,String,Number,Set,Date,parseFloat,
   localStorage:{getItem:()=>null,setItem(){}},today:()=>'2026-10-14',
-  _AMT_TH:'',_AMT_TD:'',_amtCapM3:12,_amtMatFiltro:new Set(),_amtMatOk:m=>!!m,
+  _AMT_TH:'',_AMT_TD:'',_amtCapM3:12,_amtMatFiltro:new Set(),_amtOdDestinos:new Set(),_amtMatOk:m=>!!m,
   _amtFmt1:n=>(+n).toFixed(1),_amtKpi:(l,v)=>`<kpi>${l}|${v}</kpi>`,
   DB:{partes:[
     {fecha:'2026-10-12',turno:'Día',guardia:'A',op:'ANA',viajes:[{cant:5,material:'X'}]},

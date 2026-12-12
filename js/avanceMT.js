@@ -621,14 +621,16 @@ function _amtSemInfo(offsetDias){
   return{fechas,fIni:fechas[0].iso,fFin:fechas[6].iso,rango:`${fechas[0].dm} → ${fechas[6].dm}`};
 }
 
-// Viajes de la semana aplanados (aplica filtro de material)
-function _amtSemViajes(fIni,fFin){
+// Viajes de la semana aplanados (aplica filtro de material y de frente/destino).
+// sinFrente=true ignora el filtro de frente (para armar la lista del propio filtro).
+function _amtSemViajes(fIni,fFin,sinFrente){
   const out=[];
   (DB.partes||[]).forEach(function(p){
     if(!p.fecha||p.fecha<fIni||p.fecha>fFin)return;
     const noche=/noche/i.test(p.turno||'');
     (p.viajes||[]).forEach(function(v){
       if(_amtMatFiltro.size&&!_amtMatFiltro.has(v.material))return;
+      if(!sinFrente&&_amtOdDestinos.size&&!_amtOdDestinos.has(v.destino||'(sin destino)'))return;
       const cant=parseFloat(v.cant)||0;if(!cant)return;
       // Sin material = traslado de un frente a otro → cuenta el viaje pero NO el volumen
       out.push({fecha:p.fecha,noche,guardia:String(p.guardia||'').trim().toUpperCase(),origen:v.origen||'',destino:v.destino||'',material:v.material||'',cant,m3:_amtMatOk(v.material)?cant*_amtCapM3:0,eqId:p.eqId,op:p.op||p.operador||'',tramoId:v.tramoId||null});
@@ -658,10 +660,10 @@ function _amtSemBar(opts){
     ${opts.cap!==false?`<div style="width:1px;height:18px;background:var(--border)"></div>
     <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap">Cap. m³/viaje</span>
     <input type="number" min="1" step="0.5" value="${_amtCapM3}" onchange="_amtSetCap(this.value)" style="${inpS};width:58px" title="Capacidad de carga por viaje en m³">`:''}
-    ${opts.destino?`<div style="width:1px;height:18px;background:var(--border)"></div>
-    <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap">Destino</span>
-    <button id="amtDstBtn" onclick="_amtOpenDstFilter()" title="Elija uno o varios destinos" style="font-size:.72rem;padding:.2rem .55rem;border-radius:5px;border:1px solid ${_amtOdDestinos.size?'#06b6d4':'var(--border)'};background:var(--panel2);color:${_amtOdDestinos.size?'#06b6d4':'var(--text)'};cursor:pointer;min-width:150px;max-width:260px;text-align:left;display:flex;align-items:center;gap:.4rem">
-      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_amtOdDestinos.size===0?'Todos':_amtOdDestinos.size===1?_amtOdH([..._amtOdDestinos][0]):_amtOdDestinos.size+' destinos'}</span>
+    ${opts.destino!==false?`<div style="width:1px;height:18px;background:var(--border)"></div>
+    <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap">Frente / Destino</span>
+    <button id="amtDstBtn" onclick="_amtOpenDstFilter()" title="Elija uno o varios frentes" style="font-size:.72rem;padding:.2rem .55rem;border-radius:5px;border:1px solid ${_amtOdDestinos.size?'#06b6d4':'var(--border)'};background:var(--panel2);color:${_amtOdDestinos.size?'#06b6d4':'var(--text)'};cursor:pointer;min-width:150px;max-width:260px;text-align:left;display:flex;align-items:center;gap:.4rem">
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_amtOdDestinos.size===0?'Todos':_amtOdDestinos.size===1?_amtOdH([..._amtOdDestinos][0]):_amtOdDestinos.size+' frentes'}</span>
       <span style="font-size:.6rem;color:var(--muted2)">▾</span>
       ${_amtOdDestinos.size?'<span onclick="event.stopPropagation();_amtOdDestinos.clear();_amtRender()" style="font-size:.65rem;color:#ef4444" title="Limpiar">✕</span>':''}
     </button>`:''}
@@ -681,7 +683,10 @@ function _amtSemBar(opts){
 function _amtSemExport(){
   if(!_amtSemExportData||!_amtSemExportData.aoa){toast('Nada que exportar',true);return;}
   if(typeof XLSX==='undefined'){toast('Librería Excel no disponible',true);return;}
-  const ws=XLSX.utils.aoa_to_sheet(_amtSemExportData.aoa);
+  const aoa=_amtSemExportData.aoa.slice();
+  // Deja constancia del filtro de frentes en el título (Origen→Destino ya lo trae)
+  if(_amtOdDestinos.size&&aoa[0]&&!/Destino: /.test(aoa[0][0]))aoa[0]=[aoa[0][0]+' — Frentes: '+[..._amtOdDestinos].join(', '),...aoa[0].slice(1)];
+  const ws=XLSX.utils.aoa_to_sheet(aoa);
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Semana');
   XLSX.writeFile(wb,_amtSemExportData.name||'reporte_semanal.xlsx');
@@ -1224,7 +1229,7 @@ const _amtOdDst=v=>v.destino||'(sin destino)';
 function _amtOdDstLista(){
   const{fIni,fFin}=_amtSemInfo();
   const n={};_amtOdDestinos.forEach(d=>n[d]=0);
-  _amtSemViajes(fIni,fFin).forEach(v=>{const d=_amtOdDst(v);n[d]=(n[d]||0)+v.cant;});
+  _amtSemViajes(fIni,fFin,true).forEach(v=>{const d=_amtOdDst(v);n[d]=(n[d]||0)+v.cant;});
   return Object.keys(n).sort((a,b)=>a.localeCompare(b,'es')).map(d=>({destino:d,viajes:n[d]}));
 }
 function _amtOdDstMarcar(d){
@@ -1243,7 +1248,7 @@ function _amtOpenDstFilter(){
       <input type="checkbox" ${on?'checked':''} tabindex="-1" style="flex:0 0 15px;width:15px;height:15px;margin:0;pointer-events:none;accent-color:#06b6d4">
       <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${_amtOdH(txt)}">${_amtOdH(txt)}</span>
       ${ix>=0?`<span style="font-family:monospace;font-size:.66rem;color:var(--muted2)">${n.toLocaleString()} v</span>`:''}</div>`;
-    div.innerHTML=`<div style="border-bottom:1px solid var(--border);padding-bottom:.25rem;margin-bottom:.2rem">${fila('Todos los destinos',0,!_amtOdDestinos.size,-1)}</div>`
+    div.innerHTML=`<div style="border-bottom:1px solid var(--border);padding-bottom:.25rem;margin-bottom:.2rem">${fila('Todos los frentes',0,!_amtOdDestinos.size,-1)}</div>`
       +lista.map((x,i)=>fila(x.destino,x.viajes,_amtOdDestinos.has(x.destino),i)).join('');
     div.querySelectorAll('[data-ix]').forEach(el=>{el.onclick=()=>{
       const i=+el.dataset.ix, y=div.scrollTop;

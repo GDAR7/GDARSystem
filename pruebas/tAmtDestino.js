@@ -38,7 +38,7 @@ es('el detalle por días cuadra con la fila',ev('_amtOdDias(_amtOdRutas[0]).redu
 console.log('\n== Varios a la vez ==');
 ev("_amtOdDstMarcar('C. Huantajalla 1A')");
 es('suma los dos',total(),'44 v / 528 m³');
-es('el botón dice cuántos',/2 destinos/.test(cuerpo.innerHTML),true);
+es('el botón dice cuántos',/2 frentes/.test(cuerpo.innerHTML),true);
 ev("_amtMatFiltro.add('MATERIAL COMUN');_amtRender()");
 es('se combina con Material',total(),'23 v / 276 m³');
 ev("_amtMatFiltro.clear();_amtOdDstMarcar('C. Huantajalla')");
@@ -52,8 +52,25 @@ ev("_amtOdDstMarcar('Otro <b>')");
 es('textos raros no rompen el botón',ev("_amtOdDestinos.delete('C. Huantajalla 1A');_amtSemBar({destino:true})").includes('Otro &lt;b&gt;'),true);
 ev("_amtSemIni='2026-12-04';_amtOdDstMarcar(null)");
 es('Todos vuelve a mostrar todo',total(),'196 v / 2352 m³');
-ev('_amtOdDestinos.add("Lavadero");_amtTab=6;_amtRender()');
-es('no aparece en las otras pestañas',/amtDstBtn/.test(cuerpo.innerHTML),false);
+
+console.log('\n== El mismo filtro en las otras pestañas ==');
+const filas=()=>ev('_amtSemExportData.aoa.slice(2,-1).map(r=>r[0]).join(" | ")');
+ev('_amtTab=4;_amtRender()');
+es('Viajes Semanal sin filtro: todos los frentes (sin destino no va)',filas().split(' | ').length,4);
+es('el botón Frente aparece',/id="amtDstBtn"/.test(cuerpo.innerHTML),true);
+ev('_amtOdDstMarcar("C. Huantajalla");_amtOdDstMarcar("Lavadero")');
+es('Viajes Semanal: solo los frentes marcados',filas(),'Lavadero | C. Huantajalla');
+es('el total del día cuadra',ev('_amtSemExportData.aoa.at(-1)[8]'),80);
+es('la lista sigue mostrando todos los frentes',ev('_amtOdDstLista().length'),5);
+ev('_amtTab=3;_amtRender()');
+es('Volumen Semanal también filtra',ev('_amtSemExportData.aoa.at(-1)[8]'),960);
+ev('_amtTab=7;_amtRender()');
+es('Material→Destino también filtra',ev('[...new Set(_amtSemExportData.aoa.slice(2).map(r=>r[1]).filter(x=>x&&x!=="TOTAL"))].sort().join(" | ")'),'C. Huantajalla | Lavadero');
+let titulo='';ctx.XLSX={utils:{aoa_to_sheet:a=>{titulo=a[0][0];return{};},book_new:()=>({}),book_append_sheet(){}},writeFile(){}};ev('_amtTab=4;_amtRender();_amtSemExport()');
+es('el Excel dice qué frentes',/— Frentes: C\. Huantajalla, Lavadero$/.test(titulo),true);
+ev('_amtOdDstMarcar(null)');
+es('Todos vuelve a mostrar todo',filas().split(' | ').length,4);
+es('sin la opción, no aparece el botón',/amtDstBtn/.test(ev('_amtSemBar({destino:false})')),false);
 
 console.log('\n'+(mal?'✗ '+mal+' FALLAS':'OK todo bien')+'  ·  '+ok+'/'+(ok+mal));
 process.exit(mal?1:0);
