@@ -76,6 +76,8 @@ async function _recPlanoOnFile(ev){
 function rRecrecimiento(){
   const pg=document.getElementById('page-recrecimiento');
   if(!pg)return;
+  // Vista Corona 4416: módulo aparte (js/recCorona.js), con su propio registro
+  if(_recVista==='corona'&&typeof _rcoRender==='function'){_rcoRender(pg);return;}
 
   const dq=_REC_DIQUES.find(d=>d.key===_recDique)||_REC_DIQUES[0];
   const capas=(DB.capas||[]).filter(c=>c.dique===_recDique).sort((a,b)=>b.cota-a.cota);
@@ -117,6 +119,7 @@ function rRecrecimiento(){
       <div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden">
         <button onclick="_recSetVista('seccion')" style="padding:.3rem .8rem;font-size:.7rem;border:none;background:${esSec?dq.color+'33':'transparent'};color:${esSec?dq.color:'var(--muted2)'};cursor:pointer;font-weight:${esSec?'700':'400'}">📐 Sección</button>
         <button onclick="_recSetVista('planta')" style="padding:.3rem .8rem;font-size:.7rem;border:none;border-left:1px solid var(--border);background:${!esSec?dq.color+'33':'transparent'};color:${!esSec?dq.color:'var(--muted2)'};cursor:pointer;font-weight:${!esSec?'700':'400'}">🗺️ Planta</button>
+        <button onclick="_recSetVista('corona')" title="Avance de la corona Nv. 4413 → 4416 por dique" style="padding:.3rem .8rem;font-size:.7rem;border:none;border-left:1px solid var(--border);background:transparent;color:#a78bfa;cursor:pointer">👑 Corona 4416</button>
       </div>
       <button onclick="rRecrecimiento()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #10b98140;background:rgba(16,185,129,.1);color:#10b981;font-size:.7rem;cursor:pointer">🔄 Actualizar</button>
     </div>

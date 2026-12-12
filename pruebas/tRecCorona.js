@@ -1,0 +1,93 @@
+// Recrecimiento R3 · Corona 4416: geometría del plano SKT-UR-2026-PR-PCC-001,
+// nombres de capa por dique, resumen (avance y cota alcanzada), guardado y
+// solo lectura.
+const fs=require('fs'),vm=require('vm'),path=require('path');
+let ok=0,mal=0;
+const es=(l,g,e)=>{const b=String(g)===String(e);b?ok++:mal++;
+  console.log((b?'  OK  ':'  MAL ')+l.padEnd(62)+'= '+g+(b?'':'  (esperado '+e+')'));};
+const SRC=fs.readFileSync(path.join(__dirname,'..','js','recCorona.js'),'utf8');
+const pg={innerHTML:''},nodos={};let guardado=null,toasts=[],ro=false,renders=0;
+const supa={from:t=>({select:async()=>({data:[{dique:'DP',elem:'CAP:C-09',estado:'lib',fecha:'2026-12-08'}],error:null}),
+  upsert:async(r,o)=>{guardado={t,r,o};return{error:null};}})};
+const ctx=vm.createContext({console,supa,CU:{codigo:'X',nombre:'Prueba'},today:()=>'2026-12-11',
+  toast:(m,e)=>toasts.push((e?'ERR ':'')+m),isModuleReadOnly:k=>ro&&k==='recrecimiento',
+  _recDique:'CA',rRecrecimiento:()=>{renders++;ctx._rcoRender(pg);},
+  document:{getElementById:id=>id==='page-recrecimiento'?pg:(nodos[id]||null)}});
+vm.runInContext(SRC,ctx,{filename:'recCorona.js'});
+const ev=x=>vm.runInContext(x,ctx);
+
+console.log('\n== Geometría del plano ==');
+const E=dq=>ev(`_rcoElementos('${dq}')`);
+const cap=dq=>E(dq).filter(e=>e.tipo==='CAP');
+es('6 capas por dique',cap('DA').length,6);
+es('espesores 0.30/0.75/0.30/0.75/0.30/0.60',cap('DA').map(e=>e.esp).join('/'),'0.3/0.75/0.3/0.75/0.3/0.6');
+es('suman 3.00 m',cap('DA').reduce((s,e)=>s+e.esp,0).toFixed(2),'3.00');
+es('niveles del plano',cap('DA').map(e=>e.z1.toFixed(2)).filter(z=>['4414.05','4415.10','4416.00'].includes(z)).join(','),'4414.05,4415.10,4416.00');
+es('DA: C-57 … C-62',cap('DA').map(e=>e.nombre).join(' '),'C-57 C-58 C-59 C-60 C-61 C-62');
+es('DI: C-08 … C-13',cap('DI').map(e=>e.nombre).join(' '),'C-08 C-09 C-10 C-11 C-12 C-13');
+es('DP: C-09 … C-14',cap('DP').map(e=>e.nombre).join(' '),'C-09 C-10 C-11 C-12 C-13 C-14');
+const sr=E('DA').filter(e=>e.tipo==='SR');
+es('muro reforzado: 17 franjas',sr.length,17);
+es('  C-1A … C-9',sr[0].nombre+' … '+sr[16].nombre,'C-1A … C-9');
+es('  suman 3.00 m',sr.reduce((s,e)=>s+e.esp,0).toFixed(2),'3.00');
+const cms=E('DA').filter(e=>e.tipo==='CMS');
+es('CMS en las capas de 0.30 m',cms.map(e=>e.nombre+'@'+e.z0.toFixed(2)).join(' '),'CMS-1@4413.00 CMS-2@4414.05 CMS-3@4415.10');
+es('  de 6.00 m de largo',cms.map(e=>(e.pts[1][0]-e.pts[0][0]).toFixed(2)).join(' '),'6.00 6.00 6.00');
+es('corona de 8.00 m',(ev('_rcoXR(4416)')-ev('_rcoXL(4416)')).toFixed(2),'8.00');
+es('ZA: 4415.40 → 4415.65 → 4415.80 → 4416.00',E('DA').filter(e=>e.tipo==='ZA').map(e=>e.z1.toFixed(2)).join(' '),'4415.65 4415.80 4416.00');
+es('29 elementos por dique',E('DP').length,29);
+es('ninguna clave repetida',new Set(E('DP').map(e=>e.key)).size,29);
+es('materiales',ev("_RCO_MAT.CAP+' | '+_RCO_MAT.SR+' | '+_RCO_MAT.CMS"),'Material común | Material selecto | Material selecto · geomalla uniaxial en la base');
+
+console.log('\n== Resumen ==');
+ev("_rcoDatos=[]");
+es('sin registros: 0 % y cota 4413.00',ev("JSON.stringify(_rcoResumen('DP'))").includes('"pct":0,"cota":4413'),true);
+ev("_rcoDatos=[{dique:'DP',elem:'CAP:C-09',estado:'lib'},{dique:'DP',elem:'CAP:C-10',estado:'lib'},{dique:'DP',elem:'CAP:C-11',estado:'lib'},{dique:'DP',elem:'CAP:C-13',estado:'lib'},{dique:'DP',elem:'CAP:C-12',estado:'ejec'},{dique:'DA',elem:'SR:C-1A',estado:'lib'}]");
+const R=ev("_rcoResumen('DP')");
+es('avance por espesor liberado (1.35+0.30)/3',R.pct,55);
+es('cota alcanzada: se corta en la capa no liberada',R.cota,4414.35);
+es('conteo de capas',R.cuenta.CAP.lib+'/'+R.cuenta.CAP.ejec+'/'+R.cuenta.CAP.total,'4/1/6');
+es('los diques no se mezclan',ev("_rcoResumen('DA').cuenta.SR.lib+'/'+_rcoResumen('DA').cuenta.CAP.lib"),'1/0');
+
+console.log('\n== Pantalla ==');
+ev("_rcoDatos=null");ev("_rcoRender(page=document.getElementById('page-recrecimiento'))".replace('page=',''));
+es('primero carga desde la tabla',/Cargando la corona/.test(pg.innerHTML),true);
+setTimeout(async()=>{
+  es('y luego dibuja',/Corona 4416 · Recrecimiento R3/.test(pg.innerHTML),true);
+  es('el dique CA no tiene corona: abre en DA',ev('_rcoDique'),'DA');
+  es('tarjetas de los 3 diques con borde de color',(pg.innerHTML.match(/border:2px solid #(06b6d4|f59e0b|10b981);border-radius:9px;padding/g)||[]).length,3);
+  ev("_rcoSetDique('DP')");
+  es('29 elementos que se pueden elegir',(pg.innerHTML.match(/onclick="_rcoElegir\('/g)||[]).length>=29,true);
+  es('la capa liberada sale en verde',/C-09 DP<\/text>/.test(pg.innerHTML)&&pg.innerHTML.includes('fill="#bbf7d0"'),true);
+  es('geomalla bajo las 3 CMS',(pg.innerHTML.match(/stroke="#1d4ed8"/g)||[]).length,3);
+
+  console.log('\n== Guardar ==');
+  ev("_rcoElegir('CAP:C-12')");
+  es('abre el panel de la capa',/Capa C-12 DP/.test(pg.innerHTML),true);
+  es('  con su material',/Material común/.test(pg.innerHTML),true);
+  ev("_rcoElegirEstado('lib')");
+  nodos.rcoFecha={value:''};nodos.rcoNotas={value:' Protocolo 123 '};
+  await ev('_rcoGuardar()');
+  es('liberar sin fecha no se permite',toasts.pop(),'ERR Indique la fecha de liberación');
+  nodos.rcoFecha.value='2026-12-10';
+  await ev('_rcoGuardar()');
+  es('guarda en rec_corona',guardado.t,'rec_corona');
+  es('  una fila por dique y elemento',guardado.o.onConflict,'dique,elem');
+  es('  con estado, fecha, notas y quién',[guardado.r.dique,guardado.r.elem,guardado.r.estado,guardado.r.fecha,guardado.r.notas,guardado.r.por].join('|'),'DP|CAP:C-12|lib|2026-12-10|Protocolo 123|Prueba');
+  es('el resumen se actualiza al momento',ev("_rcoEstado('DP','CAP:C-12')+' · '+_rcoResumen('DP').cuenta.CAP.lib"),'lib · 2');
+es('  la cota sigue cortada en C-10 (no liberada)',ev("_rcoResumen('DP').cota"),4413.3);
+  ev("_rcoElegir('SR:C-1A')");ev("_rcoElegirEstado('pend')");nodos.rcoFecha={value:'2026-12-10'};nodos.rcoNotas={value:''};
+  await ev('_rcoGuardar()');
+  es('volver a pendiente borra la fecha',guardado.r.estado+'/'+guardado.r.fecha,'pend/null');
+
+  console.log('\n== Solo lectura ==');
+  ro=true;guardado=null;ev("_rcoElegir('CAP:C-13')");
+  es('sin botón Guardar',/_rcoGuardar\(\)/.test(pg.innerHTML),false);
+  es('lo avisa',/Solo lectura/.test(pg.innerHTML),true);
+  await ev('_rcoGuardar()');
+  es('y no guarda aunque se fuerce',guardado,null);
+  es('textos raros no rompen el HTML',ev(`_rcoH('<b>"x"')`),'&lt;b&gt;&quot;x&quot;');
+
+  console.log('\n'+(mal?'✗ '+mal+' FALLAS':'OK todo bien')+'  ·  '+ok+'/'+(ok+mal));
+  process.exit(mal?1:0);
+},30);

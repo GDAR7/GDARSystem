@@ -1,0 +1,338 @@
+// ══ RECRECIMIENTO R3 · CORONA 4416 ══════════════════════════════════════════
+// Sección de la corona (Nv. 4413.00 → 4416.00) del plano UR
+// SKT-UR-2026-PR-PCC-001, dibujada con sus medidas reales, con el estado de
+// cada elemento por dique: Pendiente · En ejecución · Liberada.
+//
+// Registro aparte (tabla rec_corona, ver sql/rec_corona.sql): no usa ni toca
+// la tabla "capas" de Recrecimiento ni sus áreas dibujadas.
+//
+// La geometría vive aquí; la tabla solo guarda el estado. Un elemento sin
+// fila en la tabla está pendiente.
+
+// ── Geometría de la sección (metros) ─────────────────────────────────────────
+// x = 0 en el pie del muro reforzado a la cota 4413.00.
+// Talud del muro reforzado 1.5H:1V · ancho del muro reforzado 1.00 m ·
+// corona de 8.00 m · talud exterior 2.5H:1V · CMS de 6.00 m.
+const _RCO_Z0=4413, _RCO_Z1=4416;
+const _rcoXL=z=>(z-_RCO_Z0)*1.5;            // cara exterior del muro reforzado
+const _rcoXI=z=>_rcoXL(z)+1;                // cara interior del muro reforzado
+const _rcoXR=z=>12.5+(_RCO_Z1-z)*2.5;       // talud exterior
+
+// Las 6 capas de la corona. Las de 0.30 m llevan su CMS a la izquierda.
+const _RCO_CAPAS=[
+  {i:1,z0:4413.00,esp:0.30,cms:'CMS-1'},
+  {i:2,z0:4413.30,esp:0.75},
+  {i:3,z0:4414.05,esp:0.30,cms:'CMS-2'},
+  {i:4,z0:4414.35,esp:0.75},
+  {i:5,z0:4415.10,esp:0.30,cms:'CMS-3'},
+  {i:6,z0:4415.40,esp:0.60},
+];
+// Primer número de capa de cada dique en la corona
+const _RCO_DIQUES=[
+  {key:'DA',label:'Dique Auxiliar',  color:'#06b6d4',n0:57},
+  {key:'DI',label:'Dique Intermedio',color:'#f59e0b',n0:8},
+  {key:'DP',label:'Dique Principal', color:'#10b981',n0:9},
+];
+// Muro reforzado: C-1A … C-8B de 0.175 m y C-9 de 0.20 m (total 3.00 m)
+const _RCO_SR=(()=>{const a=[];let z=_RCO_Z0;
+  for(let n=1;n<=8;n++)for(const l of ['A','B']){a.push({nombre:'C-'+n+l,z0:+z.toFixed(3),esp:0.175});z+=0.175;}
+  a.push({nombre:'C-9',z0:+z.toFixed(3),esp:0.20});return a;})();
+// ZA-C1 … ZA-C3, dentro de la última capa
+const _RCO_ZA=[
+  {nombre:'ZA-C1',z0:4415.40,esp:0.25},
+  {nombre:'ZA-C2',z0:4415.65,esp:0.15},
+  {nombre:'ZA-C3',z0:4415.80,esp:0.20},
+];
+const _RCO_ZA_X=[6.0,7.0];
+const _RCO_NIVELES=[4413.00,4414.05,4415.10,4416.00];
+
+const _RCO_EST={
+  pend:{label:'Pendiente',   fill:'#fecaca',stroke:'#ef4444',txt:'#7f1d1d',icon:'○'},
+  ejec:{label:'En ejecución',fill:'#fde68a',stroke:'#d97706',txt:'#78350f',icon:'◐'},
+  lib: {label:'Liberada',    fill:'#bbf7d0',stroke:'#16a34a',txt:'#14532d',icon:'●'},
+};
+// Las capas (gris en el plano) son de material común; el muro reforzado
+// (C-1A … C-9) y las CMS son de material selecto. Las CMS llevan geomalla
+// uniaxial en la base.
+const _RCO_TIPOS={CAP:'Capa',SR:'Muro reforzado',CMS:'Capa de material selecto',ZA:'ZA'};
+const _RCO_MAT={CAP:'Material común',SR:'Material selecto',CMS:'Material selecto · geomalla uniaxial en la base',ZA:'—'};
+
+let _rcoDique=null, _rcoSel=null, _rcoDatos=null, _rcoError=null, _rcoCargando=false;
+let _rcoEstadoForm=null;
+
+const _rcoH=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _rcoF=v=>(+v).toFixed(2);
+const _rcoHoy=()=>{if(typeof today==='function')return today();const d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const _rcoDMY=f=>{const p=String(f||'').split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:'';};
+const _rcoPuedeEditar=()=>!(typeof isModuleReadOnly==='function'&&isModuleReadOnly('recrecimiento'));
+
+// Nombre de la capa i (1…6) en un dique: C-57 DA, C-08 DI, C-09 DP
+function _rcoNombreCapa(dq,i){
+  const d=_RCO_DIQUES.find(x=>x.key===dq);
+  return 'C-'+String(d.n0+i-1).padStart(2,'0');
+}
+
+// Todos los elementos de un dique, con su polígono en metros
+function _rcoElementos(dq){
+  const out=[];
+  const poly=(z0,z1,xa,xb)=>[[xa(z0),z0],[xb(z0),z0],[xb(z1),z1],[xa(z1),z1]];
+  _RCO_CAPAS.forEach(c=>{
+    const z1=+(c.z0+c.esp).toFixed(3), nombre=_rcoNombreCapa(dq,c.i);
+    if(c.cms){
+      const xc=_rcoXI(c.z0)+6;
+      out.push({key:'CMS:'+c.cms,tipo:'CMS',nombre:c.cms,z0:c.z0,z1,esp:c.esp,pts:poly(c.z0,z1,_rcoXI,()=>xc)});
+      out.push({key:'CAP:'+nombre,tipo:'CAP',nombre,i:c.i,z0:c.z0,z1,esp:c.esp,pts:poly(c.z0,z1,()=>xc,_rcoXR)});
+    }else{
+      out.push({key:'CAP:'+nombre,tipo:'CAP',nombre,i:c.i,z0:c.z0,z1,esp:c.esp,pts:poly(c.z0,z1,_rcoXI,_rcoXR)});
+    }
+  });
+  _RCO_SR.forEach(s=>{const z1=+(s.z0+s.esp).toFixed(3);
+    out.push({key:'SR:'+s.nombre,tipo:'SR',nombre:s.nombre,z0:s.z0,z1,esp:s.esp,pts:poly(s.z0,z1,_rcoXL,_rcoXI)});});
+  _RCO_ZA.forEach(s=>{const z1=+(s.z0+s.esp).toFixed(3);
+    out.push({key:'ZA:'+s.nombre,tipo:'ZA',nombre:s.nombre,z0:s.z0,z1,esp:s.esp,pts:poly(s.z0,z1,()=>_RCO_ZA_X[0],()=>_RCO_ZA_X[1])});});
+  return out;
+}
+
+function _rcoReg(dq,key){return (_rcoDatos||[]).find(r=>r.dique===dq&&r.elem===key)||null;}
+function _rcoEstado(dq,key){const r=_rcoReg(dq,key);return r&&_RCO_EST[r.estado]?r.estado:'pend';}
+
+// Resumen de un dique: avance por espesor de capas liberadas, cota alcanzada
+// (hasta donde todas las capas de abajo están liberadas) y conteos por tipo.
+function _rcoResumen(dq){
+  const els=_rcoElementos(dq);
+  const capas=els.filter(e=>e.tipo==='CAP').sort((a,b)=>a.z0-b.z0);
+  let espLib=0,cota=_RCO_Z0,seguido=true;
+  capas.forEach(c=>{
+    const lib=_rcoEstado(dq,c.key)==='lib';
+    if(lib)espLib+=c.esp;
+    if(seguido&&lib)cota=c.z1;else seguido=false;
+  });
+  const cuenta={};
+  Object.keys(_RCO_TIPOS).forEach(t=>{
+    const de=els.filter(e=>e.tipo===t);
+    cuenta[t]={total:de.length,lib:de.filter(e=>_rcoEstado(dq,e.key)==='lib').length,
+      ejec:de.filter(e=>_rcoEstado(dq,e.key)==='ejec').length};
+  });
+  return{pct:Math.round(espLib/(_RCO_Z1-_RCO_Z0)*100),cota:+cota.toFixed(2),cuenta};
+}
+
+// ── Carga ────────────────────────────────────────────────────────────────────
+async function _rcoCargar(){
+  if(typeof supa==='undefined'){_rcoDatos=[];return;}
+  _rcoCargando=true;
+  try{
+    const{data,error}=await supa.from('rec_corona').select('*');
+    if(error){
+      _rcoError=/rec_corona|does not exist|schema cache/i.test(error.message||'')
+        ?'Falta crear la tabla: ejecute sql/rec_corona.sql en Supabase.'
+        :'No se pudo leer la corona: '+error.message;
+      _rcoDatos=[];
+    }else{_rcoError=null;_rcoDatos=data||[];}
+  }catch(e){_rcoError='No se pudo conectar. Intente de nuevo.';_rcoDatos=[];}
+  _rcoCargando=false;
+}
+async function _rcoActualizar(){_rcoDatos=null;rRecrecimiento();}
+
+// ── Dibujo ───────────────────────────────────────────────────────────────────
+// Escala vertical ×2, como en el plano, para que las franjas de 0.175 m se lean.
+const _RCO_K=40, _RCO_VE=2, _RCO_PADX=60, _RCO_PADY=34;
+const _rcoX=x=>+(_RCO_PADX+x*_RCO_K).toFixed(1);
+const _rcoY=z=>+(_RCO_PADY+(_RCO_Z1-z)*_RCO_K*_RCO_VE).toFixed(1);
+
+function _rcoSvg(dq,opts){
+  opts=opts||{};
+  const els=_rcoElementos(dq);
+  const W=_rcoX(20)+150, H=_rcoY(_RCO_Z0)+30;
+  const fsz={CAP:12,CMS:10,SR:6.5,ZA:6};
+  const formas=els.map(e=>{
+    const st=_RCO_EST[_rcoEstado(dq,e.key)];
+    const sel=!opts.imprimir&&_rcoSel===e.key;
+    const p=e.pts.map(([x,z])=>_rcoX(x)+','+_rcoY(z)).join(' ');
+    const cx=e.pts.reduce((s,q)=>s+q[0],0)/4, cz=(e.z0+e.z1)/2;
+    const txt=e.tipo==='CAP'?e.nombre+' '+dq:e.nombre;
+    const tip=_RCO_TIPOS[e.tipo]+' '+e.nombre+' · '+_rcoF(e.z0)+' → '+_rcoF(e.z1)+' · '+st.label;
+    return`<g ${opts.imprimir?'':`onclick="_rcoElegir('${e.key}')" style="cursor:pointer"`}>
+      <title>${_rcoH(tip)}</title>
+      <polygon points="${p}" fill="${st.fill}" stroke="${sel?'#0284c7':st.stroke}" stroke-width="${sel?2.6:e.tipo==='SR'?0.6:1}"/>
+      <text x="${_rcoX(cx)}" y="${_rcoY(cz)}" text-anchor="middle" dominant-baseline="central" font-size="${fsz[e.tipo]}" font-weight="${e.tipo==='CAP'?800:700}" fill="${st.txt}" style="pointer-events:none;font-family:Arial,sans-serif">${_rcoH(txt)}</text>
+    </g>`;
+  }).join('');
+  // Geomalla uniaxial en la base de cada CMS (línea azul punteada, como en el plano)
+  const geomallas=els.filter(e=>e.tipo==='CMS').map(e=>{const y=_rcoY(e.z0)-1.5;
+    return`<line x1="${_rcoX(e.pts[0][0])}" y1="${y}" x2="${_rcoX(e.pts[1][0])}" y2="${y}" stroke="#1d4ed8" stroke-width="1.6" stroke-dasharray="5 3" style="pointer-events:none"/>`;}).join('');
+  const niveles=_RCO_NIVELES.map(z=>{
+    const x=_rcoX(_rcoXR(z))+6,y=_rcoY(z);
+    return`<line x1="${x}" y1="${y}" x2="${x+96}" y2="${y}" stroke="#dc2626" stroke-width="1"/>
+      <path d="M${x+8},${y} l-5,-8 h10 z" fill="#dc2626"/>
+      <text x="${x+20}" y="${y-4}" font-size="11" fill="#334155" style="font-family:Arial,sans-serif">Nv. ${_rcoF(z)}</text>`;
+  }).join('');
+  const cotaAlc=_rcoResumen(dq).cota;
+  const alc=cotaAlc>_RCO_Z0?`<line x1="${_rcoX(_rcoXL(cotaAlc))-30}" y1="${_rcoY(cotaAlc)}" x2="${_rcoX(_rcoXL(cotaAlc))-2}" y2="${_rcoY(cotaAlc)}" stroke="#16a34a" stroke-width="2"/>
+      <text x="${_rcoX(_rcoXL(cotaAlc))-32}" y="${_rcoY(cotaAlc)-4}" text-anchor="end" font-size="10" font-weight="700" fill="#16a34a" style="font-family:Arial,sans-serif">Alcanzado ${_rcoF(cotaAlc)}</text>`:'';
+  return`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;background:#f8fafc" role="img" aria-label="Sección corona 4416 ${dq}">
+    <line x1="${_rcoX(-1.5)}" y1="${_rcoY(_RCO_Z0)}" x2="${_rcoX(21.5)}" y2="${_rcoY(_RCO_Z0)}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>
+    ${formas}${geomallas}${niveles}${alc}
+    <text x="${_rcoX(10)}" y="${H-8}" text-anchor="middle" font-size="9" fill="#64748b" style="font-family:Arial,sans-serif">Corona 8.00 m · talud exterior 2.5H:1V · muro reforzado 1.00 m · - - - geomalla uniaxial · escala vertical ×2</text>
+  </svg>`;
+}
+
+function _rcoLeyenda(){
+  return Object.values(_RCO_EST).map(s=>`<span style="display:inline-flex;align-items:center;gap:.3rem;font-size:.68rem;color:var(--text)">
+    <span style="width:14px;height:10px;border-radius:2px;background:${s.fill};border:1.5px solid ${s.stroke}"></span>${s.label}</span>`).join('');
+}
+
+// ── Pantalla ─────────────────────────────────────────────────────────────────
+function _rcoRender(pg){
+  if(!_rcoDique)_rcoDique=_RCO_DIQUES.some(d=>d.key===_recDique)?_recDique:'DA';
+  if(_rcoDatos===null){
+    pg.innerHTML=`<div style="padding:2rem;text-align:center;color:var(--muted2)">Cargando la corona…</div>`;
+    if(!_rcoCargando)_rcoCargar().then(()=>{if(document.getElementById('page-recrecimiento')===pg)rRecrecimiento();});
+    return;
+  }
+  const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique);
+  const editar=_rcoPuedeEditar();
+  const btnVista=(v,l)=>`<button onclick="_recSetVista('${v}')" style="padding:.3rem .8rem;font-size:.7rem;border:none;${v!=='seccion'?'border-left:1px solid var(--border);':''}background:${v==='corona'?'#a78bfa33':'transparent'};color:${v==='corona'?'#a78bfa':'var(--muted2)'};cursor:pointer;font-weight:${v==='corona'?700:400}">${l}</button>`;
+
+  const tarjetas=_RCO_DIQUES.map(d=>{
+    const r=_rcoResumen(d.key), act=d.key===_rcoDique, c=r.cuenta;
+    return`<div onclick="_rcoSetDique('${d.key}')" style="cursor:pointer;flex:1;min-width:210px;background:var(--panel2);border:2px solid ${d.color};border-radius:9px;padding:.5rem .75rem;${act?'box-shadow:0 0 0 3px '+d.color+'33':'opacity:.85'}">
+      <div style="display:flex;justify-content:space-between;align-items:baseline">
+        <span style="font-size:.7rem;font-weight:800;color:${d.color};text-transform:uppercase;letter-spacing:.06em">${d.label}</span>
+        <span style="font-size:1.25rem;font-weight:900;color:${d.color};font-family:monospace">${r.pct}%</span>
+      </div>
+      <div style="height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin:.3rem 0">
+        <div style="height:100%;width:${r.pct}%;background:${d.color}"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:.62rem;color:var(--muted2);gap:.4rem;flex-wrap:wrap">
+        <span>Cota alcanzada <b style="color:var(--text);font-family:monospace">${_rcoF(r.cota)}</b></span>
+        <span>Capas <b style="color:var(--text)">${c.CAP.lib}/${c.CAP.total}</b> · Muro <b style="color:var(--text)">${c.SR.lib}/${c.SR.total}</b> · CMS <b style="color:var(--text)">${c.CMS.lib}/${c.CMS.total}</b> · ZA <b style="color:var(--text)">${c.ZA.lib}/${c.ZA.total}</b></span>
+      </div>
+    </div>`;
+  }).join('');
+
+  pg.innerHTML=`
+  <div style="padding:.8rem 1rem;display:flex;flex-direction:column;gap:.7rem">
+    <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap">
+      <div>
+        <div style="font-size:1.1rem;font-weight:800;color:#a78bfa">👑 Corona 4416 · Recrecimiento R3</div>
+        <div style="font-size:.68rem;color:var(--muted2)">Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · clic en un elemento para ver o cambiar su estado</div>
+      </div>
+      <div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-left:auto">
+        ${btnVista('seccion','📐 Sección')}${btnVista('planta','🗺️ Planta')}${btnVista('corona','👑 Corona 4416')}
+      </div>
+      <button onclick="_rcoActualizar()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #10b98140;background:rgba(16,185,129,.1);color:#10b981;font-size:.7rem;cursor:pointer">🔄 Actualizar</button>
+      <button onclick="_rcoImprimir()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #3b82f640;background:rgba(59,130,246,.1);color:#3b82f6;font-size:.7rem;cursor:pointer;font-weight:700">🖨️ Imprimir A3</button>
+    </div>
+    ${_rcoError?`<div style="padding:.6rem .8rem;border:2px solid #ef4444;border-radius:8px;background:rgba(239,68,68,.08);color:#fca5a5;font-size:.75rem">⚠ ${_rcoH(_rcoError)}</div>`:''}
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap">${tarjetas}</div>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:.7rem;align-items:start">
+      <div style="border:2px solid ${dq.color};border-radius:9px;overflow:hidden;background:#f8fafc">
+        <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:.45rem .7rem;background:var(--panel2);border-bottom:1px solid var(--border)">
+          <b style="font-size:.75rem;color:${dq.color}">${dq.label} (${dq.key})</b>
+          <span style="display:flex;gap:.8rem;flex-wrap:wrap;margin-left:auto">${_rcoLeyenda()}</span>
+        </div>
+        <div style="overflow-x:auto">${_rcoSvg(_rcoDique)}</div>
+      </div>
+      <div id="rcoPanel">${_rcoPanel(editar)}</div>
+    </div>
+  </div>`;
+}
+
+// Panel derecho: el elemento elegido, o la lista de capas del dique
+function _rcoPanel(editar){
+  const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique);
+  const card=(t,body)=>`<div style="border:2px solid ${dq.color};border-radius:9px;background:var(--panel2);padding:.65rem .75rem">
+    <div style="font-size:.65rem;font-weight:800;color:${dq.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:.45rem">${t}</div>${body}</div>`;
+  const e=_rcoSel?_rcoElementos(_rcoDique).find(x=>x.key===_rcoSel):null;
+  if(!e){
+    const filas=_rcoElementos(_rcoDique).filter(x=>x.tipo==='CAP'||x.tipo==='CMS').sort((a,b)=>b.z0-a.z0||(a.tipo==='CAP'?-1:1)).map(x=>{
+      const s=_RCO_EST[_rcoEstado(_rcoDique,x.key)], r=_rcoReg(_rcoDique,x.key);
+      return`<div onclick="_rcoElegir('${x.key}')" style="cursor:pointer;display:flex;align-items:center;gap:.45rem;padding:.3rem .4rem;border:1px solid var(--border);border-left:4px solid ${s.stroke};border-radius:6px;margin-bottom:.25rem;font-size:.7rem">
+        <b style="color:var(--text);min-width:58px">${_rcoH(x.nombre)}</b>
+        <span style="color:var(--muted2);font-family:monospace;font-size:.62rem">${_rcoF(x.z0)}–${_rcoF(x.z1)}</span>
+        <span style="margin-left:auto;color:${s.stroke};font-weight:700">${s.icon} ${s.label}${r&&r.fecha&&r.estado==='lib'?' '+_rcoDMY(r.fecha).slice(0,5):''}</span></div>`;
+    }).join('');
+    return card('Capas · '+dq.key,filas+`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Las franjas del muro reforzado (C-1A … C-9) y las ZA se marcan haciendo clic en el dibujo.</div>`);
+  }
+  const r=_rcoReg(_rcoDique,e.key), est=_rcoEstadoForm||_rcoEstado(_rcoDique,e.key);
+  const titulo=_RCO_TIPOS[e.tipo]+' '+e.nombre+(e.tipo==='CAP'?' '+_rcoDique:'');
+  const datos=`<div style="display:grid;grid-template-columns:auto 1fr;gap:.2rem .6rem;font-size:.7rem;margin-bottom:.55rem">
+      <span style="color:var(--muted2)">Cotas</span><b style="font-family:monospace;color:var(--text)">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</b>
+      <span style="color:var(--muted2)">Material</span><span style="color:var(--text)">${_RCO_MAT[e.tipo]}</span>
+      <span style="color:var(--muted2)">Espesor</span><b style="font-family:monospace;color:var(--text)">${e.esp.toFixed(3).replace(/0$/,'')} m</b>
+      ${r&&r.por?`<span style="color:var(--muted2)">Marcado por</span><span style="color:var(--text)">${_rcoH(r.por)}${r.en?' · '+_rcoDMY(String(r.en).slice(0,10)):''}</span>`:''}
+    </div>`;
+  const botones=Object.entries(_RCO_EST).map(([k,s])=>`<button ${editar?`onclick="_rcoElegirEstado('${k}')"`:'disabled'} style="flex:1;padding:.35rem .2rem;border-radius:6px;font-size:.66rem;font-weight:700;cursor:${editar?'pointer':'default'};border:1.5px solid ${s.stroke};background:${est===k?s.fill:'transparent'};color:${est===k?s.txt:s.stroke}">${s.icon} ${s.label}</button>`).join('');
+  const inp='width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.3rem .45rem;color:var(--text);font-size:.74rem';
+  const form=`<div style="display:flex;gap:.3rem;margin-bottom:.5rem">${botones}</div>
+    <label style="font-size:.62rem;color:var(--muted2)">${est==='ejec'?'Fecha de inicio':'Fecha de liberación'}</label>
+    <input id="rcoFecha" type="date" ${editar&&est!=='pend'?'':'disabled'} value="${_rcoH(est==='pend'?'':(r&&r.fecha)||(est==='lib'||est==='ejec'?_rcoHoy():''))}" style="${inp};margin-bottom:.4rem">
+    <label style="font-size:.62rem;color:var(--muted2)">Notas (protocolo, observaciones)</label>
+    <textarea id="rcoNotas" ${editar?'':'disabled'} rows="3" style="${inp};resize:vertical;margin-bottom:.5rem">${_rcoH(r&&r.notas||'')}</textarea>
+    <div style="display:flex;gap:.4rem">
+      ${editar?`<button onclick="_rcoGuardar()" style="flex:1;background:#10b981;border:none;border-radius:7px;color:#fff;padding:.4rem;font-size:.74rem;font-weight:700;cursor:pointer">💾 Guardar</button>`:''}
+      <button onclick="_rcoElegir(null)" style="padding:.4rem .8rem;background:transparent;border:1px solid var(--border);border-radius:7px;color:var(--muted2);font-size:.74rem;cursor:pointer">${editar?'Cancelar':'Cerrar'}</button>
+    </div>
+    ${editar?'':`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Solo lectura: su usuario puede ver pero no cambiar el estado.</div>`}`;
+  return card(_rcoH(titulo),datos+form);
+}
+
+function _rcoSetDique(k){_rcoDique=k;_rcoSel=null;_rcoEstadoForm=null;rRecrecimiento();}
+function _rcoElegir(key){_rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();}
+function _rcoElegirEstado(k){
+  // Conserva lo escrito en las notas al cambiar de estado
+  const n=document.getElementById('rcoNotas'), notas=n?n.value:null;
+  _rcoEstadoForm=k;
+  const p=document.getElementById('rcoPanel');if(p)p.innerHTML=_rcoPanel(_rcoPuedeEditar());
+  const n2=document.getElementById('rcoNotas');if(n2&&notas!=null)n2.value=notas;
+}
+
+async function _rcoGuardar(){
+  if(!_rcoPuedeEditar()){toast('Su usuario es de solo lectura',true);return;}
+  if(!_rcoSel)return;
+  const est=_rcoEstadoForm||_rcoEstado(_rcoDique,_rcoSel);
+  const f=document.getElementById('rcoFecha'), n=document.getElementById('rcoNotas');
+  const fecha=est==='pend'?null:((f&&f.value)||null);
+  if(est==='lib'&&!fecha){toast('Indique la fecha de liberación',true);return;}
+  const rec={dique:_rcoDique,elem:_rcoSel,estado:est,fecha,notas:(n&&n.value.trim())||null,
+    por:(CU&&(CU.nombre||CU.codigo))||null,en:new Date().toISOString()};
+  const{error}=await supa.from('rec_corona').upsert(rec,{onConflict:'dique,elem'});
+  if(error){toast('No se pudo guardar: '+error.message,true);return;}
+  _rcoDatos=(_rcoDatos||[]).filter(x=>!(x.dique===rec.dique&&x.elem===rec.elem)).concat([rec]);
+  _rcoSel=null;_rcoEstadoForm=null;
+  toast('✓ '+rec.elem.split(':')[1]+' '+rec.dique+' · '+_RCO_EST[est].label);
+  rRecrecimiento();
+}
+
+// ── Impresión A3 ─────────────────────────────────────────────────────────────
+function _rcoImprimir(){
+  const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique), r=_rcoResumen(_rcoDique);
+  const filas=_rcoElementos(_rcoDique).sort((a,b)=>b.z0-a.z0||a.tipo.localeCompare(b.tipo)).map(e=>{
+    const s=_RCO_EST[_rcoEstado(_rcoDique,e.key)], g=_rcoReg(_rcoDique,e.key);
+    return`<tr><td>${_RCO_TIPOS[e.tipo]}</td><td><b>${_rcoH(e.nombre)}</b></td><td>${_RCO_MAT[e.tipo]}</td><td class="n">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</td><td class="n">${e.esp.toFixed(3).replace(/0$/,'')}</td>
+      <td><span class="e" style="background:${s.fill};border-color:${s.stroke};color:${s.txt}">${s.label}</span></td><td class="n">${g&&g.fecha&&s!==_RCO_EST.pend?_rcoDMY(g.fecha):''}</td><td>${_rcoH(g&&g.notas||'')}</td></tr>`;
+  }).join('');
+  const c=r.cuenta;
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Corona 4416 · ${dq.key}</title><style>
+    @page{size:A3 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#0f172a;margin:0}
+    h1{font-size:18px;margin:0}.sub{font-size:11px;color:#475569;margin:2px 0 10px}
+    .k{display:flex;gap:10px;margin-bottom:10px}.k div{flex:1;border:2px solid ${dq.color};border-radius:6px;padding:6px 10px;font-size:11px;color:#475569}.k b{display:block;font-size:17px;color:#0f172a}
+    .ley{display:flex;gap:14px;font-size:11px;margin:6px 0}.ley span{display:inline-flex;align-items:center;gap:5px}.ley i{width:14px;height:10px;border:1.5px solid;display:inline-block}
+    .cols{display:grid;grid-template-columns:3fr 2fr;gap:14px;align-items:start}.dib{border:1px solid #cbd5e1}
+    table{width:100%;border-collapse:collapse;font-size:9.5px}th,td{border:1px solid #cbd5e1;padding:2px 5px;text-align:left}th{background:#f1f5f9}
+    .n{font-family:monospace;white-space:nowrap}.e{border:1px solid;border-radius:3px;padding:0 4px;white-space:nowrap}
+  </style></head><body>
+    <h1>Recrecimiento R3 · Corona 4416 · ${_rcoH(dq.label)} (${dq.key})</h1>
+    <div class="sub">Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · estado al ${_rcoDMY(_rcoHoy())}</div>
+    <div class="k"><div>Avance de capas<b>${r.pct}%</b></div><div>Cota alcanzada<b>${_rcoF(r.cota)}</b></div>
+      <div>Capas liberadas<b>${c.CAP.lib} / ${c.CAP.total}</b></div><div>Muro reforzado<b>${c.SR.lib} / ${c.SR.total}</b></div>
+      <div>Material selecto (CMS)<b>${c.CMS.lib} / ${c.CMS.total}</b></div><div>ZA<b>${c.ZA.lib} / ${c.ZA.total}</b></div></div>
+    <div class="ley">${Object.values(_RCO_EST).map(s=>`<span><i style="background:${s.fill};border-color:${s.stroke}"></i>${s.label}</span>`).join('')}</div>
+    <div class="cols"><div class="dib">${_rcoSvg(_rcoDique,{imprimir:true})}</div>
+      <table><thead><tr><th>Tipo</th><th>Elemento</th><th>Material</th><th>Cotas</th><th>Esp. (m)</th><th>Estado</th><th>Fecha</th><th>Notas</th></tr></thead><tbody>${filas}</tbody></table></div>
+    <script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>
+  </body></html>`;
+  const w=window.open('','_blank');
+  if(!w){toast('El navegador bloqueó la ventana de impresión',true);return;}
+  w.document.open();w.document.write(html);w.document.close();
+}
