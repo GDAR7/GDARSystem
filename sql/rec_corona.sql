@@ -10,7 +10,8 @@
 --   · dique  : DA | DI | DP
 --   · elem   : CAP:C-57 (capa de material común) · SR:C-1A (muro reforzado,
 --              material selecto) · CMS:CMS-1 (capa de material selecto con
---              geomalla uniaxial en la base) · ZA:ZA-C1
+--              geomalla uniaxial en la base) · ZA:ZA-C1 (zanja de anclaje)
+--              · PT:perfilado (actividad: perfilado de talud)
 --   · estado : pend (pendiente) · ejec (en ejecución) · lib (liberada)
 --   · fecha  : fecha de liberación (o de inicio, si está en ejecución)
 --   · por/en : quién lo marcó y cuándo

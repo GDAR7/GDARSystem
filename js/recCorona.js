@@ -37,12 +37,16 @@ const _RCO_DIQUES=[
 const _RCO_SR=(()=>{const a=[];let z=_RCO_Z0;
   for(let n=1;n<=8;n++)for(const l of ['A','B']){a.push({nombre:'C-'+n+l,z0:+z.toFixed(3),esp:0.175});z+=0.175;}
   a.push({nombre:'C-9',z0:+z.toFixed(3),esp:0.20});return a;})();
-// ZA-C1 … ZA-C3, dentro de la última capa
+// Zanja de anclaje: tres capas (0.20, 0.15 y 0.15 m) dentro de la última capa,
+// de 4415.50 a la corona 4416.00
 const _RCO_ZA=[
-  {nombre:'ZA-C1',z0:4415.40,esp:0.25},
-  {nombre:'ZA-C2',z0:4415.65,esp:0.15},
-  {nombre:'ZA-C3',z0:4415.80,esp:0.20},
+  {nombre:'ZA-C1',z0:4415.50,esp:0.20},
+  {nombre:'ZA-C2',z0:4415.70,esp:0.15},
+  {nombre:'ZA-C3',z0:4415.85,esp:0.15},
 ];
+// Perfilado de talud: límite del área de trabajo, del extremo de la CMS-1
+// (4413.00) al extremo de la CMS-3 (4415.40). Es una actividad con estado.
+const _RCO_PT=[[_RCO_Z0,4413.00],[4415.10,4415.40]];   // [cota de la CMS, cota del punto]
 const _RCO_ZA_X=[6.0,7.0];
 const _RCO_NIVELES=[4413.00,4414.05,4415.10,4416.00];
 
@@ -54,8 +58,8 @@ const _RCO_EST={
 // Las capas (gris en el plano) son de material común; el muro reforzado
 // (C-1A … C-9) y las CMS son de material selecto. Las CMS llevan geomalla
 // uniaxial en la base.
-const _RCO_TIPOS={CAP:'Capa',SR:'Muro reforzado',CMS:'Capa de material selecto',ZA:'ZA'};
-const _RCO_MAT={CAP:'Material común',SR:'Material selecto',CMS:'Material selecto · geomalla uniaxial en la base',ZA:'—'};
+const _RCO_TIPOS={CAP:'Capa',SR:'Muro reforzado',CMS:'Capa de material selecto',ZA:'Zanja de anclaje',PT:'Actividad'};
+const _RCO_MAT={CAP:'Material común',SR:'Material selecto',CMS:'Material selecto · geomalla uniaxial en la base',ZA:'—',PT:'Límite del área de trabajo'};
 
 let _rcoDique=null, _rcoSel=null, _rcoDatos=null, _rcoError=null, _rcoCargando=false;
 let _rcoEstadoForm=null;
@@ -91,6 +95,9 @@ function _rcoElementos(dq){
     out.push({key:'SR:'+s.nombre,tipo:'SR',nombre:s.nombre,z0:s.z0,z1,esp:s.esp,pts:poly(s.z0,z1,_rcoXL,_rcoXI)});});
   _RCO_ZA.forEach(s=>{const z1=+(s.z0+s.esp).toFixed(3);
     out.push({key:'ZA:'+s.nombre,tipo:'ZA',nombre:s.nombre,z0:s.z0,z1,esp:s.esp,pts:poly(s.z0,z1,()=>_RCO_ZA_X[0],()=>_RCO_ZA_X[1])});});
+  // Línea (2 puntos), no polígono: x = extremo derecho de la CMS de esa cota
+  const pt=_RCO_PT.map(([zc,z])=>[_rcoXI(zc)+6,z]);
+  out.push({key:'PT:perfilado',tipo:'PT',nombre:'Perfilado de talud',z0:pt[0][1],z1:pt[1][1],esp:+(pt[1][1]-pt[0][1]).toFixed(2),pts:pt,linea:true});
   return out;
 }
 
@@ -145,7 +152,7 @@ function _rcoSvg(dq,opts){
   const els=_rcoElementos(dq);
   const W=_rcoX(20)+150, H=_rcoY(_RCO_Z0)+30;
   const fsz={CAP:12,CMS:10,SR:6.5,ZA:6};
-  const formas=els.map(e=>{
+  const formas=els.filter(e=>!e.linea).map(e=>{
     const st=_RCO_EST[_rcoEstado(dq,e.key)];
     const sel=!opts.imprimir&&_rcoSel===e.key;
     const p=e.pts.map(([x,z])=>_rcoX(x)+','+_rcoY(z)).join(' ');
@@ -161,6 +168,19 @@ function _rcoSvg(dq,opts){
   // Geomalla uniaxial en la base de cada CMS (línea azul punteada, como en el plano)
   const geomallas=els.filter(e=>e.tipo==='CMS').map(e=>{const y=_rcoY(e.z0)-1.5;
     return`<line x1="${_rcoX(e.pts[0][0])}" y1="${y}" x2="${_rcoX(e.pts[1][0])}" y2="${y}" stroke="#1d4ed8" stroke-width="1.6" stroke-dasharray="5 3" style="pointer-events:none"/>`;}).join('');
+  // Perfilado de talud: línea gruesa del color de su estado; un trazo ancho
+  // transparente encima facilita el clic
+  const lineas=els.filter(e=>e.linea).map(e=>{
+    const st=_RCO_EST[_rcoEstado(dq,e.key)], sel=!opts.imprimir&&_rcoSel===e.key;
+    const [a,b]=e.pts, x1=_rcoX(a[0]),y1=_rcoY(a[1]),x2=_rcoX(b[0]),y2=_rcoY(b[1]);
+    const col=st===_RCO_EST.lib?'#15803d':st.stroke;
+    return`<g ${opts.imprimir?'':`onclick="_rcoElegir('${e.key}')" style="cursor:pointer"`}>
+      <title>${_rcoH(e.nombre+' · '+st.label)}</title>
+      <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel?'#0284c7':col}" stroke-width="${sel?6:4.5}" stroke-linecap="round"/>
+      ${opts.imprimir?'':`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="16"/>`}
+      <text x="${x2+6}" y="${y2-6}" font-size="9" font-weight="700" fill="${col}" style="pointer-events:none;font-family:Arial,sans-serif">Perfilado de talud</text>
+    </g>`;
+  }).join('');
   const niveles=_RCO_NIVELES.map(z=>{
     const x=_rcoX(_rcoXR(z))+6,y=_rcoY(z);
     return`<line x1="${x}" y1="${y}" x2="${x+96}" y2="${y}" stroke="#dc2626" stroke-width="1"/>
@@ -172,7 +192,7 @@ function _rcoSvg(dq,opts){
       <text x="${_rcoX(_rcoXL(cotaAlc))-32}" y="${_rcoY(cotaAlc)-4}" text-anchor="end" font-size="10" font-weight="700" fill="#16a34a" style="font-family:Arial,sans-serif">Alcanzado ${_rcoF(cotaAlc)}</text>`:'';
   return`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;background:#f8fafc" role="img" aria-label="Sección corona 4416 ${dq}">
     <line x1="${_rcoX(-1.5)}" y1="${_rcoY(_RCO_Z0)}" x2="${_rcoX(21.5)}" y2="${_rcoY(_RCO_Z0)}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>
-    ${formas}${geomallas}${niveles}${alc}
+    ${formas}${geomallas}${lineas}${niveles}${alc}
     <text x="${_rcoX(10)}" y="${H-8}" text-anchor="middle" font-size="9" fill="#64748b" style="font-family:Arial,sans-serif">Corona 8.00 m · talud exterior 2.5H:1V · muro reforzado 1.00 m · - - - geomalla uniaxial · escala vertical ×2</text>
   </svg>`;
 }
@@ -205,7 +225,7 @@ function _rcoRender(pg){
         <div style="height:100%;width:${r.pct}%;background:${d.color}"></div></div>
       <div style="display:flex;justify-content:space-between;font-size:.62rem;color:var(--muted2);gap:.4rem;flex-wrap:wrap">
         <span>Cota alcanzada <b style="color:var(--text);font-family:monospace">${_rcoF(r.cota)}</b></span>
-        <span>Capas <b style="color:var(--text)">${c.CAP.lib}/${c.CAP.total}</b> · Muro <b style="color:var(--text)">${c.SR.lib}/${c.SR.total}</b> · CMS <b style="color:var(--text)">${c.CMS.lib}/${c.CMS.total}</b> · ZA <b style="color:var(--text)">${c.ZA.lib}/${c.ZA.total}</b></span>
+        <span>Perfilado <b style="color:var(--text)">${_RCO_EST[_rcoEstado(d.key,'PT:perfilado')].icon}</b> · Capas <b style="color:var(--text)">${c.CAP.lib}/${c.CAP.total}</b> · Muro <b style="color:var(--text)">${c.SR.lib}/${c.SR.total}</b> · CMS <b style="color:var(--text)">${c.CMS.lib}/${c.CMS.total}</b> · ZA <b style="color:var(--text)">${c.ZA.lib}/${c.ZA.total}</b></span>
       </div>
     </div>`;
   }).join('');
@@ -245,7 +265,7 @@ function _rcoPanel(editar){
     <div style="font-size:.65rem;font-weight:800;color:${dq.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:.45rem">${t}</div>${body}</div>`;
   const e=_rcoSel?_rcoElementos(_rcoDique).find(x=>x.key===_rcoSel):null;
   if(!e){
-    const filas=_rcoElementos(_rcoDique).filter(x=>x.tipo==='CAP'||x.tipo==='CMS').sort((a,b)=>b.z0-a.z0||(a.tipo==='CAP'?-1:1)).map(x=>{
+    const filas=_rcoElementos(_rcoDique).filter(x=>x.tipo==='CAP'||x.tipo==='CMS'||x.tipo==='PT').sort((a,b)=>b.z0-a.z0||(a.tipo==='CAP'?-1:1)).map(x=>{
       const s=_RCO_EST[_rcoEstado(_rcoDique,x.key)], r=_rcoReg(_rcoDique,x.key);
       return`<div onclick="_rcoElegir('${x.key}')" style="cursor:pointer;display:flex;align-items:center;gap:.45rem;padding:.3rem .4rem;border:1px solid var(--border);border-left:4px solid ${s.stroke};border-radius:6px;margin-bottom:.25rem;font-size:.7rem">
         <b style="color:var(--text);min-width:58px">${_rcoH(x.nombre)}</b>
@@ -255,11 +275,11 @@ function _rcoPanel(editar){
     return card('Capas · '+dq.key,filas+`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Las franjas del muro reforzado (C-1A … C-9) y las ZA se marcan haciendo clic en el dibujo.</div>`);
   }
   const r=_rcoReg(_rcoDique,e.key), est=_rcoEstadoForm||_rcoEstado(_rcoDique,e.key);
-  const titulo=_RCO_TIPOS[e.tipo]+' '+e.nombre+(e.tipo==='CAP'?' '+_rcoDique:'');
+  const titulo=e.linea?e.nombre+' · '+_rcoDique:_RCO_TIPOS[e.tipo]+' '+e.nombre+(e.tipo==='CAP'?' '+_rcoDique:'');
   const datos=`<div style="display:grid;grid-template-columns:auto 1fr;gap:.2rem .6rem;font-size:.7rem;margin-bottom:.55rem">
       <span style="color:var(--muted2)">Cotas</span><b style="font-family:monospace;color:var(--text)">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</b>
       <span style="color:var(--muted2)">Material</span><span style="color:var(--text)">${_RCO_MAT[e.tipo]}</span>
-      <span style="color:var(--muted2)">Espesor</span><b style="font-family:monospace;color:var(--text)">${e.esp.toFixed(3).replace(/0$/,'')} m</b>
+      ${e.linea?'':`<span style="color:var(--muted2)">Espesor</span><b style="font-family:monospace;color:var(--text)">${e.esp.toFixed(3).replace(/0$/,'')} m</b>`}
       ${r&&r.por?`<span style="color:var(--muted2)">Marcado por</span><span style="color:var(--text)">${_rcoH(r.por)}${r.en?' · '+_rcoDMY(String(r.en).slice(0,10)):''}</span>`:''}
     </div>`;
   const botones=Object.entries(_RCO_EST).map(([k,s])=>`<button ${editar?`onclick="_rcoElegirEstado('${k}')"`:'disabled'} style="flex:1;padding:.35rem .2rem;border-radius:6px;font-size:.66rem;font-weight:700;cursor:${editar?'pointer':'default'};border:1.5px solid ${s.stroke};background:${est===k?s.fill:'transparent'};color:${est===k?s.txt:s.stroke}">${s.icon} ${s.label}</button>`).join('');
@@ -309,7 +329,7 @@ function _rcoImprimir(){
   const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique), r=_rcoResumen(_rcoDique);
   const filas=_rcoElementos(_rcoDique).sort((a,b)=>b.z0-a.z0||a.tipo.localeCompare(b.tipo)).map(e=>{
     const s=_RCO_EST[_rcoEstado(_rcoDique,e.key)], g=_rcoReg(_rcoDique,e.key);
-    return`<tr><td>${_RCO_TIPOS[e.tipo]}</td><td><b>${_rcoH(e.nombre)}</b></td><td>${_RCO_MAT[e.tipo]}</td><td class="n">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</td><td class="n">${e.esp.toFixed(3).replace(/0$/,'')}</td>
+    return`<tr><td>${_RCO_TIPOS[e.tipo]}</td><td><b>${_rcoH(e.nombre)}</b></td><td>${_RCO_MAT[e.tipo]}</td><td class="n">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</td><td class="n">${e.linea?'':e.esp.toFixed(3).replace(/0$/,'')}</td>
       <td><span class="e" style="background:${s.fill};border-color:${s.stroke};color:${s.txt}">${s.label}</span></td><td class="n">${g&&g.fecha&&s!==_RCO_EST.pend?_rcoDMY(g.fecha):''}</td><td>${_rcoH(g&&g.notas||'')}</td></tr>`;
   }).join('');
   const c=r.cuenta;
@@ -326,7 +346,7 @@ function _rcoImprimir(){
     <div class="sub">Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · estado al ${_rcoDMY(_rcoHoy())}</div>
     <div class="k"><div>Avance de capas<b>${r.pct}%</b></div><div>Cota alcanzada<b>${_rcoF(r.cota)}</b></div>
       <div>Capas liberadas<b>${c.CAP.lib} / ${c.CAP.total}</b></div><div>Muro reforzado<b>${c.SR.lib} / ${c.SR.total}</b></div>
-      <div>Material selecto (CMS)<b>${c.CMS.lib} / ${c.CMS.total}</b></div><div>ZA<b>${c.ZA.lib} / ${c.ZA.total}</b></div></div>
+      <div>Material selecto (CMS)<b>${c.CMS.lib} / ${c.CMS.total}</b></div><div>Zanja de anclaje<b>${c.ZA.lib} / ${c.ZA.total}</b></div><div>Perfilado de talud<b>${_RCO_EST[_rcoEstado(_rcoDique,'PT:perfilado')].label}</b></div></div>
     <div class="ley">${Object.values(_RCO_EST).map(s=>`<span><i style="background:${s.fill};border-color:${s.stroke}"></i>${s.label}</span>`).join('')}</div>
     <div class="cols"><div class="dib">${_rcoSvg(_rcoDique,{imprimir:true})}</div>
       <table><thead><tr><th>Tipo</th><th>Elemento</th><th>Material</th><th>Cotas</th><th>Esp. (m)</th><th>Estado</th><th>Fecha</th><th>Notas</th></tr></thead><tbody>${filas}</tbody></table></div>

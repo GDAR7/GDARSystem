@@ -34,9 +34,12 @@ const cms=E('DA').filter(e=>e.tipo==='CMS');
 es('CMS en las capas de 0.30 m',cms.map(e=>e.nombre+'@'+e.z0.toFixed(2)).join(' '),'CMS-1@4413.00 CMS-2@4414.05 CMS-3@4415.10');
 es('  de 6.00 m de largo',cms.map(e=>(e.pts[1][0]-e.pts[0][0]).toFixed(2)).join(' '),'6.00 6.00 6.00');
 es('corona de 8.00 m',(ev('_rcoXR(4416)')-ev('_rcoXL(4416)')).toFixed(2),'8.00');
-es('ZA: 4415.40 → 4415.65 → 4415.80 → 4416.00',E('DA').filter(e=>e.tipo==='ZA').map(e=>e.z1.toFixed(2)).join(' '),'4415.65 4415.80 4416.00');
-es('29 elementos por dique',E('DP').length,29);
-es('ninguna clave repetida',new Set(E('DP').map(e=>e.key)).size,29);
+es('zanja de anclaje 0.20 / 0.15 / 0.15',E('DA').filter(e=>e.tipo==='ZA').map(e=>e.esp).join(' / '),'0.2 / 0.15 / 0.15');
+es('  de 4415.50 a la corona',E('DA').filter(e=>e.tipo==='ZA').map(e=>e.z0.toFixed(2)+'-'+e.z1.toFixed(2)).join(' '),'4415.50-4415.70 4415.70-4415.85 4415.85-4416.00');
+const PT=E('DA').find(e=>e.tipo==='PT');
+es('perfilado: del extremo de CMS-1 al de CMS-3',PT.pts.map(p=>p[0].toFixed(2)+'@'+p[1].toFixed(2)).join(' → '),'7.00@4413.00 → 10.15@4415.40');
+es('30 elementos por dique (con el perfilado)',E('DP').length,30);
+es('ninguna clave repetida',new Set(E('DP').map(e=>e.key)).size,30);
 es('materiales',ev("_RCO_MAT.CAP+' | '+_RCO_MAT.SR+' | '+_RCO_MAT.CMS"),'Material común | Material selecto | Material selecto · geomalla uniaxial en la base');
 
 console.log('\n== Resumen ==');
@@ -57,7 +60,8 @@ setTimeout(async()=>{
   es('el dique CA no tiene corona: abre en DA',ev('_rcoDique'),'DA');
   es('tarjetas de los 3 diques con borde de color',(pg.innerHTML.match(/border:2px solid #(06b6d4|f59e0b|10b981);border-radius:9px;padding/g)||[]).length,3);
   ev("_rcoSetDique('DP')");
-  es('29 elementos que se pueden elegir',(pg.innerHTML.match(/onclick="_rcoElegir\('/g)||[]).length>=29,true);
+  es('30 elementos que se pueden elegir',new Set((pg.innerHTML.match(/_rcoElegir\('[^']+'\)/g)||[])).size,30);
+  es('el perfilado se dibuja como línea',/Perfilado de talud<\/text>/.test(pg.innerHTML),true);
   es('la capa liberada sale en verde',/C-09 DP<\/text>/.test(pg.innerHTML)&&pg.innerHTML.includes('fill="#bbf7d0"'),true);
   es('geomalla bajo las 3 CMS',(pg.innerHTML.match(/stroke="#1d4ed8"/g)||[]).length,3);
 
@@ -79,6 +83,11 @@ es('  la cota sigue cortada en C-10 (no liberada)',ev("_rcoResumen('DP').cota"),
   ev("_rcoElegir('SR:C-1A')");ev("_rcoElegirEstado('pend')");nodos.rcoFecha={value:'2026-12-10'};nodos.rcoNotas={value:''};
   await ev('_rcoGuardar()');
   es('volver a pendiente borra la fecha',guardado.r.estado+'/'+guardado.r.fecha,'pend/null');
+
+  ev("_rcoElegir('PT:perfilado')");ev("_rcoElegirEstado('ejec')");nodos.rcoFecha={value:'2026-12-11'};nodos.rcoNotas={value:''};
+  await ev('_rcoGuardar()');
+  es('el perfilado se marca como actividad',guardado.r.elem+'/'+guardado.r.estado,'PT:perfilado/ejec');
+  es('  la línea toma el color de su estado',/stroke="#d97706" stroke-width="4.5"/.test(pg.innerHTML),true);
 
   console.log('\n== Solo lectura ==');
   ro=true;guardado=null;ev("_rcoElegir('CAP:C-13')");
