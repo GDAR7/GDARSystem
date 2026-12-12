@@ -182,20 +182,24 @@ function rRosterHistograma(){
   _rhgDibujar(D);
 }
 
-// Gráfico: barras apiladas por día, líneas entre semanas y el total arriba
-function _rhgDibujar(D){
-  if(_rhgChart){_rhgChart.destroy();_rhgChart=null;}
-  const cv=document.getElementById('rhgChart');
-  if(!cv||typeof Chart==='undefined')return;
+// Gráfico: barras apiladas por día, líneas entre semanas y el total arriba.
+// claro=true: colores para imprimir (fondo blanco, textos oscuros).
+function _rhgConfig(D,claro){
   const hoy=today();
+  const T=claro?{txt:'#334155',tot:'#0f172a',sep:'rgba(71,85,105,.55)',sem:'#b45309',grid:'rgba(100,116,139,.22)',dom:'#dc2626',hoy:'#b45309',fondo:'#ffffff'}
+               :{txt:'#8b93a7',tot:'#cbd5e1',sep:'rgba(148,163,184,.45)',sem:'#f59e0b',grid:'rgba(139,147,167,.12)',dom:'#f87171',hoy:'#f59e0b',fondo:null};
   const semanas={
     id:'rhgSemanas',
+    beforeDraw(ch){
+      if(!T.fondo)return;
+      const c=ch.ctx;c.save();c.fillStyle=T.fondo;c.fillRect(0,0,ch.width,ch.height);c.restore();
+    },
     afterDatasetsDraw(ch){
       const{ctx,chartArea:a,scales:{x}}=ch;
       ctx.save();
       // total encima de cada barra (si caben)
       if(D.filas.length<=70){
-        ctx.font='700 10px sans-serif';ctx.fillStyle='#cbd5e1';ctx.textAlign='center';
+        ctx.font='700 10px sans-serif';ctx.fillStyle=T.tot;ctx.textAlign='center';
         const m=ch.getDatasetMeta(1);
         D.filas.forEach((f,i)=>{if(!f.obra||!m.data[i])return;ctx.fillText(f.obra,m.data[i].x,m.data[i].y-4);});
       }
@@ -205,14 +209,14 @@ function _rhgDibujar(D){
       D.semanas.forEach((s,k)=>{
         const i=D.filas.indexOf(s.filas[0]);
         const xs=x.getPixelForValue(i)-paso/2;
-        if(k>0){ctx.strokeStyle='rgba(148,163,184,.45)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(xs,a.top);ctx.lineTo(xs,a.bottom);ctx.stroke();ctx.setLineDash([]);}
-        ctx.fillStyle='#f59e0b';
+        if(k>0){ctx.strokeStyle=T.sep;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(xs,a.top);ctx.lineTo(xs,a.bottom);ctx.stroke();ctx.setLineDash([]);}
+        ctx.fillStyle=T.sem;
         ctx.fillText(`Sem ${s.sem} · prom ${_rhgF1(s.prom)}`,xs+4,a.top-20);
       });
       ctx.restore();
     }
   };
-  _rhgChart=new Chart(cv,{
+  return{
     type:'bar',
     data:{
       labels:D.filas.map(f=>[_rosterFmt(f.fecha),_DN[f.dow]]),
@@ -222,22 +226,40 @@ function _rhgDibujar(D){
       ]
     },
     options:{
-      responsive:true,maintainAspectRatio:false,animation:false,
+      responsive:!claro,maintainAspectRatio:false,animation:false,
       layout:{padding:{top:34}},
       plugins:{
-        legend:{position:'bottom',labels:{color:'#8b93a7',font:{size:10},boxWidth:12}},
+        legend:{position:'bottom',labels:{color:T.txt,font:{size:10},boxWidth:12}},
         tooltip:{callbacks:{
           title:it=>{const f=D.filas[it[0].dataIndex];return`${_DN[f.dow]} ${_rhgDMY(f.fecha)} · Sem ${f.sem}`;},
           footer:it=>{const f=D.filas[it[0].dataIndex];return`En obra: ${f.obra}\nDía libre: ${f.libre}\nAusencias: ${f.aus}`;}
         }}
       },
       scales:{
-        x:{stacked:true,grid:{display:false},ticks:{color:c=>D.filas[c.index]&&D.filas[c.index].fecha===hoy?'#f59e0b':D.filas[c.index]&&D.filas[c.index].dow===0?'#f87171':'#8b93a7',font:{size:9},autoSkip:true,maxRotation:0}},
-        y:{stacked:true,beginAtZero:true,grace:'8%',ticks:{color:'#8b93a7',font:{size:9},precision:0},grid:{color:'rgba(139,147,167,.12)'},title:{display:true,text:'Personas',color:'#8b93a7',font:{size:10}}}
+        x:{stacked:true,grid:{display:false},ticks:{color:c=>D.filas[c.index]&&D.filas[c.index].fecha===hoy?T.hoy:D.filas[c.index]&&D.filas[c.index].dow===0?T.dom:T.txt,font:{size:9},autoSkip:true,maxRotation:0}},
+        y:{stacked:true,beginAtZero:true,grace:'8%',ticks:{color:T.txt,font:{size:9},precision:0},grid:{color:T.grid},title:{display:true,text:'Personas',color:T.txt,font:{size:10}}}
       }
     },
     plugins:[semanas]
-  });
+  };
+}
+function _rhgDibujar(D){
+  if(_rhgChart){_rhgChart.destroy();_rhgChart=null;}
+  const cv=document.getElementById('rhgChart');
+  if(!cv||typeof Chart==='undefined')return;
+  _rhgChart=new Chart(cv,_rhgConfig(D,false));
+}
+// Imagen del gráfico con fondo blanco, para el PDF
+function _rhgImagenClara(D){
+  if(typeof Chart==='undefined')return'';
+  const cv=document.createElement('canvas');
+  cv.width=1500;cv.height=520;
+  cv.style.cssText='position:fixed;left:-99999px;top:0;width:1500px;height:520px';
+  document.body.appendChild(cv);
+  let img='';
+  try{const ch=new Chart(cv,_rhgConfig(D,true));img=ch.toBase64Image('image/png');ch.destroy();}
+  finally{cv.remove();}
+  return img;
 }
 
 // ── Filtros ──
@@ -283,31 +305,236 @@ function _rhgOpenCargos(){
   document.addEventListener('click',fuera,true);
 }
 
-// ── Excel: hoja por día y hoja por semana ──
+// ── Excel con fórmulas y gráficos de Excel ──
+// La librería de Excel del sistema no crea gráficos, así que el .xlsx se arma
+// aquí directamente (XML + zip sin comprimir). Los gráficos son de Excel y leen
+// las celdas: si se cambia un número en la hoja, el gráfico y los promedios se
+// actualizan solos.
+//  · Hoja "Por día": una fila por día; En obra = Turno día + Turno noche
+//    (fórmula); al pie Promedio, Máximo y Mínimo; gráfico de barras apiladas
+//    con el total encima.
+//  · Hoja "Por semana": días, promedios, máximo y mínimo con fórmulas sobre las
+//    filas de esa semana en "Por día", y su gráfico.
+const _rhgX=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const _rhgCol=n=>{let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=(n-m-1)/26;}return s;};
+const _rhgSerial=iso=>{const[y,m,d]=iso.split('-').map(Number);return(Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5;};
+
+// Celda: {v, f (fórmula), s (estilo), t:'s' texto}
+function _rhgCelda(ref,c){
+  if(c==null)return'';
+  if(typeof c!=='object')c={v:c};
+  const s=c.s?` s="${c.s}"`:'';
+  if(c.t==='s'||(typeof c.v==='string'&&!c.f))return`<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${_rhgX(c.v)}</t></is></c>`;
+  const v=c.v==null||c.v===''||!isFinite(c.v)?'':`<v>${+(+c.v).toFixed(6)}</v>`;
+  return`<c r="${ref}"${s}>${c.f?`<f>${_rhgX(c.f)}</f>`:''}${v}</c>`;
+}
+function _rhgHoja(filas,anchos,congelar,conDibujo){
+  const rows=filas.map((fila,i)=>fila?`<row r="${i+1}">${fila.map((c,j)=>_rhgCelda(_rhgCol(j)+(i+1),c)).join('')}</row>`:'').join('');
+  return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${congelar}" topLeftCell="A${congelar+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${anchos.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>
+<sheetData>${rows}</sheetData>
+<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
+<pageSetup orientation="landscape" paperSize="9" fitToHeight="0"/>
+${conDibujo?'<drawing r:id="rId1"/>':''}
+</worksheet>`;
+}
+
+// Gráfico de Excel: barras apiladas + (opcional) el total como etiqueta encima
+function _rhgGrafXml(o){
+  const hoja=`'${o.hoja}'`;
+  const ref=(col,r0,r1)=>`${hoja}!$${col}$${r0}:$${col}$${r1}`;
+  const n=o.r1-o.r0+1;
+  const cache=(vals,fmt)=>`<c:numCache>${fmt?`<c:formatCode>${fmt}</c:formatCode>`:''}<c:ptCount val="${n}"/>${vals.map((v,i)=>`<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache>`;
+  const cat=o.cat.tipo==='num'
+    ?`<c:cat><c:numRef><c:f>${ref(o.cat.col,o.r0,o.r1)}</c:f>${cache(o.cat.vals,o.cat.fmt)}</c:numRef></c:cat>`
+    :`<c:cat><c:strRef><c:f>${ref(o.cat.col,o.r0,o.r1)}</c:f><c:strCache><c:ptCount val="${n}"/>${o.cat.vals.map((v,i)=>`<c:pt idx="${i}"><c:v>${_rhgX(v)}</c:v></c:pt>`).join('')}</c:strCache></c:strRef></c:cat>`;
+  const tx=s=>`<c:tx><c:strRef><c:f>${hoja}!$${s.col}$${o.rh}</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${_rhgX(s.nom)}</c:v></c:pt></c:strCache></c:strRef></c:tx>`;
+  const val=s=>`<c:val><c:numRef><c:f>${ref(s.col,o.r0,o.r1)}</c:f>${cache(s.vals,s.fmt||'General')}</c:numRef></c:val>`;
+  const txt=(sz,b,col)=>`<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}" b="${b?1:0}"><a:solidFill><a:srgbClr val="${col}"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="es-PE"/></a:p></c:txPr>`;
+  const sinEtq='<c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>';
+  const barras=o.barras.map((s,i)=>`<c:ser><c:idx val="${i}"/><c:order val="${i}"/>${tx(s)}
+    <c:spPr><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>${cat}${val(s)}</c:ser>`).join('');
+  const k=o.barras.length;
+  const linea=o.total?`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>
+    <c:ser><c:idx val="${k}"/><c:order val="${k}"/>${tx(o.total)}<c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>
+    <c:dLbls><c:numFmt formatCode="${o.total.fmt||'General'}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>${txt(900,true,'0F172A')}<c:dLblPos val="t"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>
+    ${cat}${val(o.total)}<c:smooth val="0"/></c:ser>
+    <c:marker val="1"/><c:axId val="5001"/><c:axId val="5002"/></c:lineChart>`:'';
+  return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<c:roundedCorners val="0"/>
+<c:chart>
+<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1300" b="1"/></a:pPr><a:r><a:rPr lang="es-PE" sz="1300" b="1"><a:solidFill><a:srgbClr val="0F172A"/></a:solidFill></a:rPr><a:t>${_rhgX(o.titulo)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
+<c:autoTitleDeleted val="0"/>
+<c:plotArea><c:layout/>
+<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>${barras}
+<c:gapWidth val="45"/><c:overlap val="100"/><c:axId val="5001"/><c:axId val="5002"/></c:barChart>
+${linea}
+<c:catAx><c:axId val="5001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/>
+<c:numFmt formatCode="${o.cat.ejeFmt||'General'}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>
+<c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="94A3B8"/></a:solidFill></a:ln></c:spPr>${txt(800,false,'334155')}
+<c:crossAx val="5002"/><c:crosses val="autoZero"/><c:auto val="0"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>
+<c:valAx><c:axId val="5002"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/>
+<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E2E8F0"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>
+<c:title><c:tx><c:rich><a:bodyPr rot="-5400000" vert="horz"/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900" b="0"/></a:pPr><a:r><a:rPr lang="es-PE" sz="900" b="0"><a:solidFill><a:srgbClr val="475569"/></a:solidFill></a:rPr><a:t>Personas</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
+<c:numFmt formatCode="0" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>
+<c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txt(800,false,'334155')}
+<c:crossAx val="5001"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>
+<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></c:spPr>
+</c:plotArea>
+<c:legend><c:legendPos val="b"/>${o.total?`<c:legendEntry><c:idx val="${k}"/><c:delete val="1"/></c:legendEntry>`:''}<c:overlay val="0"/>${txt(900,false,'334155')}</c:legend>
+<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/>
+</c:chart>
+<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="CBD5E1"/></a:solidFill></a:ln></c:spPr>
+</c:chartSpace>`;
+}
+function _rhgDibujoXml(c0,r0,c1,r1){
+  return`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+<xdr:twoCellAnchor editAs="oneCell">
+<xdr:from><xdr:col>${c0}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r0}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+<xdr:to><xdr:col>${c1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${r1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Gráfico 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></a:graphicData></a:graphic>
+</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>
+</xdr:wsDr>`;
+}
+
+// Zip sin comprimir (método "store"): lo que Excel necesita y nada más
+const _rhgCrcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function _rhgCrc(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=_rhgCrcT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0;}
+function _rhgZip(archivos){
+  const enc=new TextEncoder(),partes=[],central=[];let off=0;
+  const u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+  archivos.forEach(([nom,txt])=>{
+    const nb=enc.encode(nom),db=enc.encode(txt),crc=_rhgCrc(db);
+    const comun=[...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(db.length),...u32(db.length),...u16(nb.length),...u16(0)];
+    const loc=new Uint8Array([...u32(0x04034b50),...comun]);
+    partes.push(loc,nb,db);
+    central.push(new Uint8Array([...u32(0x02014b50),...u16(20),...comun,...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nb);
+    off+=loc.length+nb.length+db.length;
+  });
+  const tamC=central.reduce((s,b)=>s+b.length,0);
+  const fin=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(archivos.length),...u16(archivos.length),...u32(tamC),...u32(off),...u16(0)]);
+  const todo=[...partes,...central,fin],out=new Uint8Array(todo.reduce((s,b)=>s+b.length,0));
+  let p=0;todo.forEach(b=>{out.set(b,p);p+=b.length;});
+  return out;
+}
+
+// Estilos: 1 encabezado · 2 fecha · 3 número · 4 total con decimal · 5 título
+// 6 subtítulo · 7 texto · 8 etiqueta de total · 9 En obra (negrita) · 10 decimal
+const _RHG_ESTILOS=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="0.0"/></numFmts>
+<fonts count="5"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF0F172A"/><name val="Calibri"/></font><font><i/><sz val="9"/><color rgb="FF64748B"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1E3A5F"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFCBD5E1"/></left><right style="thin"><color rgb="FFCBD5E1"/></right><top style="thin"><color rgb="FFCBD5E1"/></top><bottom style="thin"><color rgb="FFCBD5E1"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="11">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="165" fontId="1" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="1" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+
+// Arma el libro completo; devuelve los bytes del .xlsx
+function _rhgXlsxBytes(D){
+  const tit=`HISTOGRAMA DE PERSONAL EN OBRA (PROGRAMADO) — ${_rhgDMY(D.dias[0])} al ${_rhgDMY(D.dias[D.dias.length-1])}`;
+  const sub=`${_rhgFiltroTxt()} · Según el Roster de Guardias, no es la asistencia real · Turno día incluye DLT y A5`;
+  const H1='Por día',H2='Por semana',q=h=>`'${h}'`;
+  // ── Por día: título (1), filtro (2), encabezado (3), datos desde la fila 4
+  const R0=4,R1=R0+D.filas.length-1;
+  const prom=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+  const col=k=>D.filas.map(f=>f[k]);
+  const pie=(lbl,fn,F)=>[{v:lbl,s:8},{v:'',s:8},{v:'',s:8},
+    ...[['D','dia'],['E','noche'],['F','obra'],['G','libre'],['H','aus']].map(([c,k])=>({f:`${F}(${c}${R0}:${c}${R1})`,v:fn(col(k)),s:4}))];
+  const dia=[[{v:tit,s:5}],[{v:sub,s:6}],
+    ['Fecha','Día','Semana','Turno día','Turno noche','En obra','Día libre','Ausencias'].map(v=>({v,s:1})),
+    ...D.filas.map((f,i)=>{const r=R0+i;return[{v:_rhgSerial(f.fecha),s:2},{v:_DN[f.dow],s:7},{v:f.sem,s:3},{v:f.dia,s:3},{v:f.noche,s:3},
+      {f:`D${r}+E${r}`,v:f.obra,s:9},{v:f.libre,s:3},{v:f.aus,s:3}];}),
+    pie('Promedio',prom,'AVERAGE'),pie('Máximo',a=>Math.max(...a),'MAX'),pie('Mínimo',a=>Math.min(...a),'MIN')];
+  // ── Por semana: fórmulas sobre las filas de cada semana en "Por día"
+  const S0=4;
+  const sem=[[{v:tit,s:5}],[{v:sub,s:6}],
+    ['Semana','Desde','Hasta','Días','Prom. turno día','Prom. turno noche','Prom. en obra','Máximo','Mínimo'].map(v=>({v,s:1})),
+    ...D.semanas.map(s=>{
+      const a=R0+D.filas.indexOf(s.filas[0]),b=a+s.n-1,rg=c=>`${q(H1)}!${c}${a}:${c}${b}`;
+      return[{v:'Sem '+s.sem,s:7},{v:_rhgSerial(s.desde),s:2},{v:_rhgSerial(s.hasta),s:2},{f:`COUNT(${rg('A')})`,v:s.n,s:3},
+        {f:`AVERAGE(${rg('D')})`,v:s.promDia,s:10},{f:`AVERAGE(${rg('E')})`,v:s.promNoche,s:10},{f:`AVERAGE(${rg('F')})`,v:s.prom,s:4},
+        {f:`MAX(${rg('F')})`,v:s.max,s:3},{f:`MIN(${rg('F')})`,v:s.min,s:3}];
+    })];
+  const W1=S0+D.semanas.length-1;
+  // ── Gráficos: al costado de cada tabla
+  const g1=_rhgGrafXml({hoja:H1,titulo:'Personal en obra por día',rh:3,r0:R0,r1:R1,
+    cat:{tipo:'num',col:'A',vals:D.filas.map(f=>_rhgSerial(f.fecha)),fmt:'dd/mm/yyyy',ejeFmt:'dd/mm'},
+    barras:[{nom:'Turno día',col:'D',color:'10B981',vals:col('dia')},{nom:'Turno noche',col:'E',color:'818CF8',vals:col('noche')}],
+    total:{nom:'En obra',col:'F',vals:col('obra')}});
+  const g2=_rhgGrafXml({hoja:H2,titulo:'Promedio de personal en obra por semana',rh:3,r0:S0,r1:W1,
+    cat:{tipo:'str',col:'A',vals:D.semanas.map(s=>'Sem '+s.sem)},
+    barras:[{nom:'Prom. turno día',col:'E',color:'10B981',vals:D.semanas.map(s=>+s.promDia.toFixed(6)),fmt:'0.0'},{nom:'Prom. turno noche',col:'F',color:'818CF8',vals:D.semanas.map(s=>+s.promNoche.toFixed(6)),fmt:'0.0'}],
+    total:{nom:'Prom. en obra',col:'G',vals:D.semanas.map(s=>+s.prom.toFixed(6)),fmt:'0.0'}});
+  const anchoG=Math.max(14,Math.min(30,Math.ceil(D.filas.length*0.55)));
+  const NS='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const rel=(id,tipo,dest)=>`<Relationship Id="${id}" Type="${NS}/${tipo}" Target="${dest}"/>`;
+  const rels=x=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${x}</Relationships>`;
+  const ov=(p,t)=>`<Override PartName="/${p}" ContentType="application/vnd.openxmlformats-${t}"/>`;
+  return _rhgZip([
+    ['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>
+${ov('xl/workbook.xml','officedocument.spreadsheetml.sheet.main+xml')}${ov('xl/worksheets/sheet1.xml','officedocument.spreadsheetml.worksheet+xml')}${ov('xl/worksheets/sheet2.xml','officedocument.spreadsheetml.worksheet+xml')}
+${ov('xl/styles.xml','officedocument.spreadsheetml.styles+xml')}${ov('xl/drawings/drawing1.xml','officedocument.drawing+xml')}${ov('xl/drawings/drawing2.xml','officedocument.drawing+xml')}
+${ov('xl/charts/chart1.xml','officedocument.drawingml.chart+xml')}${ov('xl/charts/chart2.xml','officedocument.drawingml.chart+xml')}</Types>`],
+    ['_rels/.rels',rels(rel('rId1','officeDocument','xl/workbook.xml'))],
+    ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${NS}"><bookViews><workbookView/></bookViews>
+<sheets><sheet name="${H1}" sheetId="1" r:id="rId1"/><sheet name="${H2}" sheetId="2" r:id="rId2"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+    ['xl/_rels/workbook.xml.rels',rels(rel('rId1','worksheet','worksheets/sheet1.xml')+rel('rId2','worksheet','worksheets/sheet2.xml')+rel('rId3','styles','styles.xml'))],
+    ['xl/styles.xml',_RHG_ESTILOS],
+    ['xl/worksheets/sheet1.xml',_rhgHoja(dia,[12,7,9,11,12,11,10,11],3,true)],
+    ['xl/worksheets/sheet2.xml',_rhgHoja(sem,[11,12,12,7,14,15,14,10,10],3,true)],
+    ['xl/worksheets/_rels/sheet1.xml.rels',rels(rel('rId1','drawing','../drawings/drawing1.xml'))],
+    ['xl/worksheets/_rels/sheet2.xml.rels',rels(rel('rId1','drawing','../drawings/drawing2.xml'))],
+    ['xl/drawings/drawing1.xml',_rhgDibujoXml(9,2,9+anchoG,26)],
+    ['xl/drawings/drawing2.xml',_rhgDibujoXml(10,2,10+Math.max(12,Math.min(24,D.semanas.length*3)),24)],
+    ['xl/drawings/_rels/drawing1.xml.rels',rels(rel('rId1','chart','../charts/chart1.xml'))],
+    ['xl/drawings/_rels/drawing2.xml.rels',rels(rel('rId1','chart','../charts/chart2.xml'))],
+    ['xl/charts/chart1.xml',g1],
+    ['xl/charts/chart2.xml',g2]
+  ]);
+}
 function _rhgExcel(){
   const D=_rhgUlt||_rhgDatos();
-  if(typeof XLSX==='undefined'){toast('Librería Excel no disponible',true);return;}
-  const tit=`HISTOGRAMA DE PERSONAL (PROGRAMADO) — ${_rhgDMY(D.dias[0])} al ${_rhgDMY(D.dias[D.dias.length-1])} — ${_rhgFiltroTxt()}`;
-  const porDia=[[tit],['Fecha','Día','Semana','Turno día','Turno noche','En obra','Día libre','Ausencias'],
-    ...D.filas.map(f=>[_rhgDMY(f.fecha),_DN[f.dow],f.sem,f.dia,f.noche,f.obra,f.libre,f.aus])];
-  const porSem=[[tit],['Semana','Desde','Hasta','Días','Prom. turno día','Prom. turno noche','Prom. en obra','Máximo','Mínimo'],
-    ...D.semanas.map(s=>[s.sem,_rhgDMY(s.desde),_rhgDMY(s.hasta),s.n,+s.promDia.toFixed(1),+s.promNoche.toFixed(1),+s.prom.toFixed(1),s.max,s.min])];
-  const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(porDia),'Por día');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(porSem),'Por semana');
-  XLSX.writeFile(wb,`histograma_personal_${D.dias[0]}_${D.dias[D.dias.length-1]}.xlsx`);
+  const bytes=_rhgXlsxBytes(D);
+  const nombre=`histograma_personal_${D.dias[0]}_${D.dias[D.dias.length-1]}.xlsx`;
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const a=document.createElement('a');a.href=url;a.download=nombre;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+  if(typeof toast==='function')toast('✓ Excel descargado: '+nombre);
 }
 
 // ── PDF: el gráfico como imagen y el resumen por semana, A4 horizontal ──
 function _rhgPdf(){
   const D=_rhgUlt||_rhgDatos();
-  const img=_rhgChart?_rhgChart.toBase64Image():'';
+  const img=_rhgImagenClara(D);
   const filas=D.semanas.map(s=>`<tr><td>Sem ${s.sem}</td><td>${_rosterFmt(s.desde)} – ${_rosterFmt(s.hasta)}</td><td>${_rhgF1(s.promDia)}</td><td>${_rhgF1(s.promNoche)}</td><td><b>${_rhgF1(s.prom)}</b></td><td>${s.max}</td><td>${s.min}</td></tr>`).join('');
   const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Histograma de personal</title><style>
     @page{size:A4 landscape;margin:10mm}
     body{font-family:Arial,sans-serif;color:#0f172a;margin:0}
     h1{font-size:16px;margin:0 0 2px}.sub{font-size:10px;color:#475569;margin-bottom:8px}
-    .graf{background:#0f172a;border-radius:6px;padding:6px;margin-bottom:8px}.graf img{width:100%;display:block}
+    .graf{background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:6px;margin-bottom:8px}.graf img{width:100%;display:block}
     table{border-collapse:collapse;width:100%;font-size:10px}th,td{border:1px solid #cbd5e1;padding:3px 6px;text-align:right}
     th{background:#e2e8f0;text-transform:uppercase;font-size:9px}td:nth-child(-n+2),th:nth-child(-n+2){text-align:left}
   </style></head><body>

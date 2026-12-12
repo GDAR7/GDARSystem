@@ -34,18 +34,17 @@ const DB={personal,proyectos:[],
 
 const nodos={};
 const Nodo=id=>({id,innerHTML:'',textContent:'',value:'',style:{},
-  appendChild(){},remove(){},addEventListener(){},querySelector(){return null;},querySelectorAll(){return [];}});
+  appendChild(){},remove(){},click(){},addEventListener(){},querySelector(){return null;},querySelectorAll(){return [];}});
 const nodo=id=>nodos[id]||(nodos[id]=Nodo(id));
-let hojas={},archivo=null;
+let aviso='';
 const ctx=vm.createContext({
   DB,console,Date,Math,Number,String,Object,Array,JSON,Set,Map,isFinite,parseInt,parseFloat,Promise,setTimeout,clearTimeout,
   document:{getElementById:nodo,createElement:()=>Nodo('tmp'),addEventListener(){},querySelector:()=>null,querySelectorAll:()=>[],body:{appendChild(){}}},
   window:{location:{href:'https://ecosermo.gdarei.com/index.html'},open:()=>null},
   localStorage:{getItem:()=>null,setItem(){},removeItem(){}},
-  toast:()=>{},today:()=>'2026-10-14',
+  toast:m=>{aviso=m;},today:()=>'2026-10-14',TextEncoder,Uint8Array,Uint32Array,Blob,URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},
   supa:{from(){return {select:async()=>({data:[]}),upsert:async()=>({})};}},
   EMPRESA:{nombre:'ECOSERMO'},nid:()=>1,syncSheet(){},supaUpsert:async()=>null,supaDelete:async()=>{},confirm:()=>true,
-  XLSX:{utils:{aoa_to_sheet:aoa=>({aoa}),book_new:()=>({}),book_append_sheet:(wb,ws,n)=>{hojas[n]=ws.aoa;}},writeFile:(wb,n)=>{archivo=n;}}
 });
 for(const f of ['personal.js','guardiasFbnv.js','rosterHistograma.js'])
   vm.runInContext(fs.readFileSync(R+'js/'+f,'utf8'),ctx,{filename:f});
@@ -105,13 +104,38 @@ es('▶ corre una semana',ev('_rhgDesde+"→"+_rhgHasta'),'2026-10-19→2026-11-
 ev("_rhgDesde='2025-01-01';_rhgHasta='2027-12-31';rRosterHistograma()");
 es('rango muy largo: se corta y avisa',ev('_rhgUlt.filas.length')+' · '+/primeros 370 días/.test(H()),'370 · true');
 
-console.log('\n== Excel ==');
-ev("_rhgDesde='2026-10-12';_rhgHasta='2026-10-18';_rhgGuardia='A';rRosterHistograma();_rhgExcel()");
-es('archivo',archivo,'histograma_personal_2026-10-12_2026-10-18.xlsx');
-es('hojas por día y por semana',Object.keys(hojas).join(),'Por día,Por semana');
-es('el título dice el filtro',/Guardia A · Todos los cargos$/.test(hojas['Por día'][0][0]),true);
-es('fila del 14/10',hojas['Por día'][4].join('|'),'14/10/2026|MI|42|1|0|1|0|2');
-es('fila de la semana',hojas['Por semana'][2].slice(0,4).join('|'),'42|12/10/2026|18/10/2026|7');
+console.log('\n== Excel con fórmulas y gráficos ==');
+ev("_rhgDesde='2026-10-12';_rhgHasta='2026-10-18';_rhgGuardia='A';rRosterHistograma()");
+// Lee el zip sin comprimir que arma el sistema
+const bytes=Buffer.from(ev('_rhgXlsxBytes(_rhgUlt)'));
+const zip={};let p=0;
+while(bytes.readUInt32LE(p)===0x04034b50){
+  const met=bytes.readUInt16LE(p+8),tam=bytes.readUInt32LE(p+18),nl=bytes.readUInt16LE(p+26),xl=bytes.readUInt16LE(p+28);
+  const nom=bytes.slice(p+30,p+30+nl).toString('utf8');
+  zip[nom]={met,txt:bytes.slice(p+30+nl+xl,p+30+nl+xl+tam).toString('utf8'),crc:bytes.readUInt32LE(p+14)};
+  p+=30+nl+xl+tam;
+}
+es('el zip termina en el directorio central',bytes.readUInt32LE(p),0x02014b50);
+es('partes del libro',['xl/workbook.xml','xl/worksheets/sheet1.xml','xl/worksheets/sheet2.xml','xl/styles.xml','xl/charts/chart1.xml','xl/charts/chart2.xml','xl/drawings/drawing1.xml','xl/drawings/drawing2.xml','[Content_Types].xml'].every(k=>zip[k]),true);
+const zlib=require('zlib');
+es('CRC correcto en todas las partes',Object.values(zip).every(z=>zlib.crc32(Buffer.from(z.txt,'utf8'))===z.crc),true);
+es('XML bien cerrado (sin "undefined")',Object.values(zip).every(z=>!/undefined|NaN/.test(z.txt)),true);
+const w=zip['xl/workbook.xml'].txt,s1=zip['xl/worksheets/sheet1.xml'].txt,s2=zip['xl/worksheets/sheet2.xml'].txt;
+es('hojas Por día y Por semana',/name="Por día".*name="Por semana"/.test(w),true);
+es('recalcula al abrir',/fullCalcOnLoad="1"/.test(w),true);
+es('el título dice el filtro',/Guardia A · Todos los cargos/.test(s1),true);
+es('fecha como fecha de Excel (14/10/2026)',/<c r="A6" s="2"><v>46309<\/v>/.test(s1),true);
+es('En obra = Turno día + Turno noche (fórmula)',/<c r="F6" s="9"><f>D6\+E6<\/f><v>1<\/v>/.test(s1),true);
+es('pie con Promedio, Máximo y Mínimo',/<f>AVERAGE\(F4:F10\)<\/f>/.test(s1)&&/<f>MAX\(F4:F10\)<\/f>/.test(s1)&&/<f>MIN\(F4:F10\)<\/f>/.test(s1),true);
+es('semana con fórmulas sobre Por día',/<f>COUNT\('Por día'!A4:A10\)<\/f><v>7<\/v>/.test(s2)&&/<f>AVERAGE\('Por día'!F4:F10\)<\/f>/.test(s2),true);
+const c1=zip['xl/charts/chart1.xml'].txt;
+es('gráfico por día lee las celdas',/<c:f>'Por día'!\$D\$4:\$D\$10<\/c:f>/.test(c1)&&/<c:f>'Por día'!\$E\$4:\$E\$10<\/c:f>/.test(c1)&&/<c:f>'Por día'!\$A\$4:\$A\$10<\/c:f>/.test(c1),true);
+es('barras apiladas + total encima',/<c:grouping val="stacked"\/>/.test(c1)&&/<c:f>'Por día'!\$F\$4:\$F\$10<\/c:f>/.test(c1)&&/<c:dLblPos val="t"\/>/.test(c1),true);
+es('fondo blanco',/<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"\/>/.test(c1),true);
+es('gráfico semanal lee Por semana',/<c:f>'Por semana'!\$G\$4:\$G\$4<\/c:f>/.test(zip['xl/charts/chart2.xml'].txt),true);
+ev('_rhgExcel()');
+es('descarga con nombre de las fechas',aviso,'✓ Excel descargado: histograma_personal_2026-10-12_2026-10-18.xlsx');
+es('PDF: fondo del gráfico blanco',/\.graf\{background:#fff/.test(fs.readFileSync(R+'js/rosterHistograma.js','utf8')),true);
 
 console.log('\n== index.html ==');
 const IX=fs.readFileSync(R+'index.html','utf8');
