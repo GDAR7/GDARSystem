@@ -15,6 +15,7 @@
 // ══════════════════════════════════════════════════════════════════════════
 
 let _dqfSel=null, _dqfOrden='codigo', _dqfDesc=false, _dqfQ='';
+let _dqfCtx=null;   // último contexto dibujado: lo usa el PDF
 
 function _dqfMeta(){return typeof _phHsProgTurno==='function'?_phHsProgTurno():10;}
 function _dqfSelEq(id){_dqfSel=(_dqfSel===id)?null:id;rDashEquipos();}
@@ -89,6 +90,7 @@ function _dqfDatos(ctx){
 
 // ── La pestaña ──────────────────────────────────────────────────────────────
 function _dqfHtml(ctx){
+  _dqfCtx=ctx;
   const D=_dqfDatos(ctx), M=D.M, meta=D.meta;
   if(_dqfSel&&!D.filas.some(r=>+r.eq.id===+_dqfSel))_dqfSel=null;
   // Con un equipo elegido en los chips, su detalle se abre solo
@@ -100,37 +102,7 @@ function _dqfHtml(ctx){
 
   // KPIs
   const F=D.filas, conP=F.filter(r=>r.conParte>0);
-  let kpis;
-  if(M==='oper'){
-    const n=conP.reduce((s,r)=>s+r.conParte,0), op=conP.reduce((s,r)=>s+r.op,0);
-    const peor=[...conP].sort((a,b)=>a.oper-b.oper)[0];
-    kpis=[
-      {l:'Operatividad',v:n?Math.round(op/n*100)+'%':'—',c:'#10b981'},
-      {l:'Equipos con parte',v:conP.length+' de '+F.length,c:'#06b6d4'},
-      {l:'Equipo-días inoperativos',v:n-op,c:'#ef4444'},
-      {l:'Equipos con alguna falla',v:conP.filter(r=>r.inop>0).length,c:'#f59e0b'},
-      {l:'Peor equipo',v:peor?peor.eq.codigo+' · '+Math.round(peor.oper)+'%':'—',c:'#8b5cf6'}
-    ];
-  }else if(M==='km'){
-    const tot=F.reduce((s,r)=>s+r.total,0), dc=conP.reduce((s,r)=>s+r.conParte,0);
-    const mayor=[...conP].sort((a,b)=>b.total-a.total)[0];
-    kpis=[
-      {l:'Km recorridos',v:f0(tot)+' km',c:'#818cf8'},
-      {l:'Equipos con parte',v:conP.length+' de '+F.length,c:'#06b6d4'},
-      {l:'Promedio por día',v:dc?f0(tot/dc)+' km':'—',c:'#10b981'},
-      {l:'Días inoperativos',v:F.reduce((s,r)=>s+r.diasInop,0),c:'#ef4444'},
-      {l:'Mayor recorrido',v:mayor?mayor.eq.codigo+' · '+f0(mayor.total):'—',c:'#f59e0b'}
-    ];
-  }else{
-    const ef=F.reduce((s,r)=>s+r.total,0), im=F.reduce((s,r)=>s+r.im,0);
-    kpis=[
-      {l:'Hs efectivas',v:f1(ef)+' h',c:'#06b6d4'},
-      {l:'Hs inoperativas',v:f1(im)+' h',c:'#ef4444'},
-      {l:'Disponibilidad',v:(ef+im)?(ef/(ef+im)*100).toFixed(1)+'%':'—',c:'#10b981'},
-      {l:'Equipos con parte',v:conP.length+' de '+F.length,c:'#8b5cf6'},
-      {l:'Bajo '+f1(meta)+' h/día',v:conP.filter(r=>r.prom<meta).length+' equipos',c:'#f59e0b'}
-    ];
-  }
+  const kpis=_dqfKpis(D);
   const kpiHtml=`<div class="kpi-row">${kpis.map(k=>`<div class="kpi" style="--kc:${k.c}"><div class="kpi-lbl">${k.l}</div><div class="kpi-val" style="font-size:${String(k.v).length>10?'1.1rem':'1.6rem'}">${k.v}</div></div>`).join('')}</div>`;
 
   // Franja de días: una barrita por día del corte
@@ -233,7 +205,10 @@ function _dqfHtml(ctx){
     <div class="card" style="margin-bottom:1rem">
       <div class="card-head" style="flex-wrap:wrap;gap:.5rem">
         <span class="card-title">🚜 Flota — ${queMide}${!ctx.tipo?' <span style="font-size:.68rem;color:var(--muted2)">(Línea Amarilla + Línea Blanca)</span>':''} · ${F.length} equipo(s)</span>
-        <div class="search-wrap"><span>🔍</span><input id="dqfBuscar" class="search-input" placeholder="Buscar código o descripción…" value="${_dqcEsc(_dqfQ)}" oninput="_dqfQ=this.value;buscarFoco('dqfBuscar',rDashEquipos)"></div>
+        <div style="display:flex;align-items:center;gap:.5rem;margin-left:auto">
+          <div class="search-wrap"><span>🔍</span><input id="dqfBuscar" class="search-input" placeholder="Buscar código o descripción…" value="${_dqcEsc(_dqfQ)}" oninput="_dqfQ=this.value;buscarFoco('dqfBuscar',rDashEquipos)"></div>
+          <button onclick="_dqfPdf()" title="Imprimir o guardar en PDF lo que se ve en la tabla" style="font-size:.74rem;padding:.4rem .9rem;border-radius:6px;border:none;background:#b91c1c;color:#fff;cursor:pointer;font-weight:800;white-space:nowrap">🖨 PDF</button>
+        </div>
       </div>
       <div class="card-body" style="padding:0"><div class="tbl-wrap" style="overflow-x:auto;max-height:60vh">
         <table style="width:100%;border-collapse:collapse;min-width:880px"><thead><tr>${cab}</tr></thead>
@@ -241,4 +216,126 @@ function _dqfHtml(ctx){
       </div></div>
     </div>
     ${detalle}`};
+}
+
+// ── KPIs del corte (los usan la pestaña y el PDF) ──────────────────────────
+function _dqfKpis(D){
+  const M=D.M, meta=D.meta, f1=_dqcF1, f0=_dqcF0;
+  const F=D.filas, conP=F.filter(r=>r.conParte>0);
+  let kpis;
+  if(M==='oper'){
+    const n=conP.reduce((s,r)=>s+r.conParte,0), op=conP.reduce((s,r)=>s+r.op,0);
+    const peor=[...conP].sort((a,b)=>a.oper-b.oper)[0];
+    kpis=[
+      {l:'Operatividad',v:n?Math.round(op/n*100)+'%':'—',c:'#10b981'},
+      {l:'Equipos con parte',v:conP.length+' de '+F.length,c:'#06b6d4'},
+      {l:'Equipo-días inoperativos',v:n-op,c:'#ef4444'},
+      {l:'Equipos con alguna falla',v:conP.filter(r=>r.inop>0).length,c:'#f59e0b'},
+      {l:'Peor equipo',v:peor?peor.eq.codigo+' · '+Math.round(peor.oper)+'%':'—',c:'#8b5cf6'}
+    ];
+  }else if(M==='km'){
+    const tot=F.reduce((s,r)=>s+r.total,0), dc=conP.reduce((s,r)=>s+r.conParte,0);
+    const mayor=[...conP].sort((a,b)=>b.total-a.total)[0];
+    kpis=[
+      {l:'Km recorridos',v:f0(tot)+' km',c:'#818cf8'},
+      {l:'Equipos con parte',v:conP.length+' de '+F.length,c:'#06b6d4'},
+      {l:'Promedio por día',v:dc?f0(tot/dc)+' km':'—',c:'#10b981'},
+      {l:'Días inoperativos',v:F.reduce((s,r)=>s+r.diasInop,0),c:'#ef4444'},
+      {l:'Mayor recorrido',v:mayor?mayor.eq.codigo+' · '+f0(mayor.total):'—',c:'#f59e0b'}
+    ];
+  }else{
+    const ef=F.reduce((s,r)=>s+r.total,0), im=F.reduce((s,r)=>s+r.im,0);
+    kpis=[
+      {l:'Hs efectivas',v:f1(ef)+' h',c:'#06b6d4'},
+      {l:'Hs inoperativas',v:f1(im)+' h',c:'#ef4444'},
+      {l:'Disponibilidad',v:(ef+im)?(ef/(ef+im)*100).toFixed(1)+'%':'—',c:'#10b981'},
+      {l:'Equipos con parte',v:conP.length+' de '+F.length,c:'#8b5cf6'},
+      {l:'Bajo '+f1(meta)+' h/día',v:conP.filter(r=>r.prom<meta).length+' equipos',c:'#f59e0b'}
+    ];
+  }
+  return kpis;
+}
+
+// ── PDF: A4 horizontal, fondo blanco, lo mismo que muestra la tabla ─────────
+function _dqfDoc(ctx){
+  const D=_dqfDatos(ctx), M=D.M, meta=D.meta, F=D.filas, f1=_dqcF1, f0=_dqcF0, esc=_dqcEsc;
+  const AZ='#1e3a5f';
+  const TH=`padding:4px 5px;font-size:8.5px;background:${AZ};color:#fff;text-transform:uppercase;letter-spacing:.02em;border:1px solid ${AZ};white-space:nowrap`;
+  const TD='padding:3px 5px;font-size:9.5px;border:1px solid #bbb;color:#111;vertical-align:middle';
+  const R=TD+';text-align:right;white-space:nowrap';
+  const logoUrl=(typeof EMPRESA!=='undefined'&&EMPRESA.logo)?new URL(EMPRESA.logo,location.href).href:'';
+  // Los colores de pantalla son para fondo oscuro: en papel se usan tonos más firmes
+  const OSC={'#06b6d4':'#0e7490','#10b981':'#15803d','#f59e0b':'#b45309','#ef4444':'#b91c1c','#8b5cf6':'#6d28d9','#818cf8':'#4f46e5'};
+  const kpi=k=>{const c=OSC[k.c]||k.c;return`<div style="min-width:0;border:2px solid ${c};border-radius:8px;padding:6px 8px"><div style="font-size:8px;text-transform:uppercase;letter-spacing:.05em;color:#555;font-weight:700">${k.l}</div><div style="font-size:15px;font-weight:900;color:${c};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${k.v}</div></div>`;};
+  const pct=(v,a,b)=>{if(v==null)return'<span style="color:#888">s/parte</span>';
+    const c=v>=a?'#15803d':v>=b?'#b45309':'#b91c1c';return`<b style="color:${c}">${Math.round(v)}%</b>`;};
+  const rojo=(v,txt)=>v?`<b style="color:#b91c1c">${txt}</b>`:txt;
+
+  // Franja del corte en colores para papel
+  const maxV=Math.max(1,...F.flatMap(r=>D.dias.map(f=>r.dia[f].v)));
+  const franja=r=>`<div style="display:flex;gap:1px;align-items:flex-end;height:18px">${D.dias.map(f=>{
+    const d=r.dia[f];let h,c;
+    if(!d.np){h=1;c='#d1d5db';}
+    else if(M==='oper'){h=18;c=d.ino?'#dc2626':'#16a34a';}
+    else if(!d.v){h=d.ino||d.pm?7:3;c=d.ino||d.pm?'#dc2626':d.stb?'#f59e0b':'#9ca3af';}
+    else{h=Math.max(2,Math.round(18*d.v/maxV));c=d.ino?'#dc2626':(M==='horas'&&d.v<meta)?'#f59e0b':'#16a34a';}
+    return`<i style="display:block;flex:1;min-width:1px;height:${h}px;background:${c}"></i>`;}).join('')}</div>`;
+
+  const COLS=M==='oper'
+    ?[['Días c/parte',r=>r.conParte||'—'],['Operativos',r=>r.conParte?r.op:'—'],
+      ['Inoperativos',r=>r.conParte?rojo(r.inop,r.inop):'—'],['Operatividad',r=>pct(r.oper,90,75)]]
+    :M==='km'
+    ?[['Km',r=>r.conParte?f0(r.total):'—'],['Días c/parte',r=>r.conParte||'—'],
+      ['Prom. km/día',r=>r.prom==null?'—':f0(r.prom)],['Días inop.',r=>r.conParte?rojo(r.diasInop,r.diasInop):'—']]
+    :[['Hs efect.',r=>r.conParte?f1(r.total):'—'],['Hs inop.',r=>r.conParte?rojo(r.im,f1(r.im)):'—'],
+      ['Disp.',r=>pct(r.disp,90,80)],
+      ['Prom. h/día',r=>r.prom==null?'—':r.prom<meta?`<b style="color:#b91c1c">${f1(r.prom)}</b>`:f1(r.prom)],
+      ['Cumpl. '+f1(meta)+' h',r=>pct(r.cump,85,60)]];
+  const filas=F.map(r=>`<tr style="page-break-inside:avoid">
+      <td style="${TD};white-space:nowrap"><b style="color:${AZ}">${esc(r.eq.codigo)}</b><div style="font-size:8px;color:#555">${esc(r.eq.nombre||'')}</div></td>
+      <td style="${TD};font-size:8px;text-transform:uppercase;color:#444;white-space:nowrap">${esc(r.eq.sub||'')}</td>
+      <td style="${TD};width:34%">${franja(r)}</td>
+      ${COLS.map(c=>`<td style="${R}">${c[1](r)}</td>`).join('')}
+    </tr>`).join('');
+
+  const queMide=M==='km'?'Kilómetros recorridos':M==='oper'?'Operatividad diaria':'Horas efectivas';
+  const filtro=[ctx.tipo||'Línea Amarilla + Línea Blanca',ctx.sub,_dqfQ?'búsqueda «'+_dqfQ+'»':''].filter(Boolean).join(' · ');
+  const leyenda=M==='oper'
+    ?'<span style="color:#16a34a">■</span> operativo · <span style="color:#dc2626">■</span> inoperativo · <span style="color:#9ca3af">▁</span> sin parte'
+    :`<span style="color:#16a34a">■</span> ${M==='horas'?'cumple '+f1(meta)+' h':'con recorrido'} · ${M==='horas'?'<span style="color:#f59e0b">■</span> bajo '+f1(meta)+' h · ':''}<span style="color:#dc2626">■</span> inoperativo / PM · <span style="color:#9ca3af">▁</span> sin parte · la altura de la barra es proporcional a ${M==='km'?'los km':'las horas'} del día`;
+  const d1=D.dias[0]||'', d2=D.dias[D.dias.length-1]||'', dmy=f=>f?f.slice(8)+'/'+f.slice(5,7)+'/'+f.slice(0,4):'';
+
+  return`<div style="font-family:Arial,Helvetica,sans-serif;color:#111">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:3px solid ${AZ};padding-bottom:6px">
+      <div style="flex:1;font-size:10px;color:#333">
+        <div style="font-weight:800;color:${AZ}">Corte ${dmy(d1)} al ${dmy(d2)}</div>
+        <div>${esc(ctx.per.label||'')} · ${D.dias.length} días</div>
+        <div>${esc(filtro)}</div>
+      </div>
+      <div style="flex:2;text-align:center">
+        <div style="font-size:19px;font-weight:900;color:${AZ};letter-spacing:.03em">CONTROL DE EQUIPOS — FLOTA</div>
+        <div style="font-size:11px;font-weight:800;color:#2563eb;margin-top:2px">${queMide.toUpperCase()} POR EQUIPO · ${F.length} EQUIPO(S)</div>
+      </div>
+      <div style="flex:1;text-align:right">${logoUrl?`<img src="${logoUrl}" alt="Logo" style="height:46px;max-width:175px;object-fit:contain">`:''}</div>
+    </div>
+    <div style="display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;margin-top:10px">${_dqfKpis(D).map(kpi).join('')}</div>
+    <table style="width:100%;border-collapse:collapse;margin-top:10px">
+      <thead><tr><th style="${TH};text-align:left">Equipo</th><th style="${TH};text-align:left">Subtipo</th>
+        <th style="${TH};text-align:left">${M==='oper'?'Estado':M==='km'?'Km':'Horas'} por día del corte</th>
+        ${COLS.map(c=>`<th style="${TH}">${c[0]}</th>`).join('')}</tr></thead>
+      <tbody>${filas||`<tr><td colspan="${3+COLS.length}" style="${TD};text-align:center;color:#777">Sin equipos con este filtro</td></tr>`}</tbody>
+    </table>
+    <div style="font-size:8.5px;color:#555;margin-top:4px;line-height:1.5">${leyenda}.<br>
+      ${M==='horas'?`Disponibilidad = hs efectivas ÷ (efectivas + inoperativas) · Cumplimiento = días con al menos ${f1(meta)} h ÷ días con parte.`:M==='oper'?'Operatividad = días operativos ÷ días con parte (el stand-by cuenta como operativo).':'Promedio = km del corte ÷ días con parte.'}</div>
+  </div>`;
+}
+function _dqfPdf(){
+  if(!_dqfCtx){toast('Abra la pestaña Flota primero',true);return;}
+  const win=window.open('','_blank');
+  if(!win){toast('Active ventanas emergentes para imprimir',true);return;}
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Control de Equipos · Flota</title>
+  <style>@page{size:A4 landscape;margin:8mm}body{margin:0;background:#fff}*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}thead{display:table-header-group}</style>
+  </head><body>${_dqfDoc(_dqfCtx)}
+  <script>window.onload=function(){window.print();};<${'/'}script></body></html>`);
+  win.document.close();
 }

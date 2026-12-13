@@ -36,9 +36,10 @@ P(5,'2026-09-22',{kmRec:120});P(5,'2026-09-23',{kmRec:80,condicion:'INOPERATIVO 
 // Generador: 2 días operativo, 1 inoperativo
 P(6,'2026-09-22',{});P(6,'2026-09-23',{condicion:'OPERATIVO (STANDBY)'});P(6,'2026-09-24',{condicion:'INOPERATIVO (FALLA MECANICA)'});
 
-const nodos={};const nodo=id=>nodos[id]||(nodos[id]={innerHTML:'',style:{}});
+let ventana='',avisos=[];const nodos={};const nodo=id=>nodos[id]||(nodos[id]={innerHTML:'',style:{}});
 const ctx=vm.createContext({DB,console,Date:Reloj,Math,Number,String,Object,Array,JSON,Set,isFinite,
-  document:{getElementById:nodo},window:{},localStorage:{getItem:()=>null},_phHsProgTurno:()=>8.5,buscarFoco(){}});
+  document:{getElementById:nodo},localStorage:{getItem:()=>null},_phHsProgTurno:()=>8.5,buscarFoco(){},URL,location:{href:'https://x.com/'},EMPRESA:{logo:'img/l.png'},
+  toast:m=>avisos.push(m),window:{open:()=>({document:{write(h){ventana+=h;},close(){}}})}});
 ['reportesEquipos','dashEquiposCal','dashEquiposFlota'].forEach(f=>
   vm.runInContext(fs.readFileSync(R+'js/'+f+'.js','utf8'),ctx,{filename:f}));
 const ev=x=>vm.runInContext(x,ctx);
@@ -119,6 +120,19 @@ ev("_deqTipo='Equipos Menores';rDashEquipos()");
 H=nodos['page-dashEquipos'].innerHTML;
 es('Equipos Menores muestra operatividad',/Operatividad diaria/.test(H)&&/>Operatividad</.test(H),true);
 es('ninguna celda rota',/NaN|undefined/.test(H),false);
+console.log('\n== PDF ==');
+ev("_deqTipo=null;rDashEquipos()");
+es('botón PDF en la tabla',/_dqfPdf\(\)/.test(nodos['page-dashEquipos'].innerHTML),true);
+ev('_dqfPdf()');
+es('abre la impresión A4 horizontal',/size:A4 landscape/.test(ventana)&&/window\.print/.test(ventana),true);
+es('  con título, KPIs y meta',/CONTROL DE EQUIPOS — FLOTA/.test(ventana)&&/Hs efectivas/.test(ventana)&&/Cumpl\. 8\.5 h/.test(ventana),true);
+es('  una fila por equipo',(ventana.match(/page-break-inside:avoid/g)||[]).length,4);
+es('  KPIs con borde en los 4 lados',/border:2px solid #0e7490/.test(ventana),true);
+es('  sin colores del tema oscuro',/var\(--/.test(ventana),false);
+es('  sin NaN ni undefined',/NaN|undefined/.test(ventana),false);
+ventana='';ev("_deqTipo='Vehículo Menor';rDashEquipos();_dqfPdf()");
+es('  Vehículo Menor sale en km',/KILÓMETROS RECORRIDOS/.test(ventana)&&/Prom\. km\/día/.test(ventana),true);
+ev("_deqTipo=null");
 ev("_deqSetVista('resumen')");
 es('Resumen sigue como antes',/Horas por Equipo/.test(nodos['page-dashEquipos'].innerHTML),true);
 
