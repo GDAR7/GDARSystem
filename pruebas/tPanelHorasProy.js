@@ -71,6 +71,17 @@ resp='99';avisos=[];ev('_phpEquipo(2)');es('rechaza 99 h por día',avisos.length
 resp='';ev('_phpEquipo(2)');leer();es('vacío vuelve al automático',q('EXC-2').propio,false);
 avisos=[];ev('_phpSet("hTurno","20")');leer();es('rechaza 20 h por turno',avisos.length+'|'+D.HT,'1|8.5');
 ev('_phpSet("hasta","2026-12-06")');leer();es('datos hasta elegido a mano',D.transc+'|'+D.rest,'16|14');
+// Con datos al 01/12: los 2 últimos días son 30/11 (2 h) y 01/12 (15 h)
+ev('_phpSet("hasta","2026-12-01");_phpSet("ritmo","2d")');leer();
+es('ritmo de los últimos 2 días',f1(q('EXC-1').ritmo)+'|'+f1(q('EXC-1').r2),'8.5|8.5');
+es('  distinto al de 7 días',f1(q('EXC-1').r7),f1(27/7));
+es('  proyección con ese ritmo',f1(q('EXC-1').proy),f1(35+8.5*D.rest));
+es('  texto del ritmo usado',ev('_phpRitmoTxt()'),'promedio de los últimos 2 días');
+// Los 3 últimos: 29/11 (2), 30/11 (2) y 01/12 (15)
+ev('_phpSet("ritmo","3d")');leer();
+es('ritmo de los últimos 3 días',f1(q('EXC-1').ritmo)+'|'+q('EXC-1').est,f1(19/3)+'|'+q('EXC-1').est);
+es('  proyección con ese ritmo',f1(q('EXC-1').proy),f1(35+19/3*D.rest));
+es('  texto del ritmo usado',ev('_phpRitmoTxt()'),'promedio de los últimos 3 días');
 ev('_phpReset()');
 console.log('\n== Otros momentos ==');
 ev('_phSemIni="2026-12-14";_phpHoy=()=>"2026-12-25"');leer();
@@ -85,6 +96,8 @@ es('botón en la barra',/🔮 Proyección/.test(nodo('phBody').innerHTML),true);
 es('un gráfico por línea',charts.length,2);
 es('sin NaN ni undefined',/NaN|undefined/.test(nodo('phTabBody').innerHTML),false);
 ev('_phpExportXls()');es('Excel con una fila por equipo',xls.length,4+7);
+es('  columna Ritmo 2 días',xls[3].includes('Ritmo 2 días')&&xls[3].includes('Ritmo 3 días')&&xls[4].length===xls[3].length,true);
+es('opción Últimos 2 días en el selector',/value="2d"[^>]*>Últimos 2 días/.test(nodo('phTabBody').innerHTML)&&/value="3d"[^>]*>Últimos 3 días/.test(nodo('phTabBody').innerHTML),true);
 ev('_phpPrint()');es('PDF',/PROYECCIÓN DE HORAS/.test(ventana)&&/window\.print/.test(ventana),true);
 ev('CU.panelHorasTabs=[1,2];rPanelHoras()');es('respeta las pestañas permitidas',/🔮/.test(nodo('phBody').innerHTML),false);
 const html=fs.readFileSync(R+'index.html','utf8');

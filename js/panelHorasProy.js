@@ -13,6 +13,8 @@
 //
 //  Ritmo, a elegir:
 //    7 días    promedio de los últimos 7 días con datos (por defecto)
+//    2 días    promedio de los últimos 2 días con datos
+//    3 días    promedio de los últimos 3 días con datos
 //    corte     promedio desde el 21
 //    simulado  la capacidad completa
 //  Con un clic en el ritmo de un equipo se simula uno propio para él.
@@ -32,7 +34,7 @@ const _PHP_NOTA_ESTADOS='<b>Llega</b>: pasa la meta al ritmo usado · <b>Posible
 const _PHP_NOTA_FORMULA='Proyección Ei';
 const _PHP_NOTA_PROPIO=' * Ritmo simulado solo para ese equipo.';
 
-const _PHP_VENTANA=7, _PHP_AJUSTADO=0.85;
+const _PHP_VENTANA=7, _PHP_VENTANA2=2, _PHP_VENTANA3=3, _PHP_AJUSTADO=0.85;
 const _PHP_EST={
   cumplido:{l:'CUMPLIDO',c:'#166534'},
   llega:   {l:'LLEGA',c:'#15803d'},
@@ -89,25 +91,27 @@ function _phpDatos(){
   const transc=Math.max(0,_phpDias(P.cIni,hasta));
   const quedan=Math.max(0,P.diasCorte-transc);
   const rest=Math.max(0,quedan-_phpOp.parada);
-  const ini7=_phpMas(hasta,1-_PHP_VENTANA);
+  const ini7=_phpMas(hasta,1-_PHP_VENTANA), ini2=_phpMas(hasta,1-_PHP_VENTANA2), ini3=_phpMas(hasta,1-_PHP_VENTANA3);
 
   const lista=Object.values(porId).map(r=>{
-    let n=0,ef=0,base=0,ef7=0;
+    let n=0,ef=0,base=0,ef7=0,ef2=0,ef3=0;
     r.partes.forEach(p=>{
       const h=Math.max(0,+p.ef||0);
       if(p.fecha>=P.cIni){n++;ef+=h;if(p.fecha<=hasta)base+=h;}
       if(p.fecha>=ini7&&p.fecha<=hasta)ef7+=h;
+      if(p.fecha>=ini2&&p.fecha<=hasta)ef2+=h;
+      if(p.fecha>=ini3&&p.fecha<=hasta)ef3+=h;
     });
     // Un equipo recién llegado se promedia desde su primer parte
     const prom=(h,desde)=>{
       const d=r.primera&&r.primera>desde?r.primera:desde;
       return d<=hasta?h/_phpDias(d,hasta):0;
     };
-    const r7=prom(ef7,ini7), rCorte=prom(base,P.cIni);
+    const r7=prom(ef7,ini7), r2=prom(ef2,ini2), r3=prom(ef3,ini3), rCorte=prom(base,P.cIni);
     const propio=_phpPropio[r.eq.id]!=null;
-    const ritmo=propio?_phpPropio[r.eq.id]:_phpOp.ritmo==='sim'?cap:_phpOp.ritmo==='corte'?rCorte:r7;
+    const ritmo=propio?_phpPropio[r.eq.id]:_phpOp.ritmo==='sim'?cap:_phpOp.ritmo==='corte'?rCorte:_phpOp.ritmo==='2d'?r2:_phpOp.ritmo==='3d'?r3:r7;
     const meta=_rmMetaDe(r.eq);
-    const x={eq:r.eq,tipo:r.tipo,sub:r.sub,n,ef,meta,r7,rCorte,ritmo,propio,
+    const x={eq:r.eq,tipo:r.tipo,sub:r.sub,n,ef,meta,r7,r2,r3,rCorte,ritmo,propio,
       // Lo ya cargado después del último día completo no se suma dos veces
       proy:n||propio?Math.max(ef,base+ritmo*rest):0,
       falta:Math.max(0,meta-ef),
@@ -126,7 +130,7 @@ function _phpDatos(){
     activos:filas.filter(r=>r.n)};
 }
 
-const _phpRitmoTxt=()=>({'7d':'promedio de los últimos '+_PHP_VENTANA+' días',corte:'promedio del corte',sim:'simulado a capacidad completa'}[_phpOp.ritmo]);
+const _phpRitmoTxt=()=>({'7d':'promedio de los últimos '+_PHP_VENTANA+' días','2d':'promedio de los últimos '+_PHP_VENTANA2+' días','3d':'promedio de los últimos '+_PHP_VENTANA3+' días',corte:'promedio del corte',sim:'simulado a capacidad completa'}[_phpOp.ritmo]);
 
 // ── Controles ───────────────────────────────────────────────────────────────
 function _phpSet(k,v){
@@ -286,15 +290,15 @@ function _phpExportXls(){
     ['PROYECCIÓN DE HORAS MÍNIMAS'],
     ['Corte',_phmDMY(D.cIni)+' al '+_phmDMY(D.cFin),'Datos al',D.transc?_phmDMY(D.hasta):'—','Días por trabajar',D.rest,'Ritmo',_phpRitmoTxt(),'Capacidad h/día',n1(D.cap)],
     [],
-    ['Equipo','Subtipo','Línea','Horas actuales','Meta','Faltan','Ritmo 7 días','Ritmo corte','Ritmo usado','Necesita h/día','Proyección','vs meta','Estado']
+    ['Equipo','Subtipo','Línea','Horas actuales','Meta','Faltan','Ritmo 7 días','Ritmo 2 días','Ritmo 3 días','Ritmo corte','Ritmo usado','Necesita h/día','Proyección','vs meta','Estado']
   ];
   D.filas.forEach(r=>{
     const hay=r.n||r.propio;
-    aoa.push([r.eq.codigo||'',r.sub,r.tipo,n1(r.ef),n1(r.meta),n1(r.falta),n1(r.r7),n1(r.rCorte),n1(r.ritmo),
+    aoa.push([r.eq.codigo||'',r.sub,r.tipo,n1(r.ef),n1(r.meta),n1(r.falta),n1(r.r7),n1(r.r2),n1(r.r3),n1(r.rCorte),n1(r.ritmo),
       r.n&&r.est!=='cumplido'&&D.rest?n1(r.nec):'',hay?n1(r.proy):'',hay?n1(r.proy-r.meta):'',_PHP_EST[r.est].l]);
   });
   const ws=XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols']=[{wch:16},{wch:18},{wch:15}].concat(Array(10).fill({wch:14}));
+  ws['!cols']=[{wch:16},{wch:18},{wch:15}].concat(Array(12).fill({wch:14}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Proyección');
   XLSX.writeFile(wb,'Proyeccion Horas Minimas '+D.cIni+' al '+D.cFin+'.xlsx');
@@ -339,7 +343,7 @@ function _phpRender(){
   </div>
   <div style="${barS};margin-bottom:.8rem">
     ${tit('Simular')}
-    ${campo('Ritmo',`<select onchange="_phpSet('ritmo',this.value)" style="${inpS}">${opt('7d','Últimos 7 días',_phpOp.ritmo)}${opt('corte','Promedio del corte',_phpOp.ritmo)}${opt('sim','Turnos × horas',_phpOp.ritmo)}</select>`,'Con qué ritmo se trabajarían los días que faltan')}
+    ${campo('Ritmo',`<select onchange="_phpSet('ritmo',this.value)" style="${inpS}">${opt('7d','Últimos 7 días',_phpOp.ritmo)}${opt('2d','Últimos 2 días',_phpOp.ritmo)}${opt('3d','Últimos 3 días',_phpOp.ritmo)}${opt('corte','Promedio del corte',_phpOp.ritmo)}${opt('sim','Turnos × horas',_phpOp.ritmo)}</select>`,'Con qué ritmo se trabajarían los días que faltan')}
     ${campo('Turnos/día',`<select onchange="_phpSet('turnos',this.value)" style="${inpS}">${opt('1','1',String(_phpOp.turnos))}${opt('2','2',String(_phpOp.turnos))}</select>`,'Define la capacidad máxima por día')}
     ${campo('Horas/turno',`<input type="number" min="0.5" max="12" step="0.5" value="${D.HT}" onchange="_phpSet('hTurno',this.value)" style="${inpS};width:62px">`,'Horas efectivas que puede dar un turno')}
     ${campo('Días de parada',`<input type="number" min="0" max="31" step="1" value="${_phpOp.parada}" onchange="_phpSet('parada',this.value)" style="${inpS};width:55px">`,'Días que no se trabajará de aquí al cierre')}
