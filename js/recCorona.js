@@ -64,6 +64,49 @@ const _RCO_MAT={CAP:'Material común',SR:'Material selecto',CMS:'Material select
 let _rcoDique=null, _rcoSel=null, _rcoDatos=null, _rcoError=null, _rcoCargando=false;
 let _rcoEstadoForm=null;
 
+// ── Programación (sql/rec_corona_prog.sql) ───────────────────────────────────
+// Cada elemento puede tener un rango programado (prog_ini … prog_fin; un solo
+// día = las dos fechas iguales). El dibujo resalta lo programado en el período
+// elegido (borde azul punteado) y marca en rojo punteado lo atrasado: su fecha
+// programada ya pasó y todavía no está liberado.
+// "Programar varios": se marcan varios elementos en el dibujo y se les pone el
+// mismo rango de una sola vez (útil para las franjas del muro reforzado).
+const _RCO_PER=[['hoy','Hoy'],['sem','Esta semana'],['prox','Próxima semana'],['todo','Sin resaltar']];
+const _RCO_PROG={stroke:'#1d4ed8',fill:'rgba(37,99,235,.10)'}, _RCO_ATR='#dc2626';
+let _rcoPer='sem', _rcoMulti=null;
+const _rcoMas=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+// Período elegido: [desde, hasta] (semanas de lunes a domingo) o null
+function _rcoRangoPer(){
+  const h=_rcoHoy();
+  if(_rcoPer==='hoy')return[h,h];
+  if(_rcoPer==='todo')return null;
+  const lun=_rcoMas(h,-((new Date(h+'T12:00:00').getDay()+6)%7));
+  const ini=_rcoPer==='prox'?_rcoMas(lun,7):lun;
+  return[ini,_rcoMas(ini,6)];
+}
+const _rcoProgFin=r=>r&&(r.prog_fin||r.prog_ini)||null;
+// ¿Está programado dentro del período? (los rangos se cruzan)
+function _rcoEnPeriodo(r,rg){
+  if(!r||!r.prog_ini||!rg)return false;
+  return r.prog_ini<=rg[1]&&_rcoProgFin(r)>=rg[0];
+}
+// Atrasado: el último día programado ya pasó y no está liberado
+function _rcoAtrasado(r){return!!(r&&r.prog_ini&&_rcoProgFin(r)<_rcoHoy()&&r.estado!=='lib');}
+const _rcoProgTxt=r=>!r||!r.prog_ini?'':(_rcoProgFin(r)===r.prog_ini?_rcoDMY(r.prog_ini).slice(0,5):_rcoDMY(r.prog_ini).slice(0,5)+'–'+_rcoDMY(_rcoProgFin(r)).slice(0,5));
+// Elementos programados en el período (o atrasados), de todos los diques
+function _rcoProgramados(rg){
+  const out=[];
+  _RCO_DIQUES.forEach(d=>_rcoElementos(d.key).forEach(e=>{
+    const r=_rcoReg(d.key,e.key);
+    const en=_rcoEnPeriodo(r,rg),atr=_rcoAtrasado(r);
+    if(en||atr)out.push({dq:d.key,e,r,en,atr,estado:_rcoEstado(d.key,e.key)});
+  }));
+  return out.sort((a,b)=>(a.r.prog_ini<b.r.prog_ini?-1:a.r.prog_ini>b.r.prog_ini?1:0)||a.dq.localeCompare(b.dq)||a.e.z0-b.e.z0);
+}
+const _rcoNomCorto=(dq,e)=>e.tipo==='CAP'?e.nombre+' '+dq:e.nombre;
+function _rcoSetPer(p){_rcoPer=p;rRecrecimiento();}
+
 const _rcoH=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const _rcoF=v=>(+v).toFixed(2);
 const _rcoHoy=()=>{if(typeof today==='function')return today();const d=new Date();
@@ -152,16 +195,24 @@ function _rcoSvg(dq,opts){
   const els=_rcoElementos(dq);
   const W=_rcoX(20)+150, H=_rcoY(_RCO_Z0)+30;
   const fsz={CAP:12,CMS:10,SR:6.5,ZA:6};
+  const rg=_rcoRangoPer();
+  // Marca de programación: azul punteado si cae en el período, rojo si está atrasado
+  const marcaProg=r=>_rcoAtrasado(r)?_RCO_ATR:_rcoEnPeriodo(r,rg)?_RCO_PROG.stroke:null;
+  const elegido=k=>!opts.imprimir&&(_rcoMulti?_rcoMulti.has(k):_rcoSel===k);
   const formas=els.filter(e=>!e.linea).map(e=>{
-    const st=_RCO_EST[_rcoEstado(dq,e.key)];
-    const sel=!opts.imprimir&&_rcoSel===e.key;
+    const st=_RCO_EST[_rcoEstado(dq,e.key)], r=_rcoReg(dq,e.key);
+    const sel=elegido(e.key);
     const p=e.pts.map(([x,z])=>_rcoX(x)+','+_rcoY(z)).join(' ');
     const cx=e.pts.reduce((s,q)=>s+q[0],0)/4, cz=(e.z0+e.z1)/2;
     const txt=e.tipo==='CAP'?e.nombre+' '+dq:e.nombre;
-    const tip=_RCO_TIPOS[e.tipo]+' '+e.nombre+' · '+_rcoF(e.z0)+' → '+_rcoF(e.z1)+' · '+st.label;
+    const mp=marcaProg(r);
+    const tip=_RCO_TIPOS[e.tipo]+' '+e.nombre+' · '+_rcoF(e.z0)+' → '+_rcoF(e.z1)+' · '+st.label
+      +(r&&r.prog_ini?' · programado '+_rcoProgTxt(r)+(_rcoAtrasado(r)?' (atrasado)':''):'');
     return`<g ${opts.imprimir?'':`onclick="_rcoElegir('${e.key}')" style="cursor:pointer"`}>
       <title>${_rcoH(tip)}</title>
       <polygon points="${p}" fill="${st.fill}" stroke="${sel?'#0284c7':st.stroke}" stroke-width="${sel?2.6:e.tipo==='SR'?0.6:1}"/>
+      ${mp?`<polygon points="${p}" fill="${mp===_RCO_ATR?'rgba(220,38,38,.10)':_RCO_PROG.fill}" stroke="${mp}" stroke-width="${e.tipo==='SR'||e.tipo==='ZA'?1.6:2.2}" stroke-dasharray="6 3" style="pointer-events:none"/>`:''}
+      ${sel&&_rcoMulti?`<polygon points="${p}" fill="rgba(2,132,199,.28)" stroke="#0284c7" stroke-width="2.6" style="pointer-events:none"/>`:''}
       <text x="${_rcoX(cx)}" y="${_rcoY(cz)}" text-anchor="middle" dominant-baseline="central" font-size="${fsz[e.tipo]}" font-weight="${e.tipo==='CAP'?800:700}" fill="${st.txt}" style="pointer-events:none;font-family:Arial,sans-serif">${_rcoH(txt)}</text>
     </g>`;
   }).join('');
@@ -171,11 +222,12 @@ function _rcoSvg(dq,opts){
   // Perfilado de talud: línea gruesa del color de su estado; un trazo ancho
   // transparente encima facilita el clic
   const lineas=els.filter(e=>e.linea).map(e=>{
-    const st=_RCO_EST[_rcoEstado(dq,e.key)], sel=!opts.imprimir&&_rcoSel===e.key;
+    const st=_RCO_EST[_rcoEstado(dq,e.key)], sel=elegido(e.key), r=_rcoReg(dq,e.key), mp=marcaProg(r);
     const [a,b]=e.pts, x1=_rcoX(a[0]),y1=_rcoY(a[1]),x2=_rcoX(b[0]),y2=_rcoY(b[1]);
     const col=st===_RCO_EST.lib?'#15803d':st.stroke;
     return`<g ${opts.imprimir?'':`onclick="_rcoElegir('${e.key}')" style="cursor:pointer"`}>
-      <title>${_rcoH(e.nombre+' · '+st.label)}</title>
+      <title>${_rcoH(e.nombre+' · '+st.label+(r&&r.prog_ini?' · programado '+_rcoProgTxt(r)+(_rcoAtrasado(r)?' (atrasado)':''):''))}</title>
+      ${mp?`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${mp}" stroke-width="11" stroke-dasharray="7 4" stroke-opacity=".55"/>`:''}
       <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${sel?'#0284c7':col}" stroke-width="${sel?6:4.5}" stroke-linecap="round"/>
       ${opts.imprimir?'':`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="16"/>`}
       <text x="${x2+6}" y="${y2-6}" font-size="9" font-weight="700" fill="${col}" style="pointer-events:none;font-family:Arial,sans-serif">Perfilado de talud</text>
@@ -198,8 +250,11 @@ function _rcoSvg(dq,opts){
 }
 
 function _rcoLeyenda(){
-  return Object.values(_RCO_EST).map(s=>`<span style="display:inline-flex;align-items:center;gap:.3rem;font-size:.68rem;color:var(--text)">
-    <span style="width:14px;height:10px;border-radius:2px;background:${s.fill};border:1.5px solid ${s.stroke}"></span>${s.label}</span>`).join('');
+  const it=(bg,bd,l)=>`<span style="display:inline-flex;align-items:center;gap:.3rem;font-size:.68rem;color:var(--text)">
+    <span style="width:14px;height:10px;border-radius:2px;background:${bg};border:${bd}"></span>${l}</span>`;
+  return Object.values(_RCO_EST).map(s=>it(s.fill,'1.5px solid '+s.stroke,s.label)).join('')
+    +(_rcoRangoPer()?it('transparent','2px dashed '+_RCO_PROG.stroke,'Programado'):'')
+    +it('transparent','2px dashed '+_RCO_ATR,'Atrasado');
 }
 
 // ── Pantalla ─────────────────────────────────────────────────────────────────
@@ -214,8 +269,10 @@ function _rcoRender(pg){
   const editar=_rcoPuedeEditar();
   const btnVista=(v,l)=>`<button onclick="_recSetVista('${v}')" style="padding:.3rem .8rem;font-size:.7rem;border:none;${v!=='seccion'?'border-left:1px solid var(--border);':''}background:${v==='corona'?'#a78bfa33':'transparent'};color:${v==='corona'?'#a78bfa':'var(--muted2)'};cursor:pointer;font-weight:${v==='corona'?700:400}">${l}</button>`;
 
+  const rg=_rcoRangoPer(), progs=_rcoProgramados(rg);
   const tarjetas=_RCO_DIQUES.map(d=>{
     const r=_rcoResumen(d.key), act=d.key===_rcoDique, c=r.cuenta;
+    const pd=progs.filter(x=>x.dq===d.key), nP=pd.filter(x=>x.en).length, nA=pd.filter(x=>x.atr).length;
     return`<div onclick="_rcoSetDique('${d.key}')" style="cursor:pointer;flex:1;min-width:210px;background:var(--panel2);border:2px solid ${d.color};border-radius:9px;padding:.5rem .75rem;${act?'box-shadow:0 0 0 3px '+d.color+'33':'opacity:.85'}">
       <div style="display:flex;justify-content:space-between;align-items:baseline">
         <span style="font-size:.7rem;font-weight:800;color:${d.color};text-transform:uppercase;letter-spacing:.06em">${d.label}</span>
@@ -227,15 +284,25 @@ function _rcoRender(pg){
         <span>Cota alcanzada <b style="color:var(--text);font-family:monospace">${_rcoF(r.cota)}</b></span>
         <span>Perfilado <b style="color:var(--text)">${_RCO_EST[_rcoEstado(d.key,'PT:perfilado')].icon}</b> · Capas <b style="color:var(--text)">${c.CAP.lib}/${c.CAP.total}</b> · Muro <b style="color:var(--text)">${c.SR.lib}/${c.SR.total}</b> · CMS <b style="color:var(--text)">${c.CMS.lib}/${c.CMS.total}</b> · ZA <b style="color:var(--text)">${c.ZA.lib}/${c.ZA.total}</b></span>
       </div>
+      ${nP||nA?`<div style="display:flex;gap:.6rem;font-size:.62rem;margin-top:.25rem">
+        ${nP?`<span style="color:#60a5fa;font-weight:700">▭ ${nP} programado${nP>1?'s':''} · ${_rcoH(_RCO_PER.find(p=>p[0]===_rcoPer)[1].toLowerCase())}</span>`:''}
+        ${nA?`<span style="color:#f87171;font-weight:700">⚠ ${nA} atrasado${nA>1?'s':''}</span>`:''}</div>`:''}
     </div>`;
   }).join('');
+  const perTxt=rg?(rg[0]===rg[1]?_rcoDMY(rg[0]):_rcoDMY(rg[0]).slice(0,5)+' – '+_rcoDMY(rg[1])):'';
+  const barraPer=`<span style="display:flex;align-items:center;gap:.25rem;flex-wrap:wrap">
+      <span style="font-size:.6rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.06em">Programación</span>
+      ${_RCO_PER.map(([k,l])=>{const on=_rcoPer===k;return`<button onclick="_rcoSetPer('${k}')" style="font-size:.64rem;padding:.15rem .5rem;border-radius:5px;cursor:pointer;font-weight:700;border:1px solid ${on?'#3b82f6':'var(--border)'};background:${on?'rgba(59,130,246,.18)':'transparent'};color:${on?'#60a5fa':'var(--muted2)'}">${l}</button>`;}).join('')}
+      ${perTxt?`<span style="font-size:.62rem;color:#60a5fa;font-family:monospace">${perTxt}</span>`:''}
+      ${editar?`<button onclick="_rcoMultiIniciar()" title="Marque varios elementos en el dibujo y prográmelos juntos" style="font-size:.64rem;padding:.15rem .55rem;border-radius:5px;cursor:pointer;font-weight:700;border:1px solid ${_rcoMulti?'#0284c7':'#3b82f6'};background:${_rcoMulti?'#0284c7':'transparent'};color:${_rcoMulti?'#fff':'#60a5fa'}">${_rcoMulti?'☑ Marcando… ('+_rcoMulti.size+')':'☑ Programar varios'}</button>`:''}
+    </span>`;
 
   pg.innerHTML=`
   <div style="padding:.8rem 1rem;display:flex;flex-direction:column;gap:.7rem">
     <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap">
       <div>
         <div style="font-size:1.1rem;font-weight:800;color:#a78bfa">👑 Corona 4416 · Recrecimiento R3</div>
-        <div style="font-size:.68rem;color:var(--muted2)">Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · clic en un elemento para ver o cambiar su estado</div>
+        <div style="font-size:.68rem;color:var(--muted2)">Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · clic en un elemento para ver o cambiar su estado y programarlo</div>
       </div>
       <div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-left:auto">
         ${btnVista('seccion','📐 Sección')}${btnVista('planta','🗺️ Planta')}${btnVista('corona','👑 Corona 4416')}
@@ -249,6 +316,7 @@ function _rcoRender(pg){
       <div style="border:2px solid ${dq.color};border-radius:9px;overflow:hidden;background:#f8fafc">
         <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:.45rem .7rem;background:var(--panel2);border-bottom:1px solid var(--border)">
           <b style="font-size:.75rem;color:${dq.color}">${dq.label} (${dq.key})</b>
+          ${barraPer}
           <span style="display:flex;gap:.8rem;flex-wrap:wrap;margin-left:auto">${_rcoLeyenda()}</span>
         </div>
         <div style="overflow-x:auto">${_rcoSvg(_rcoDique)}</div>
@@ -263,8 +331,42 @@ function _rcoPanel(editar){
   const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique);
   const card=(t,body)=>`<div style="border:2px solid ${dq.color};border-radius:9px;background:var(--panel2);padding:.65rem .75rem">
     <div style="font-size:.65rem;font-weight:800;color:${dq.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:.45rem">${t}</div>${body}</div>`;
+  const inpP='width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.3rem .45rem;color:var(--text);font-size:.74rem;color-scheme:dark';
+  const fechasProg=(r,dis)=>`<div style="display:grid;grid-template-columns:1fr 1fr;gap:.35rem;margin-bottom:.45rem">
+      <label style="font-size:.62rem;color:var(--muted2)">Programado desde<input id="rcoProgIni" type="date" ${dis?'disabled':''} value="${_rcoH(r&&r.prog_ini||'')}" onchange="_rcoProgIniCambia(this.value)" style="${inpP}"></label>
+      <label style="font-size:.62rem;color:var(--muted2)">hasta<input id="rcoProgFin" type="date" ${dis?'disabled':''} value="${_rcoH(r&&(r.prog_fin||r.prog_ini)||'')}" style="${inpP}"></label>
+    </div>`;
+  // ── Programar varios: lista de lo marcado y un solo rango para todos
+  if(_rcoMulti){
+    const els=_rcoElementos(_rcoDique).filter(x=>_rcoMulti.has(x.key)).sort((a,b)=>a.z0-b.z0);
+    const rg0=_rcoRangoPer()||[_rcoHoy(),_rcoHoy()];
+    return card('Programar varios · '+dq.key,`
+      <div style="font-size:.68rem;color:var(--muted2);margin-bottom:.4rem">Haga clic en el dibujo para marcar o desmarcar elementos (${els.length} marcado${els.length===1?'':'s'}).</div>
+      <div style="display:flex;flex-wrap:wrap;gap:.25rem;margin-bottom:.5rem;max-height:130px;overflow:auto">${els.map(x=>`<span onclick="_rcoElegir('${x.key}')" title="Quitar" style="cursor:pointer;font-size:.64rem;font-weight:700;padding:.1rem .4rem;border-radius:4px;background:rgba(2,132,199,.18);color:#38bdf8;border:1px solid #0284c7">${_rcoH(_rcoNomCorto(_rcoDique,x))} ✕</span>`).join('')||'<span style="font-size:.66rem;color:var(--muted)">Ninguno todavía</span>'}</div>
+      ${fechasProg({prog_ini:rg0[0],prog_fin:rg0[1]},false)}
+      <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+        <button onclick="_rcoGuardarProgVarios(false)" ${els.length?'':'disabled'} style="flex:1;background:#2563eb;border:none;border-radius:7px;color:#fff;padding:.4rem;font-size:.72rem;font-weight:700;cursor:pointer;opacity:${els.length?1:.5}">📅 Programar ${els.length||''}</button>
+        <button onclick="_rcoGuardarProgVarios(true)" ${els.length?'':'disabled'} title="Borra la programación de los marcados" style="padding:.4rem .6rem;background:transparent;border:1px solid #ef444480;border-radius:7px;color:#f87171;font-size:.7rem;cursor:pointer">Quitar</button>
+        <button onclick="_rcoMultiIniciar()" style="padding:.4rem .7rem;background:transparent;border:1px solid var(--border);border-radius:7px;color:var(--muted2);font-size:.72rem;cursor:pointer">Cancelar</button>
+      </div>`);
+  }
   const e=_rcoSel?_rcoElementos(_rcoDique).find(x=>x.key===_rcoSel):null;
   if(!e){
+    // Lo programado en el período (todos los diques) y lo atrasado
+    const rg=_rcoRangoPer(), progs=_rcoProgramados(rg);
+    const perLbl=_RCO_PER.find(p=>p[0]===_rcoPer)[1];
+    const filasP=progs.map(x=>{
+      const s=_RCO_EST[x.estado], dc=_RCO_DIQUES.find(d=>d.key===x.dq).color;
+      return`<div onclick="_rcoIrA('${x.dq}','${x.e.key}')" style="cursor:pointer;display:flex;align-items:center;gap:.4rem;padding:.28rem .4rem;border:1px solid ${x.atr?'#ef444466':'var(--border)'};border-left:4px solid ${x.atr?_RCO_ATR:_RCO_PROG.stroke};border-radius:6px;margin-bottom:.22rem;font-size:.68rem">
+        <span style="font-size:.58rem;font-weight:800;color:${dc};min-width:20px">${x.dq}</span>
+        <b style="color:var(--text)">${_rcoH(_rcoNomCorto(x.dq,x.e))}</b>
+        <span style="color:${x.atr?'#f87171':'#60a5fa'};font-family:monospace;font-size:.6rem">${_rcoProgTxt(x.r)}${x.atr?' ⚠':''}</span>
+        <span style="margin-left:auto;color:${s.stroke};font-weight:700;white-space:nowrap">${s.icon} ${s.label}</span></div>`;
+    }).join('');
+    const nLib=progs.filter(x=>x.en&&x.estado==='lib').length, nEn=progs.filter(x=>x.en).length;
+    const plan=card('Programado · '+_rcoH(perLbl)+(nEn?` <span style="color:var(--muted2);font-weight:400;text-transform:none;letter-spacing:0">· liberado ${nLib}/${nEn}</span>`:''),
+      (filasP||`<div style="font-size:.68rem;color:var(--muted2)">${rg?'Nada programado en este período.':'Elija Hoy, Esta semana o Próxima semana.'}</div>`)
+      +`<div style="font-size:.6rem;color:var(--muted2);margin-top:.35rem">Para programar: clic en un elemento del dibujo, o <b>☑ Programar varios</b>. Los atrasados aparecen aunque sean de otro período.</div>`);
     const filas=_rcoElementos(_rcoDique).filter(x=>x.tipo==='CAP'||x.tipo==='CMS'||x.tipo==='PT').sort((a,b)=>b.z0-a.z0||(a.tipo==='CAP'?-1:1)).map(x=>{
       const s=_RCO_EST[_rcoEstado(_rcoDique,x.key)], r=_rcoReg(_rcoDique,x.key);
       return`<div onclick="_rcoElegir('${x.key}')" style="cursor:pointer;display:flex;align-items:center;gap:.45rem;padding:.3rem .4rem;border:1px solid var(--border);border-left:4px solid ${s.stroke};border-radius:6px;margin-bottom:.25rem;font-size:.7rem">
@@ -272,7 +374,7 @@ function _rcoPanel(editar){
         <span style="color:var(--muted2);font-family:monospace;font-size:.62rem">${_rcoF(x.z0)}–${_rcoF(x.z1)}</span>
         <span style="margin-left:auto;color:${s.stroke};font-weight:700">${s.icon} ${s.label}${r&&r.fecha&&r.estado==='lib'?' '+_rcoDMY(r.fecha).slice(0,5):''}</span></div>`;
     }).join('');
-    return card('Capas · '+dq.key,filas+`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Las franjas del muro reforzado (C-1A … C-9) y las ZA se marcan haciendo clic en el dibujo.</div>`);
+    return plan+'<div style="height:.6rem"></div>'+card('Capas · '+dq.key,filas+`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Las franjas del muro reforzado (C-1A … C-9) y las ZA se marcan haciendo clic en el dibujo.</div>`);
   }
   const r=_rcoReg(_rcoDique,e.key), est=_rcoEstadoForm||_rcoEstado(_rcoDique,e.key);
   const titulo=e.linea?e.nombre+' · '+_rcoDique:_RCO_TIPOS[e.tipo]+' '+e.nombre+(e.tipo==='CAP'?' '+_rcoDique:'');
@@ -287,6 +389,9 @@ function _rcoPanel(editar){
   const form=`<div style="display:flex;gap:.3rem;margin-bottom:.5rem">${botones}</div>
     <label style="font-size:.62rem;color:var(--muted2)">${est==='ejec'?'Fecha de inicio':'Fecha de liberación'}</label>
     <input id="rcoFecha" type="date" ${editar&&est!=='pend'?'':'disabled'} value="${_rcoH(est==='pend'?'':(r&&r.fecha)||(est==='lib'||est==='ejec'?_rcoHoy():''))}" style="${inp};margin-bottom:.4rem">
+    <div style="border-top:1px dashed var(--border);margin:.2rem 0 .35rem;padding-top:.35rem;font-size:.62rem;font-weight:800;color:#60a5fa;text-transform:uppercase;letter-spacing:.06em">📅 Programación${_rcoAtrasado(r)?' <span style="color:#f87171">· atrasado</span>':''}</div>
+    ${fechasProg(r,!editar)}
+    ${r&&r.prog_por?`<div style="font-size:.6rem;color:var(--muted2);margin:-.2rem 0 .4rem">Programado por ${_rcoH(r.prog_por)}</div>`:''}
     <label style="font-size:.62rem;color:var(--muted2)">Notas (protocolo, observaciones)</label>
     <textarea id="rcoNotas" ${editar?'':'disabled'} rows="3" style="${inp};resize:vertical;margin-bottom:.5rem">${_rcoH(r&&r.notas||'')}</textarea>
     <div style="display:flex;gap:.4rem">
@@ -297,14 +402,41 @@ function _rcoPanel(editar){
   return card(_rcoH(titulo),datos+form);
 }
 
-function _rcoSetDique(k){_rcoDique=k;_rcoSel=null;_rcoEstadoForm=null;rRecrecimiento();}
-function _rcoElegir(key){_rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();}
+function _rcoSetDique(k){_rcoDique=k;_rcoSel=null;_rcoEstadoForm=null;if(_rcoMulti)_rcoMulti=new Set();rRecrecimiento();}
+function _rcoElegir(key){
+  if(_rcoMulti){   // modo "Programar varios": marca / desmarca
+    if(key){if(_rcoMulti.has(key))_rcoMulti.delete(key);else _rcoMulti.add(key);}
+    rRecrecimiento();return;
+  }
+  _rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();
+}
+// Desde la lista del período: cambia al dique del elemento y lo abre
+function _rcoIrA(dq,key){_rcoDique=dq;_rcoMulti=null;_rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();}
+// Entra o sale del modo "Programar varios"
+function _rcoMultiIniciar(){_rcoMulti=_rcoMulti?null:new Set();_rcoSel=null;_rcoEstadoForm=null;rRecrecimiento();}
+// Al elegir el inicio, el fin acompaña si estaba vacío o quedaba antes
+function _rcoProgIniCambia(v){
+  const f=document.getElementById('rcoProgFin');
+  if(f&&v&&(!f.value||f.value<v))f.value=v;
+}
+// Lee el rango programado del formulario: [ini, fin] o [null, null]; false si es inválido
+function _rcoLeerProg(){
+  const i=document.getElementById('rcoProgIni'), f=document.getElementById('rcoProgFin');
+  const ini=(i&&i.value)||null; let fin=(f&&f.value)||null;
+  if(!ini&&fin){toast('Indique también la fecha "Programado desde"',true);return false;}
+  if(ini&&!fin)fin=ini;
+  if(ini&&fin<ini){toast('La fecha "hasta" no puede ser antes de "desde"',true);return false;}
+  return[ini,fin];
+}
+const _rcoErrProg=m=>/prog_/i.test(m||'')?'Falta ejecutar sql/rec_corona_prog.sql en Supabase para guardar la programación.':'No se pudo guardar: '+m;
 function _rcoElegirEstado(k){
-  // Conserva lo escrito en las notas al cambiar de estado
-  const n=document.getElementById('rcoNotas'), notas=n?n.value:null;
+  // Conserva lo escrito (notas y programación) al cambiar de estado
+  const val=id=>{const n=document.getElementById(id);return n?n.value:null;};
+  const notas=val('rcoNotas'), pi=val('rcoProgIni'), pf=val('rcoProgFin');
   _rcoEstadoForm=k;
   const p=document.getElementById('rcoPanel');if(p)p.innerHTML=_rcoPanel(_rcoPuedeEditar());
-  const n2=document.getElementById('rcoNotas');if(n2&&notas!=null)n2.value=notas;
+  const put=(id,v)=>{const n=document.getElementById(id);if(n&&v!=null)n.value=v;};
+  put('rcoNotas',notas);put('rcoProgIni',pi);put('rcoProgFin',pf);
 }
 
 async function _rcoGuardar(){
@@ -314,23 +446,54 @@ async function _rcoGuardar(){
   const f=document.getElementById('rcoFecha'), n=document.getElementById('rcoNotas');
   const fecha=est==='pend'?null:((f&&f.value)||null);
   if(est==='lib'&&!fecha){toast('Indique la fecha de liberación',true);return;}
+  const prog=_rcoLeerProg();if(prog===false)return;
+  const ant=_rcoReg(_rcoDique,_rcoSel);
   const rec={dique:_rcoDique,elem:_rcoSel,estado:est,fecha,notas:(n&&n.value.trim())||null,
     por:(CU&&(CU.nombre||CU.codigo))||null,en:new Date().toISOString()};
+  // La programación solo se envía si cambió: así el estado se sigue pudiendo
+  // guardar aunque todavía no se haya ejecutado sql/rec_corona_prog.sql
+  const pAnt=[ant&&ant.prog_ini||null,ant&&(ant.prog_fin||ant.prog_ini)||null];
+  if(prog[0]!==pAnt[0]||prog[1]!==pAnt[1]){
+    rec.prog_ini=prog[0];rec.prog_fin=prog[1];rec.prog_por=prog[0]?(CU&&(CU.nombre||CU.codigo))||null:null;
+  }
   const{error}=await supa.from('rec_corona').upsert(rec,{onConflict:'dique,elem'});
-  if(error){toast('No se pudo guardar: '+error.message,true);return;}
-  _rcoDatos=(_rcoDatos||[]).filter(x=>!(x.dique===rec.dique&&x.elem===rec.elem)).concat([rec]);
+  if(error){toast(_rcoErrProg(error.message),true);return;}
+  _rcoDatos=(_rcoDatos||[]).filter(x=>!(x.dique===rec.dique&&x.elem===rec.elem)).concat([{...(ant||{}),...rec}]);
   _rcoSel=null;_rcoEstadoForm=null;
   toast('✓ '+rec.elem.split(':')[1]+' '+rec.dique+' · '+_RCO_EST[est].label);
   rRecrecimiento();
 }
 
+// Programa (o quita la programación de) todos los marcados con el mismo rango.
+// Cada fila lleva su estado actual para no cambiarlo.
+async function _rcoGuardarProgVarios(quitar){
+  if(!_rcoPuedeEditar()){toast('Su usuario es de solo lectura',true);return;}
+  if(!_rcoMulti||!_rcoMulti.size){toast('Marque al menos un elemento en el dibujo',true);return;}
+  let prog=[null,null];
+  if(!quitar){prog=_rcoLeerProg();if(prog===false)return;if(!prog[0]){toast('Indique la fecha "Programado desde"',true);return;}}
+  const quien=(CU&&(CU.nombre||CU.codigo))||null;
+  const filas=[..._rcoMulti].map(k=>({dique:_rcoDique,elem:k,estado:_rcoEstado(_rcoDique,k),
+    prog_ini:prog[0],prog_fin:prog[1],prog_por:prog[0]?quien:null}));
+  const{error}=await supa.from('rec_corona').upsert(filas,{onConflict:'dique,elem'});
+  if(error){toast(_rcoErrProg(error.message),true);return;}
+  filas.forEach(f=>{
+    const ant=_rcoReg(f.dique,f.elem);
+    _rcoDatos=(_rcoDatos||[]).filter(x=>!(x.dique===f.dique&&x.elem===f.elem)).concat([{...(ant||{}),...f}]);
+  });
+  toast(quitar?'✓ Programación quitada a '+filas.length+' elemento(s)'
+    :'✓ '+filas.length+' elemento(s) programados '+_rcoProgTxt(filas[0]));
+  _rcoMulti=null;
+  rRecrecimiento();
+}
+
 // ── Impresión A3 ─────────────────────────────────────────────────────────────
 function _rcoImprimir(){
-  const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique), r=_rcoResumen(_rcoDique);
+  const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique), r=_rcoResumen(_rcoDique), rgI=_rcoRangoPer();
+  const perI=rgI?(_RCO_PER.find(p=>p[0]===_rcoPer)[1]+' ('+(rgI[0]===rgI[1]?_rcoDMY(rgI[0]):_rcoDMY(rgI[0])+' al '+_rcoDMY(rgI[1]))+')'):'';
   const filas=_rcoElementos(_rcoDique).sort((a,b)=>b.z0-a.z0||a.tipo.localeCompare(b.tipo)).map(e=>{
     const s=_RCO_EST[_rcoEstado(_rcoDique,e.key)], g=_rcoReg(_rcoDique,e.key);
     return`<tr><td>${_RCO_TIPOS[e.tipo]}</td><td><b>${_rcoH(e.nombre)}</b></td><td>${_RCO_MAT[e.tipo]}</td><td class="n">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</td><td class="n">${e.linea?'':e.esp.toFixed(3).replace(/0$/,'')}</td>
-      <td><span class="e" style="background:${s.fill};border-color:${s.stroke};color:${s.txt}">${s.label}</span></td><td class="n">${g&&g.fecha&&s!==_RCO_EST.pend?_rcoDMY(g.fecha):''}</td><td>${_rcoH(g&&g.notas||'')}</td></tr>`;
+      <td><span class="e" style="background:${s.fill};border-color:${s.stroke};color:${s.txt}">${s.label}</span></td><td class="n">${g&&g.fecha&&s!==_RCO_EST.pend?_rcoDMY(g.fecha):''}</td><td class="n" style="${_rcoAtrasado(g)?'color:#dc2626;font-weight:700':_rcoEnPeriodo(g,rgI)?'color:#1d4ed8;font-weight:700':''}">${_rcoProgTxt(g)}${_rcoAtrasado(g)?' atrasado':''}</td><td>${_rcoH(g&&g.notas||'')}</td></tr>`;
   }).join('');
   const c=r.cuenta;
   const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Corona 4416 · ${dq.key}</title><style>
@@ -343,13 +506,13 @@ function _rcoImprimir(){
     .n{font-family:monospace;white-space:nowrap}.e{border:1px solid;border-radius:3px;padding:0 4px;white-space:nowrap}
   </style></head><body>
     <h1>Recrecimiento R3 · Corona 4416 · ${_rcoH(dq.label)} (${dq.key})</h1>
-    <div class="sub">Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · estado al ${_rcoDMY(_rcoHoy())}</div>
+    <div class="sub">Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · estado al ${_rcoDMY(_rcoHoy())}${perI?` · programación resaltada: ${_rcoH(perI)}`:''}</div>
     <div class="k"><div>Avance de capas<b>${r.pct}%</b></div><div>Cota alcanzada<b>${_rcoF(r.cota)}</b></div>
       <div>Capas liberadas<b>${c.CAP.lib} / ${c.CAP.total}</b></div><div>Muro reforzado<b>${c.SR.lib} / ${c.SR.total}</b></div>
       <div>Material selecto (CMS)<b>${c.CMS.lib} / ${c.CMS.total}</b></div><div>Zanja de anclaje<b>${c.ZA.lib} / ${c.ZA.total}</b></div><div>Perfilado de talud<b>${_RCO_EST[_rcoEstado(_rcoDique,'PT:perfilado')].label}</b></div></div>
-    <div class="ley">${Object.values(_RCO_EST).map(s=>`<span><i style="background:${s.fill};border-color:${s.stroke}"></i>${s.label}</span>`).join('')}</div>
+    <div class="ley">${Object.values(_RCO_EST).map(s=>`<span><i style="background:${s.fill};border-color:${s.stroke}"></i>${s.label}</span>`).join('')}${rgI?'<span><i style="border:2px dashed #1d4ed8"></i>Programado</span>':''}<span><i style="border:2px dashed #dc2626"></i>Atrasado</span></div>
     <div class="cols"><div class="dib">${_rcoSvg(_rcoDique,{imprimir:true})}</div>
-      <table><thead><tr><th>Tipo</th><th>Elemento</th><th>Material</th><th>Cotas</th><th>Esp. (m)</th><th>Estado</th><th>Fecha</th><th>Notas</th></tr></thead><tbody>${filas}</tbody></table></div>
+      <table><thead><tr><th>Tipo</th><th>Elemento</th><th>Material</th><th>Cotas</th><th>Esp. (m)</th><th>Estado</th><th>Fecha</th><th>Programado</th><th>Notas</th></tr></thead><tbody>${filas}</tbody></table></div>
     <script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>
   </body></html>`;
   const w=window.open('','_blank');

@@ -89,6 +89,57 @@ es('  la cota sigue cortada en C-10 (no liberada)',ev("_rcoResumen('DP').cota"),
   es('el perfilado se marca como actividad',guardado.r.elem+'/'+guardado.r.estado,'PT:perfilado/ejec');
   es('  la línea toma el color de su estado',/stroke="#d97706" stroke-width="4.5"/.test(pg.innerHTML),true);
 
+  console.log('\n== Programación ==');
+  // hoy = vie 11/12/2026 → esta semana 07/12–13/12, próxima 14/12–20/12
+  es('períodos',ev("_rcoPer='hoy';JSON.stringify(_rcoRangoPer())")+' '+ev("_rcoPer='sem';JSON.stringify(_rcoRangoPer())")+' '+ev("_rcoPer='prox';JSON.stringify(_rcoRangoPer())"),
+    '["2026-12-11","2026-12-11"] ["2026-12-07","2026-12-13"] ["2026-12-14","2026-12-20"]');
+  ev("_rcoSetPer('sem')");
+  es('selector de período y botón Programar varios',/_rcoSetPer\('prox'\)/.test(pg.innerHTML)&&/Programar varios/.test(pg.innerHTML),true);
+  ev("_rcoElegir('CAP:C-13')");
+  es('el panel trae las fechas programadas',/id="rcoProgIni"/.test(pg.innerHTML)&&/id="rcoProgFin"/.test(pg.innerHTML),true);
+  nodos.rcoFecha={value:''};nodos.rcoNotas={value:''};nodos.rcoProgIni={value:'2026-12-10'};nodos.rcoProgFin={value:'2026-12-09'};
+  await ev('_rcoGuardar()');
+  es('"hasta" antes de "desde" no se permite',toasts.pop(),'ERR La fecha "hasta" no puede ser antes de "desde"');
+  nodos.rcoProgFin.value='';
+  await ev('_rcoGuardar()');
+  es('un solo día: hasta = desde',[guardado.r.prog_ini,guardado.r.prog_fin,guardado.r.prog_por,guardado.r.estado].join('|'),'2026-12-10|2026-12-10|Prueba|pend');
+  es('pasó la fecha y no está liberada: atrasada',ev("_rcoAtrasado(_rcoReg('DP','CAP:C-13'))"),true);
+  es('  se marca en rojo punteado',/stroke="#dc2626" stroke-width="2.2" stroke-dasharray="6 3"/.test(pg.innerHTML),true);
+  es('  y figura en la lista con ⚠',/C-13 DP<\/b>[\s\S]{0,200}10\/12 ⚠/.test(pg.innerHTML),true);
+  ev("_rcoElegir('CAP:C-13')");ev("_rcoElegirEstado('lib')");nodos.rcoFecha={value:'2026-12-11'};nodos.rcoProgIni={value:'2026-12-10'};nodos.rcoProgFin={value:'2026-12-10'};
+  await ev('_rcoGuardar()');
+  es('liberar sin cambiar la programación no la reenvía',('prog_ini' in guardado.r)+' · '+ev("_rcoReg('DP','CAP:C-13').prog_ini"),'false · 2026-12-10');
+  es('  liberada ya no está atrasada, pero cuenta en el período',ev("_rcoAtrasado(_rcoReg('DP','CAP:C-13'))")+' · '+/liberado 1\/1/.test(pg.innerHTML),'false · true');
+
+  console.log('\n== Programar varios ==');
+  ev("_rcoSetPer('prox');_rcoMultiIniciar()");
+  es('entra en modo marcar',/Marcando… \(0\)/.test(pg.innerHTML)&&/Programar varios · DP/.test(pg.innerHTML),true);
+  ev("_rcoElegir('SR:C-1A');_rcoElegir('SR:C-1B');_rcoElegir('PT:perfilado');_rcoElegir('SR:C-1B')");
+  es('clic marca y desmarca',ev('[..._rcoMulti].join()'),'SR:C-1A,PT:perfilado');
+  es('  las fechas vienen con el período elegido',/value="2026-12-14"[\s\S]*value="2026-12-20"/.test(pg.innerHTML),true);
+  nodos.rcoProgIni={value:'2026-12-14'};nodos.rcoProgFin={value:'2026-12-16'};
+  await ev('_rcoGuardarProgVarios(false)');
+  es('guarda todos de una vez',Array.isArray(guardado.r)&&guardado.r.map(r=>r.elem+':'+r.prog_ini+'→'+r.prog_fin).join(' '),'SR:C-1A:2026-12-14→2026-12-16 PT:perfilado:2026-12-14→2026-12-16');
+  es('  sin cambiar el estado de cada uno',guardado.r.map(r=>r.estado).join(),'pend,ejec');
+  es('  y sale del modo marcar',ev('_rcoMulti'),null);
+  es('próxima semana: los dos programados',ev("_rcoProgramados(_rcoRangoPer()).filter(x=>x.en).map(x=>x.e.key).sort().join()"),'PT:perfilado,SR:C-1A');
+  es('  con borde azul punteado',/stroke="#1d4ed8" stroke-width="1.6" stroke-dasharray="6 3"/.test(pg.innerHTML)&&/stroke="#1d4ed8" stroke-width="11"/.test(pg.innerHTML),true);
+  ev("_rcoSetPer('sem')");
+  es('esta semana: ya no aparecen',ev("_rcoProgramados(_rcoRangoPer()).some(x=>x.e.key==='SR:C-1A')"),false);
+  ev("_rcoMultiIniciar();_rcoElegir('SR:C-1A')");
+  await ev('_rcoGuardarProgVarios(true)');
+  es('Quitar borra la programación',guardado.r[0].prog_ini+'/'+ev("_rcoReg('DP','SR:C-1A').prog_ini"),'null/null');
+  // Sin el SQL nuevo, el aviso dice qué ejecutar
+  const supaBien=ctx.supa;
+  ctx.supa={from:()=>({upsert:async()=>({error:{message:'Could not find the \'prog_ini\' column of \'rec_corona\''}})})};
+  ev("_rcoMultiIniciar();_rcoElegir('ZA:ZA-C1')");nodos.rcoProgIni={value:'2026-12-12'};nodos.rcoProgFin={value:''};
+  await ev('_rcoGuardarProgVarios(false)');
+  es('si falta la columna, avisa qué SQL correr',toasts.pop(),'ERR Falta ejecutar sql/rec_corona_prog.sql en Supabase para guardar la programación.');
+  ctx.supa=supaBien;ev('_rcoMultiIniciar()');
+  es('la impresión trae la columna Programado',/<th>Programado<\/th>/.test(SRC.replace(/\n/g,'')),true);
+  es('el SQL agrega las 3 columnas sin borrar nada',(()=>{const q=fs.readFileSync(path.join(__dirname,'..','sql','rec_corona_prog.sql'),'utf8');
+    return ['prog_ini date','prog_fin date','prog_por text'].every(c=>q.includes('add column if not exists '+c))&&!/drop |delete /i.test(q);})(),true);
+
   console.log('\n== Solo lectura ==');
   ro=true;guardado=null;ev("_rcoElegir('CAP:C-13')");
   es('sin botón Guardar',/_rcoGuardar\(\)/.test(pg.innerHTML),false);

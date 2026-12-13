@@ -26,6 +26,12 @@
 //  _rmPeriodo(), la meta de _rmMetaDe() y los equipos de _phmEquiposTodos().
 // ══════════════════════════════════════════════════════════════════════════
 
+// ── Textos de las notas al pie de la tabla (editables) ──────────────────────
+//  Se puede usar <b>negrita</b> y <br> para saltar de línea.
+const _PHP_NOTA_ESTADOS='<b>Llega</b>: pasa la meta al ritmo usado · <b>Posible</b>: debe subir el ritmo, hasta el 85% de la capacidad · <b>Ajustado</b>: necesita entre 85% y 100% de la capacidad, sin margen para paradas · <b>No llega</b>: necesita más que la capacidad.';
+const _PHP_NOTA_FORMULA='Proyección Ei';
+const _PHP_NOTA_PROPIO=' * Ritmo simulado solo para ese equipo.';
+
 const _PHP_VENTANA=7, _PHP_AJUSTADO=0.85;
 const _PHP_EST={
   cumplido:{l:'CUMPLIDO',c:'#166534'},
@@ -263,10 +269,12 @@ function _phpDoc(D){
       <tr><th style="${TH};text-align:left">Equipo</th><th style="${TH};text-align:left">Subtipo</th><th style="${TH}">Horas actuales</th><th style="${TH}">Meta</th><th style="${TH}">Faltan</th><th style="${TH}">Ritmo h/día</th><th style="${TH}">Necesita h/día</th><th style="${TH}">Proyección</th><th style="${TH}">vs meta</th><th style="${TH}">Estado</th></tr>
       ${tabla||`<tr><td colspan="10" style="${TD};text-align:center;color:#777">Sin equipos de línea registrados</td></tr>`}
     </table>
+    
     <div style="font-size:8.5px;color:#666;margin-top:3px;line-height:1.5">
-      <b>Llega</b>: pasa la meta al ritmo usado · <b>Posible</b>: debe subir el ritmo, hasta el 85% de la capacidad · <b>Ajustado</b>: necesita entre 85% y 100% de la capacidad, sin margen para paradas · <b>No llega</b>: necesita más que la capacidad.<br>
-      Proyección = horas al último día completo + ritmo × días por trabajar. Los equipos sin partes en el corte no se cuentan.${D.filas.some(r=>r.propio)?' * Ritmo simulado solo para ese equipo.':''}
+      ${_PHP_NOTA_ESTADOS}<br>
+      ${_PHP_NOTA_FORMULA}${D.filas.some(r=>r.propio)?_PHP_NOTA_PROPIO:''}
     </div>
+
   </div>`;
 }
 
