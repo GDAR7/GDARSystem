@@ -17,6 +17,7 @@ const ctx={console,Math,JSON,Object,Array,String,Number,Set,Date,parseFloat,
     {fecha:'2026-10-13',turno:'Día',guardia:'C',op:'ANA',viajes:[{cant:1,material:'X'}]}]}};
 vm.createContext(ctx);
 vm.runInContext('let _amtSemIni="2026-10-12",_amtSemExportData=null,_amtMetaSem=0;'
+  +tramo('// ── Uso del viaje','function rAvanceMT')
   +tramo('function _amtSemInfo','// Exporta el cuadro activo')
   +tramo('// ── TAB 6: VIAJES POR OPERADOR','// ── TAB 7:'),ctx);
 const body={innerHTML:''};

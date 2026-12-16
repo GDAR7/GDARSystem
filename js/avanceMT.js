@@ -9,11 +9,22 @@ function _amtMatOk(m){m=String(m||'').trim();return !!m&&!/^sin\s*material/i.tes
 // ── Uso del viaje: a capa o a acopio (campo «Uso» del parte diario) ─────────
 // Lo vacío y lo escrito a mano (Test Fill, Eliminación…) va en «otro»: así
 // capa + acopio + otro siempre da el total.
-let _amtUso='';   // '' = todos · solo se aplica en Volumen por Área
+let _amtUso='';   // '' = todos · vale para todas las pestañas
 const _AMT_USOS=[['capa','Capa','#15803d'],['acopio','Acopio','#8b5cf6'],['otro','Otro / sin indicar','#64748b']];
 function _amtUsoDe(v){
   const u=String((v&&v.uso)||'').trim().toLowerCase();
   return u==='capa'||u==='acopio'?u:'otro';
+}
+const _amtUsoOk=v=>!_amtUso||_amtUsoDe(v)===_amtUso;
+const _amtUsoTxt=()=>(_AMT_USOS.find(u=>u[0]===_amtUso)||['','Todos'])[1];
+// Botones del filtro, iguales en todas las barras
+function _amtUsoBtns(){
+  return `<div style="width:1px;height:18px;background:var(--border);flex-shrink:0"></div>
+    <div style="display:flex;align-items:center;gap:.5rem;flex-shrink:0"><span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;flex-shrink:0">Uso</span>
+    <div style="display:flex;gap:.2rem;flex-shrink:0" title="A dónde fue el material, según el campo Uso del parte diario">
+      ${[['','Todos','#06b6d4'],..._AMT_USOS].map(([k,l,c])=>{const sel=_amtUso===k;
+        return`<button onclick="_amtSetUso('${k}')" style="font-size:.66rem;padding:.2rem .6rem;border-radius:5px;border:1px solid ${sel?c:'var(--border)'};background:${sel?c:'transparent'};color:${sel?'#fff':'var(--muted2)'};cursor:pointer;white-space:nowrap;font-weight:${sel?'700':'400'}">${l}</button>`;}).join('')}
+    </div></div>`;
 }
 function _amtSetUso(k){_amtUso=_amtUso===k?'':k;_amtRender();}
 
@@ -60,7 +71,7 @@ function _amtMateriales(){
   return Array.from(set).sort();
 }
 
-function _amtFiltroBar(conUso){
+function _amtFiltroBar(){
   const mats=_amtMateriales();
   const inpS='font-size:.72rem;padding:.2rem .4rem;border-radius:5px;border:1px solid var(--border);background:var(--panel2);color:var(--text);width:130px;flex-shrink:0';
   return `<div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;padding:.4rem .7rem;background:var(--panel2);border:1px solid var(--border);border-radius:8px">
@@ -86,12 +97,7 @@ function _amtFiltroBar(conUso){
     <div style="width:1px;height:18px;background:var(--border);flex-shrink:0"></div>
     <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;flex-shrink:0">Cap. m³/viaje</span>
     <input type="number" min="1" step="0.5" value="${_amtCapM3}" onchange="_amtSetCap(this.value)" style="font-size:.72rem;padding:.2rem .4rem;border-radius:5px;border:1px solid var(--border);background:var(--panel2);color:var(--text);width:58px;flex-shrink:0" title="Capacidad de carga por viaje en m³">
-    ${conUso?`<div style="width:1px;height:18px;background:var(--border);flex-shrink:0"></div>
-    <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;flex-shrink:0">Uso</span>
-    <div style="display:flex;gap:.2rem;flex-shrink:0" title="A dónde fue el material, según el campo Uso del parte diario">
-      ${[['','Todos','#06b6d4'],..._AMT_USOS].map(([k,l,c])=>{const sel=_amtUso===k;
-        return`<button onclick="_amtSetUso('${k}')" style="font-size:.66rem;padding:.2rem .6rem;border-radius:5px;border:1px solid ${sel?c:'var(--border)'};background:${sel?c:'transparent'};color:${sel?'#fff':'var(--muted2)'};cursor:pointer;white-space:nowrap;font-weight:${sel?'700':'400'}">${l}</button>`;}).join('')}
-    </div>`:''}
+    ${_amtUsoBtns()}
   </div>`;
 }
 
@@ -105,6 +111,7 @@ function _amtRenderTramos(body){
   partes.forEach(function(p){
     (p.viajes||[]).forEach(function(v){
       if(!v.tramoId) return;
+      if(!_amtUsoOk(v)) return;
       if(_amtMatFiltro.size && !_amtMatFiltro.has(v.material)) return;
       if(!byTramo[v.tramoId]) byTramo[v.tramoId]={viajes:0,m3:0,parteIds:new Set(),lastFecha:''};
       byTramo[v.tramoId].viajes+=(parseFloat(v.cant)||0);
@@ -211,7 +218,7 @@ function _amtTramoDatos(tramoId){
   const vol={},apoyo={},porDia={},detalle=[];
   _amtPartesFiltradas().forEach(function(p){
     const vs=(p.viajes||[]).filter(function(v){
-      return String(v.tramoId)===String(tramoId)&&(!_amtMatFiltro.size||_amtMatFiltro.has(v.material));
+      return String(v.tramoId)===String(tramoId)&&(!_amtMatFiltro.size||_amtMatFiltro.has(v.material))&&_amtUsoOk(v);
     });
     if(vs.length){
       const k=p.eqId;
@@ -288,7 +295,7 @@ function _amtTramoExcel(tramoId){
   const r1=function(v){return +(+v||0).toFixed(1);};
   const titulo='TRAMO '+(tr.codigo||'')+' · '+(tr.inicio||'')+(tr.fin?' → '+tr.fin:'');
   const sub='Período '+dmy(_amtFechaD)+' al '+dmy(_amtFechaH)+' · '+_amtCapM3+' m³/viaje'
-    +(_amtMatFiltro.size?' · material: '+[..._amtMatFiltro].join(', '):'');
+    +(_amtMatFiltro.size?' · material: '+[..._amtMatFiltro].join(', '):'')+(_amtUso?' · uso: '+_amtUsoTxt():'');
   const wb=XLSX.utils.book_new();
   const BOR={top:{style:'thin',color:{rgb:'CBD5E1'}},bottom:{style:'thin',color:{rgb:'CBD5E1'}},left:{style:'thin',color:{rgb:'CBD5E1'}},right:{style:'thin',color:{rgb:'CBD5E1'}}};
   const estilar=function(ws,filaHdr,nCols){
@@ -357,7 +364,7 @@ function _amtTramoDetalle(tramoId){
   let html='<div style="display:flex;align-items:flex-start;gap:.6rem;margin-bottom:.7rem">'
     +'<div style="flex:1"><div style="font-size:1.05rem;font-weight:800;color:var(--text)">🚚 '+esc(tr.codigo||'Tramo')+'</div>'
     +'<div style="font-size:.7rem;color:var(--muted2)">'+esc((tr.inicio||'')+(tr.fin?' → '+tr.fin:''))+' · '+dmy(_amtFechaD)+' al '+dmy(_amtFechaH)
-    +(_amtMatFiltro.size?' · material: '+esc([..._amtMatFiltro].join(', ')):'')+'</div></div>'
+    +(_amtMatFiltro.size?' · material: '+esc([..._amtMatFiltro].join(', ')):'')+(_amtUso?' · uso: '+_amtUsoTxt():'')+'</div></div>'
     +((D.vol.length||D.apoyo.length)?'<button onclick="_amtTramoExcel('+esc(JSON.stringify(tramoId)).replace(/"/g,'&quot;')+')" class="btn" style="font-size:.75rem;background:#059669;color:#fff">⬇ Excel</button>':'')
     +'<button onclick="_amtTramoCerrar()" class="btn btn-out" style="font-size:.75rem">✕ Cerrar</button></div>';
   html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.5rem;margin-bottom:.8rem">'
@@ -479,7 +486,7 @@ function _amtRenderAreas(body){
     }).join('<br>');
   }
 
-  body.innerHTML=_amtFiltroBar(true)+`
+  body.innerHTML=_amtFiltroBar()+`
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;margin-bottom:.9rem">
     ${_amtKpi('m³ Transportado','<b style="font-size:1.3rem">'+totalM3.toLocaleString('es-PE',{maximumFractionDigits:1})+'</b>','var(--ctl)')}
     ${_amtKpi('Total Viajes','<b style="font-size:1.3rem">'+totalViajes.toLocaleString()+'</b>','#3b82f6')}
@@ -655,7 +662,7 @@ function _amtSemInfo(offsetDias){
   return{fechas,fIni:fechas[0].iso,fFin:fechas[6].iso,rango:`${fechas[0].dm} → ${fechas[6].dm}`};
 }
 
-// Viajes de la semana aplanados (aplica filtro de material y de frente/destino).
+// Viajes de la semana aplanados (aplica filtro de material, uso y frente/destino).
 // sinFrente=true ignora el filtro de frente (para armar la lista del propio filtro).
 function _amtSemViajes(fIni,fFin,sinFrente){
   const out=[];
@@ -664,6 +671,7 @@ function _amtSemViajes(fIni,fFin,sinFrente){
     const noche=/noche/i.test(p.turno||'');
     (p.viajes||[]).forEach(function(v){
       if(_amtMatFiltro.size&&!_amtMatFiltro.has(v.material))return;
+      if(!_amtUsoOk(v))return;
       if(!sinFrente&&_amtOdDestinos.size&&!_amtOdDestinos.has(v.destino||'(sin destino)'))return;
       const cant=parseFloat(v.cant)||0;if(!cant)return;
       // Sin material = traslado de un frente a otro → cuenta el viaje pero NO el volumen
@@ -701,6 +709,7 @@ function _amtSemBar(opts){
       <span style="font-size:.6rem;color:var(--muted2)">▾</span>
       ${_amtOdDestinos.size?'<span onclick="event.stopPropagation();_amtOdDestinos.clear();_amtRender()" style="font-size:.65rem;color:#ef4444" title="Limpiar">✕</span>':''}
     </button>`:''}
+    ${_amtUsoBtns()}
     ${opts.guardia?`<div style="width:1px;height:18px;background:var(--border)"></div>
     <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap">Guardia</span>
     <select onchange="_amtOpGuardia=this.value;_amtRender()" style="${inpS};border-color:${_amtOpGuardia?'#06b6d4':'var(--border)'};cursor:pointer" title="Guardia registrada en el parte diario">
@@ -720,6 +729,7 @@ function _amtSemExport(){
   const aoa=_amtSemExportData.aoa.slice();
   // Deja constancia del filtro de frentes en el título (Origen→Destino ya lo trae)
   if(_amtOdDestinos.size&&aoa[0]&&!/Destino: /.test(aoa[0][0]))aoa[0]=[aoa[0][0]+' — Frentes: '+[..._amtOdDestinos].join(', '),...aoa[0].slice(1)];
+  if(_amtUso&&aoa[0])aoa[0]=[aoa[0][0]+' — Uso: '+_amtUsoTxt(),...aoa[0].slice(1)];
   const ws=XLSX.utils.aoa_to_sheet(aoa);
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Semana');
