@@ -6,6 +6,17 @@ function _amtSetCap(v){_amtCapM3=Math.max(1,+v||12);localStorage.setItem('_amtCa
 // Material válido = no vacío y distinto del texto "SIN MATERIAL" (traslado: cuenta el viaje, no el volumen)
 function _amtMatOk(m){m=String(m||'').trim();return !!m&&!/^sin\s*material/i.test(m);}
 
+// ── Uso del viaje: a capa o a acopio (campo «Uso» del parte diario) ─────────
+// Lo vacío y lo escrito a mano (Test Fill, Eliminación…) va en «otro»: así
+// capa + acopio + otro siempre da el total.
+let _amtUso='';   // '' = todos · solo se aplica en Volumen por Área
+const _AMT_USOS=[['capa','Capa','#15803d'],['acopio','Acopio','#8b5cf6'],['otro','Otro / sin indicar','#64748b']];
+function _amtUsoDe(v){
+  const u=String((v&&v.uso)||'').trim().toLowerCase();
+  return u==='capa'||u==='acopio'?u:'otro';
+}
+function _amtSetUso(k){_amtUso=_amtUso===k?'':k;_amtRender();}
+
 function rAvanceMT(){
   if(!_amtFechaD){
     const h=today();
@@ -49,10 +60,10 @@ function _amtMateriales(){
   return Array.from(set).sort();
 }
 
-function _amtFiltroBar(){
+function _amtFiltroBar(conUso){
   const mats=_amtMateriales();
   const inpS='font-size:.72rem;padding:.2rem .4rem;border-radius:5px;border:1px solid var(--border);background:var(--panel2);color:var(--text);width:130px;flex-shrink:0';
-  return `<div style="display:flex;align-items:center;gap:.5rem;flex-wrap:nowrap;margin-bottom:.8rem;padding:.4rem .7rem;background:var(--panel2);border:1px solid var(--border);border-radius:8px;overflow:hidden">
+  return `<div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;padding:.4rem .7rem;background:var(--panel2);border:1px solid var(--border);border-radius:8px">
     <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;flex-shrink:0">Período</span>
     <input type="date" value="${_amtFechaD||''}" onchange="_amtFechaD=this.value;_amtRender()" style="${inpS}">
     <span style="color:var(--muted2);font-size:.75rem;flex-shrink:0">→</span>
@@ -75,6 +86,12 @@ function _amtFiltroBar(){
     <div style="width:1px;height:18px;background:var(--border);flex-shrink:0"></div>
     <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;flex-shrink:0">Cap. m³/viaje</span>
     <input type="number" min="1" step="0.5" value="${_amtCapM3}" onchange="_amtSetCap(this.value)" style="font-size:.72rem;padding:.2rem .4rem;border-radius:5px;border:1px solid var(--border);background:var(--panel2);color:var(--text);width:58px;flex-shrink:0" title="Capacidad de carga por viaje en m³">
+    ${conUso?`<div style="width:1px;height:18px;background:var(--border);flex-shrink:0"></div>
+    <span style="font-size:.62rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;flex-shrink:0">Uso</span>
+    <div style="display:flex;gap:.2rem;flex-shrink:0" title="A dónde fue el material, según el campo Uso del parte diario">
+      ${[['','Todos','#06b6d4'],..._AMT_USOS].map(([k,l,c])=>{const sel=_amtUso===k;
+        return`<button onclick="_amtSetUso('${k}')" style="font-size:.66rem;padding:.2rem .6rem;border-radius:5px;border:1px solid ${sel?c:'var(--border)'};background:${sel?c:'transparent'};color:${sel?'#fff':'var(--muted2)'};cursor:pointer;white-space:nowrap;font-weight:${sel?'700':'400'}">${l}</button>`;}).join('')}
+    </div>`:''}
   </div>`;
 }
 
@@ -408,12 +425,16 @@ function _amtRenderAreas(body){
     (p.viajes||[]).forEach(function(v){
       if(!v.destino) return;
       if(_amtMatFiltro.size && !_amtMatFiltro.has(v.material)) return;
+      const uso=_amtUsoDe(v);
+      if(_amtUso && uso!==_amtUso) return;
       const dest=v.destino;
-      if(!byDest[dest]) byDest[dest]={viajes:0,m3:0,parteIds:new Set(),lastFecha:'',materiales:{},tramos:{}};
+      if(!byDest[dest]) byDest[dest]={uso:{capa:{v:0,m3:0},acopio:{v:0,m3:0},otro:{v:0,m3:0}},viajes:0,m3:0,parteIds:new Set(),lastFecha:'',materiales:{},tramos:{}};
       const _cant=parseFloat(v.cant)||0;
       byDest[dest].viajes+=_cant;
       // Sin material = traslado → cuenta el viaje pero no el volumen
       byDest[dest].m3+=_amtMatOk(v.material)?_cant*_amtCapM3:0;
+      byDest[dest].uso[uso].v+=_cant;
+      byDest[dest].uso[uso].m3+=_amtMatOk(v.material)?_cant*_amtCapM3:0;
       byDest[dest].parteIds.add(p.id);
       if(p.fecha>byDest[dest].lastFecha) byDest[dest].lastFecha=p.fecha;
       if(v.material){byDest[dest].materiales[v.material]=(byDest[dest].materiales[v.material]||0)+(_cant*_amtCapM3);}
@@ -429,6 +450,14 @@ function _amtRenderAreas(body){
   const totalM3=areas.reduce(function(s,a){return s+a[1].m3;},0);
   const totalViajes=areas.reduce(function(s,a){return s+a[1].viajes;},0);
   const colores=['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#f97316','#ec4899','#84cc16','#a78bfa'];
+  // Capa / acopio: totales, texto y barra partida
+  const nf=v=>v.toLocaleString('es-PE',{maximumFractionDigits:1});
+  const totUso={};
+  _AMT_USOS.forEach(([k])=>{totUso[k]=areas.reduce((t,a)=>({v:t.v+a[1].uso[k].v,m3:t.m3+a[1].uso[k].m3}),{v:0,m3:0});});
+  const usoKpi=([k,l,c])=>_amtKpi(l==='Otro / sin indicar'?l:'A '+l,'<b style="font-size:1.3rem">'+nf(totUso[k].m3)+'</b> <span style="font-size:.66rem;color:#5a6376">m³ · '+nf(totUso[k].v)+' viajes'+(totalM3?' · '+(totUso[k].m3/totalM3*100).toFixed(1)+'%':'')+'</span>',c);
+  const usoBarra=d=>_AMT_USOS.map(([k,l,c])=>d.uso[k].m3?`<i title="${l}: ${nf(d.uso[k].m3)} m³ · ${nf(d.uso[k].v)} viajes" style="display:block;height:100%;width:${totalM3?d.uso[k].m3/totalM3*100:0}%;background:${c}"></i>`:'').join('');
+  const usoCelda=(x,c)=>`<td style="padding:.4rem .6rem;text-align:right;white-space:nowrap">${x.v?`<b style="color:${c}">${nf(x.m3)}</b><div style="font-size:.6rem;color:var(--muted2)">${nf(x.v)} viajes</div>`:'<span style="color:var(--muted2)">—</span>'}</td>`;
+  const usoCol=k=>({capa:'#10b981',acopio:'#a78bfa',otro:'var(--muted2)'}[k]);
 
   function diasSin(fecha){if(!fecha)return 999;return Math.floor((new Date(hoy)-new Date(fecha))/(864e5));}
   function diasLabel(d){if(d===999)return '—';if(d===0)return 'hoy';if(d===1)return 'ayer';return 'hace '+d+' días';}
@@ -450,7 +479,7 @@ function _amtRenderAreas(body){
     }).join('<br>');
   }
 
-  body.innerHTML=_amtFiltroBar()+`
+  body.innerHTML=_amtFiltroBar(true)+`
   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.6rem;margin-bottom:.9rem">
     ${_amtKpi('m³ Transportado','<b style="font-size:1.3rem">'+totalM3.toLocaleString('es-PE',{maximumFractionDigits:1})+'</b>','var(--ctl)')}
     ${_amtKpi('Total Viajes','<b style="font-size:1.3rem">'+totalViajes.toLocaleString()+'</b>','#3b82f6')}
@@ -458,9 +487,11 @@ function _amtRenderAreas(body){
     ${_amtKpi('m³ / Viaje','<b style="font-size:1.3rem">'+(totalViajes?(totalM3/totalViajes).toFixed(1):'—')+'</b>','#f59e0b')}
   </div>
 
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin-bottom:.9rem">${_AMT_USOS.map(usoKpi).join('')}</div>
+
   <!-- Barras visuales por área -->
   <div style="margin-bottom:.9rem;padding:.7rem .9rem;background:var(--panel2);border:1px solid var(--border);border-radius:8px">
-    <div style="font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted2);margin-bottom:.6rem">Distribución de volumen por área</div>
+    <div style="font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted2);margin-bottom:.6rem;display:flex;flex-wrap:wrap;gap:.3rem 1rem"><span>Distribución de volumen por área</span>${_AMT_USOS.map(([,l,c])=>`<span style="text-transform:none;letter-spacing:0;font-weight:600"><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${c};margin-right:4px"></i>${l}</span>`).join('')}</div>
     ${areas.map(function(e,i){
       const pct=totalM3?+(e[1].m3/totalM3*100).toFixed(2):0;
       const col=colores[i%colores.length];
@@ -469,8 +500,8 @@ function _amtRenderAreas(body){
           <span style="font-size:.67rem;font-weight:700;color:${col}">${e[0]}</span>
           <span style="font-size:.63rem;color:var(--muted2)">${e[1].m3.toLocaleString('es-PE',{maximumFractionDigits:1})} m³ &nbsp;|&nbsp; ${e[1].viajes} viajes &nbsp;|&nbsp; ${pct.toFixed(2)}%</span>
         </div>
-        <div style="background:var(--border);border-radius:4px;height:8px;overflow:hidden">
-          <div style="height:100%;width:${pct}%;background:${col};border-radius:4px;transition:.5s"></div>
+        <div style="background:var(--border);border-radius:4px;height:8px;overflow:hidden;display:flex">
+          ${usoBarra(e[1])}
         </div>
       </div>`;
     }).join('')}
@@ -485,6 +516,7 @@ function _amtRenderAreas(body){
         <th style="padding:.45rem .6rem;text-align:left">Área / Destino</th>
         <th style="padding:.45rem .6rem;text-align:right">Viajes</th>
         <th style="padding:.45rem .6rem;text-align:right">m³ Total</th>
+        ${_AMT_USOS.map(([,l])=>'<th style="padding:.45rem .6rem;text-align:right">'+(l==='Otro / sin indicar'?l:'A '+l)+' m³</th>').join('')}
         <th style="padding:.45rem .6rem;text-align:right">% del Total</th>
         <th style="padding:.45rem .6rem;text-align:left">Material</th>
         <th style="padding:.45rem .6rem;text-align:left">Tramos que alimentan</th>
@@ -502,6 +534,7 @@ function _amtRenderAreas(body){
           <td style="padding:.4rem .6rem;font-weight:700;color:${col}">${dest}</td>
           <td style="padding:.4rem .6rem;text-align:right;font-weight:700;color:#3b82f6">${d.viajes.toLocaleString()}</td>
           <td style="padding:.4rem .6rem;text-align:right;font-weight:700;color:var(--ctl)">${d.m3.toLocaleString('es-PE',{maximumFractionDigits:1})} m³</td>
+          ${_AMT_USOS.map(([k])=>usoCelda(d.uso[k],usoCol(k))).join('')}
           <td style="padding:.4rem .6rem;text-align:right">
             <div style="display:flex;align-items:center;gap:.3rem;justify-content:flex-end">
               <div style="background:var(--border);border-radius:3px;height:6px;width:60px;overflow:hidden">
@@ -514,13 +547,14 @@ function _amtRenderAreas(body){
           <td style="padding:.4rem .6rem;font-size:.63rem;color:var(--text);line-height:1.4">${tramosDeArea(d.tramos)}</td>
           <td style="padding:.4rem .6rem;font-size:.65rem;color:${fechaCol};white-space:nowrap">${diasLabel(dias)}</td>
         </tr>`;
-      }).join('') : '<tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--muted2)">Sin datos en el período seleccionado</td></tr>'}
+      }).join('') : '<tr><td colspan="11" style="text-align:center;padding:2rem;color:var(--muted2)">Sin datos en el período seleccionado</td></tr>'}
       </tbody>
       ${areas.length ? `<tfoot>
         <tr style="background:var(--panel2);font-weight:700;border-top:2px solid var(--border)">
           <td colspan="2" style="padding:.4rem .6rem;font-size:.65rem;color:var(--muted2);text-transform:uppercase;letter-spacing:.07em">TOTAL</td>
           <td style="padding:.4rem .6rem;text-align:right;color:#3b82f6">${totalViajes.toLocaleString()}</td>
           <td style="padding:.4rem .6rem;text-align:right;color:var(--ctl)">${totalM3.toLocaleString('es-PE',{maximumFractionDigits:1})} m³</td>
+          ${_AMT_USOS.map(([k])=>usoCelda(totUso[k],usoCol(k))).join('')}
           <td colspan="4"></td>
         </tr>
       </tfoot>` : ''}
