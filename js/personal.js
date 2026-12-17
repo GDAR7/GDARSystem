@@ -1445,7 +1445,56 @@ function _rosterTab(k){
   else if(typeof rRosterTransporte==='function')rRosterTransporte();
 }
 
+// ── Ancho de las columnas Nombre y Cargo del Cronograma ─────────────────────
+// Se arrastra el borde del encabezado, como en Excel; con doble clic la columna
+// toma el ancho del texto más largo. Vale para todas las guardias y la barra
+// TD + TN (comparten las variables CSS de #rosterBody) y queda en este navegador.
+const _ROSTER_COLS={nom:{def:215,min:110,max:480},car:{def:125,min:60,max:420}};
+let _rosterAnchos=null;
+function _rosterAncho(k){
+  if(!_rosterAnchos){
+    try{_rosterAnchos=JSON.parse(localStorage.getItem('_rosterAnchos'))||{};}catch(e){_rosterAnchos={};}
+  }
+  const c=_ROSTER_COLS[k],v=+_rosterAnchos[k];
+  return v?Math.min(c.max,Math.max(c.min,Math.round(v))):c.def;
+}
+function _rosterPonerAnchos(){
+  const el=document.getElementById('rosterBody');if(!el||!el.style.setProperty)return;
+  Object.keys(_ROSTER_COLS).forEach(k=>el.style.setProperty('--ros-'+k,_rosterAncho(k)+'px'));
+}
+function _rosterFijarAncho(k,px,guardar){
+  _rosterAncho(k);_rosterAnchos[k]=px;_rosterPonerAnchos();
+  if(guardar)try{localStorage.setItem('_rosterAnchos',JSON.stringify(_rosterAnchos));}catch(e){}
+}
+function _rosterColArrastrar(ev,k){
+  ev.preventDefault();ev.stopPropagation();
+  const asa=ev.currentTarget,x0=ev.clientX,a0=_rosterAncho(k);let movio=false;
+  try{asa.setPointerCapture(ev.pointerId);}catch(e){}
+  const mover=e=>{if(Math.abs(e.clientX-x0)>2)movio=true;if(movio)_rosterFijarAncho(k,a0+e.clientX-x0);};
+  const fin=()=>{
+    asa.removeEventListener('pointermove',mover);asa.removeEventListener('pointerup',fin);asa.removeEventListener('pointercancel',fin);
+    if(movio)_rosterFijarAncho(k,_rosterAncho(k),true);
+  };
+  asa.addEventListener('pointermove',mover);asa.addEventListener('pointerup',fin);asa.addEventListener('pointercancel',fin);
+}
+// Al ancho del texto más largo que se ve en la columna
+function _rosterColAuto(k){
+  let w=0;
+  document.querySelectorAll('#rosterBody [data-ros="'+k+'"]').forEach(d=>{
+    let t=0;[...d.children].forEach(c=>{t+=Math.max(c.scrollWidth,c.offsetWidth)+4;});
+    if(t>w)w=t;
+  });
+  if(w)_rosterFijarAncho(k,w+20,true);
+}
+function _rosterColNormal(){
+  _rosterAnchos={};try{localStorage.removeItem('_rosterAnchos');}catch(e){}
+  _rosterPonerAnchos();
+}
+const _rosterColW=k=>`width:var(--ros-${k});min-width:var(--ros-${k});max-width:var(--ros-${k});box-sizing:border-box`;
+const _rosterColAsa=k=>`<span onpointerdown="_rosterColArrastrar(event,'${k}')" ondblclick="_rosterColAuto('${k}')" title="Arrastre para cambiar el ancho · doble clic: ajustar al texto" style="position:absolute;top:0;right:0;bottom:0;width:10px;cursor:col-resize;touch-action:none;border-right:3px solid #3b82f6;opacity:.75"></span>`;
+
 function rRoster(){
+  _rosterPonerAnchos();
   _rosterNormOvr();   // fechas de Supabase pueden venir con hora
   if(!_rosterInicioVista)_rosterInicioVista=_rosterLunes();
   const hoy=today();
@@ -1500,17 +1549,18 @@ function rRoster(){
         const isSel=_rosterMultiSel.has(mKey);
         return`<td onclick="${_rosterMultiMode?`_rosterMultiToggleCell('${mKey}',this)`:`_rosterOvrPicker(${p.id},'${d}',event)`}" title="${esOvr?'⚠️ Día sobreescrito':'Click para cambiar'}" style="text-align:center;padding:0;height:24px;font-size:.55rem;font-weight:700;background:${isSel?'rgba(168,85,247,.45)':bg};color:${isSel?'#fff':tx};${esHoy?'border-left:2px solid #f59e0b;border-right:2px solid #f59e0b':''};cursor:pointer;${isSel?'outline:2px solid #a855f7;outline-offset:-2px;':''}">${lbl}${esOvr&&!isSel?'<span style="font-size:.4rem;line-height:1;display:block;color:#f59e0b">✎</span>':''}</td>`;
       }).join('');
-      const grdBadge=p.guardia?`<span style="font-size:.5rem;padding:1px 4px;background:rgba(245,158,11,.15);color:#f59e0b;border-radius:3px;font-weight:700">${p.guardia}</span>`:'';
+      const grdBadge=p.guardia?`<span style="flex:none;font-size:.5rem;padding:1px 4px;background:rgba(245,158,11,.15);color:#f59e0b;border-radius:3px;font-weight:700">${p.guardia}</span>`:'';
       const _pTurno=pCfgPersona?.turno;
       const _pIni=pCfgPersona?.fechaInicio;
       const _pTurnoIc=_pTurno==='DIA'?'☀️':_pTurno==='NOCHE'?'🌙':_pTurno==='MIXTO'?'⇄':null;
       const _pIc=(_pTurnoIc||'')+(_pIni?'📅':'')||'⚙';
       const _pTit=[_pTurno?'Turno personal: '+_pTurno:'',_pIni?'Se incorpora el '+_rosterFmt(_pIni):''].filter(Boolean).join(' · ')||'Click para configurar turno individual o fecha de incorporación';
       const _pAct=_pTurno||_pIni;
-      const turnoBadge=`<span onclick="_rosterPersonaTurnoPicker(${p.id},event)" title="${_pTit}" style="cursor:pointer;margin-left:2px;font-size:.45rem;padding:1px 4px;border-radius:3px;font-weight:700;${_pAct?'background:rgba(168,85,247,.2);color:#a855f7;border:1px solid rgba(168,85,247,.4)':'background:rgba(255,255,255,.05);color:var(--muted2);border:1px solid rgba(255,255,255,.1)'}">${_pIc}</span>`;
+      const turnoBadge=`<span onclick="_rosterPersonaTurnoPicker(${p.id},event)" title="${_pTit}" style="flex:none;cursor:pointer;margin-left:2px;font-size:.45rem;padding:1px 4px;border-radius:3px;font-weight:700;${_pAct?'background:rgba(168,85,247,.2);color:#a855f7;border:1px solid rgba(168,85,247,.4)':'background:rgba(255,255,255,.05);color:var(--muted2);border:1px solid rgba(255,255,255,.1)'}">${_pIc}</span>`;
+      const _tt=t=>String(t||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
       return`<tr>
-        <td style="padding:.2rem .5rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.68rem;font-weight:600;color:var(--text);width:175px;max-width:175px">${p.ape||''}, ${(p.nom||'').split(' ')[0]} ${grdBadge}${turnoBadge}</td>
-        <td style="padding:.2rem .5rem;font-size:.62rem;color:var(--muted2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:125px;max-width:125px">${(p.cargo||'').toUpperCase().slice(0,18)}</td>
+        <td title="${_tt((p.ape||'')+', '+(p.nom||''))}" style="padding:.2rem .5rem;font-size:.68rem;font-weight:600;color:var(--text);${_rosterColW('nom')}"><div data-ros="nom" style="display:flex;align-items:center;gap:3px;white-space:nowrap"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${p.ape||''}, ${(p.nom||'').split(' ')[0]}</span>${grdBadge}${turnoBadge}</div></td>
+        <td title="${_tt((p.cargo||'').toUpperCase())}" style="padding:.2rem .5rem;font-size:.62rem;color:var(--muted2);${_rosterColW('car')}"><div data-ros="car" style="display:flex;white-space:nowrap"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${(p.cargo||'').toUpperCase()}</span></div></td>
         ${cells}
       </tr>`;
     }).join('');
@@ -1541,8 +1591,8 @@ function rRoster(){
       <div style="overflow-x:auto">
         <table style="border-collapse:collapse;table-layout:fixed;font-size:.65rem">
           <thead><tr>
-            <th style="text-align:left;padding:.2rem .5rem;font-size:.6rem;color:var(--muted2);white-space:nowrap;width:175px;min-width:175px">Nombre</th>
-            <th style="text-align:left;padding:.2rem .5rem;font-size:.6rem;color:var(--muted2);white-space:nowrap;width:125px;min-width:125px">Cargo</th>
+            <th style="text-align:left;padding:.2rem .5rem;font-size:.6rem;color:var(--muted2);white-space:nowrap;position:relative;overflow:hidden;${_rosterColW('nom')}">Nombre${_rosterColAsa('nom')}</th>
+            <th style="text-align:left;padding:.2rem .5rem;font-size:.6rem;color:var(--muted2);white-space:nowrap;position:relative;overflow:hidden;${_rosterColW('car')}">Cargo${_rosterColAsa('car')}</th>
             ${hdrs}
           </tr></thead>
           <tbody>${rows}${sinPersonas}</tbody>
@@ -1595,8 +1645,8 @@ function rRoster(){
   const barraResumen=`<div style="overflow-x:auto;margin-bottom:.5rem">
     <table style="border-collapse:collapse;table-layout:fixed;font-size:.65rem">
       <tbody><tr>
-        <td style="width:175px;min-width:175px;padding:.3rem .5rem;font-size:.6rem;font-weight:700;color:#10b981;white-space:nowrap;background:rgba(16,185,129,.07);border-left:4px solid #10b981;border-radius:0 4px 4px 0">TD + TN · TOTAL</td>
-        <td style="width:125px;min-width:125px;background:rgba(16,185,129,.07)"></td>
+        <td style="${_rosterColW('nom')};overflow:hidden;padding:.3rem .5rem;font-size:.6rem;font-weight:700;color:#10b981;white-space:nowrap;background:rgba(16,185,129,.07);border-left:4px solid #10b981;border-radius:0 4px 4px 0">TD + TN · TOTAL</td>
+        <td style="${_rosterColW('car')};background:rgba(16,185,129,.07)"></td>
         ${dias35.map((d,i)=>{const n=_sumaDia[i];const esHoy=d===hoy;const dow=_rosterDia(d);const esDom=dow===0;return`<td style="text-align:center;width:30px;min-width:30px;padding:2px 0;font-size:.68rem;font-weight:800;color:${n>0?'#10b981':'var(--muted2)'};background:${esHoy?'rgba(245,158,11,.15)':n>0?'rgba(16,185,129,.07)':'transparent'};${esHoy?'border-left:2px solid #f59e0b;border-right:2px solid #f59e0b':''};${esDom?'color:#f87171':''}border-bottom:1px solid var(--border)">${n>0?n:'·'}</td>`;}).join('')}
       </tr></tbody>
     </table>
@@ -1622,6 +1672,8 @@ function rRoster(){
     }).join('')}
     <span style="background:#f59e0b20;color:#f59e0b;border-radius:4px;padding:2px 8px;font-weight:700;border:1px solid #f59e0b40">HOY</span>
     <span style="font-size:.58rem;color:var(--muted2);margin-left:.3rem">Ciclo: ${_ROSTER_CICLO_T} días trabajando · ${_ROSTER_CICLO_D} días descansando · ✎ = día fijado a mano</span>
+    <button onclick="_rosterColAuto('nom');_rosterColAuto('car')" title="También puede arrastrar el borde azul de Nombre o Cargo" style="background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.4);color:#60a5fa;border-radius:5px;padding:2px 8px;font-size:.62rem;font-weight:700;cursor:pointer">↔ Ajustar columnas al texto</button>
+    <button onclick="_rosterColNormal()" style="background:none;border:1px solid var(--border);color:var(--muted2);border-radius:5px;padding:2px 8px;font-size:.62rem;cursor:pointer">↺ Ancho normal</button>
   </div>`;
 
   document.getElementById('rosterBody').innerHTML=`
