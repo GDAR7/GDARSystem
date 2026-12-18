@@ -20,7 +20,28 @@
 //             Las capas entre dos hitos se reparten en partes iguales; la
 //             última capa de la lista debe tener hito.
 //  · mat    : material, según los rótulos del plano.
+//  · geo    : forma del pie (solo para el dibujo): "pie" = el talud se angosta
+//             hasta ese ancho bajo la cota "quiebre"; "berma" = plataforma
+//             horizontal a la cota z, de "largo" metros (esquemático).
 const _RTA_PLANOS={
+  DA:{
+    plano:'Plan de capas Nv 4416 · Dique Auxiliar · sección',
+    base:4386.00,
+    series:[
+      {pre:'CC-',desde:1, hasta:5, mat:'Por indicar (plataforma CC)'},
+      {pre:'C-', desde:25,hasta:56,mat:'Por indicar (recrecimiento)'},
+      {pre:'C-', desde:57,hasta:62,mat:'Material común (corona 4416)'},
+    ],
+    hitos:{
+      'CC-01':4386.75,'CC-03':4388.25,'CC-05':4389.00,
+      'C-25':4389.75,'C-28':4392.00,'C-32':4395.00,'C-36':4398.00,'C-40':4401.00,
+      'C-44':4404.00,'C-48':4407.00,'C-52':4410.00,'C-56':4413.00,
+      // C-57 … C-62: las capas de la corona (plano SKT-UR-2026-PR-PCC-001)
+      'C-57':4413.30,'C-58':4414.05,'C-59':4414.35,'C-60':4415.10,'C-61':4415.40,'C-62':4416.00,
+    },
+    espNormal:0.75,
+    geo:{ancho:12.5,berma:{z:4389.00,largo:45}},
+  },
   DI:{
     plano:'SKT-UR-2026-DI-PC-001 · Sección A · 15/12/2026',
     base:4381.50,
@@ -41,20 +62,28 @@ const _RTA_PLANOS={
     // Capas cuyo espesor sale distinto de 0.75 m al repartir entre hitos:
     // se marcan "por confirmar con topografía" salvo las de la corona.
     espNormal:0.75,
+    geo:{ancho:12.5,pie:1.5,quiebre:4389.00},
   },
 };
 
 // ── Geometría (metros; x = 0 en el pie del muro reforzado a la 4413, como la
 // corona). Talud exterior 2.5H:1V. Bajo la 4413 las capas van entre el dique
-// existente y el talud exterior, con un ancho de 12.5 m que se angosta hacia
-// el pie desde la 4389. Es un corte esquemático: las cotas son las del plano,
-// los anchos son aproximados.
-const _RTA_ANCHO=12.5, _RTA_PIE=1.5, _RTA_QUIEBRE=4389.0;
+// existente y el talud exterior (ancho "geo.ancho"). Al pie, según el dique,
+// el talud se angosta (DI) o sigue una plataforma horizontal (DA). Es un corte
+// esquemático: las cotas son las del plano, los anchos son aproximados.
 const _rtaXE=z=>12.5+(4416-z)*2.5;
+const _rtaGeo=dq=>(_RTA_PLANOS[dq]&&_RTA_PLANOS[dq].geo)||{ancho:12.5};
 function _rtaAncho(dq,z){
-  const b=_RTA_PLANOS[dq].base;
-  if(z>=_RTA_QUIEBRE)return _RTA_ANCHO;
-  return _RTA_PIE+(_RTA_ANCHO-_RTA_PIE)*Math.max(0,(z-b))/(_RTA_QUIEBRE-b);
+  const g=_rtaGeo(dq), b=_RTA_PLANOS[dq].base;
+  if(g.pie==null||z>=g.quiebre)return g.ancho;
+  return g.pie+(g.ancho-g.pie)*Math.max(0,(z-b))/(g.quiebre-b);
+}
+// Borde exterior: el talud, o bajo la berma el extremo de la plataforma
+// (con el terreno subiendo hacia la cota de la berma)
+function _rtaXR(dq,z){
+  const B=_rtaGeo(dq).berma;
+  if(!B||z>=B.z-1e-9)return _rtaXE(z);
+  return _rtaXE(B.z)+B.largo-(B.z-z)*1.5;
 }
 function _rtaXI(dq,z){
   if(z>=4413-1e-9&&typeof _rcoXI==='function')return _rcoXI(z);
@@ -92,7 +121,7 @@ function _rtaCapas(dq){
     const esp=z1==null||z0==null?NaN:z1-z0;
     return{...c,z0:+(+z0).toFixed(3),z1:z1==null?null:+(+z1).toFixed(3),esp:+esp.toFixed(3),
       hito:P.hitos[c.nombre]!=null,
-      confirmar:!/^C-(0[89]|1[0-3])$/.test(c.nombre)&&Math.abs(esp-P.espNormal)>0.005};
+      confirmar:z0<4413-1e-9&&Math.abs(esp-P.espNormal)>0.005};
   });
   _rtaCache[dq]=capas;
   return capas;
@@ -112,12 +141,12 @@ const _rtaRango=dq=>{const C=_rtaCapas(dq);return C.length?[C[0].z0,C[C.length-1
 function _rtaElementos(dq){
   return _rtaCapas(dq).filter(c=>c.z1!=null&&c.esp>0).map(c=>{
     const xa=z=>_rtaXI(dq,z);
-    // En la corona la cara interior es el muro reforzado; abajo, el dique existente
-    const pts=c.z0>=4413-1e-9
-      ?[[_rcoXI(c.z0),c.z0],[_rtaXE(c.z0),c.z0],[_rtaXE(c.z1),c.z1],[_rcoXI(c.z1),c.z1]]
-      :[[_rtaXD(dq,c.z0),c.z0],[_rtaXE(c.z0),c.z0],[_rtaXE(c.z1),c.z1],[_rtaXD(dq,c.z1),c.z1]];
+    // En la corona la cara interior es el muro reforzado; abajo, el dique existente.
+    // El borde exterior es el talud o, bajo la berma, el extremo de la plataforma.
+    const xd=c.z0>=4413-1e-9?_rcoXI:z=>_rtaXD(dq,z), xr=z=>_rtaXR(dq,z);
+    const pts=[[xd(c.z0),c.z0],[xr(c.z0),c.z0],[xr(c.z1),c.z1],[xd(c.z1),c.z1]];
     return{key:'CAP:'+c.nombre,tipo:'CAP',nombre:c.nombre,serie:c.serie,mat:c.mat,z0:c.z0,z1:c.z1,esp:c.esp,
-      confirmar:c.confirmar,pts,xa};
+      confirmar:c.confirmar,pts,xa,xr};
   });
 }
 
@@ -150,7 +179,7 @@ function _rtaSvg(dq,opts){
   if(!els.length)return`<div style="padding:2rem;text-align:center;color:#64748b">Sin capeo cargado para este dique.</div>`;
   const [zb,zt]=_rtaRango(dq);
   const Y=z=>_rtaY(dq,z);
-  const W=_rtaX(_rtaXE(zb))+190, H=Y(zb)+44;
+  const W=_rtaX(Math.max(_rtaXE(zb),_rtaXR(dq,zb),..._rtaElementos(dq).map(e=>e.xr(e.z1))))+190, H=Y(zb)+44;
   const rg=_rcoRangoPer();
   const marcaProg=r=>_rcoAtrasado(r)?_RCO_ATR:_rcoEnPeriodo(r,rg)?_RCO_PROG.stroke:null;
   const elegido=k=>!opts.imprimir&&(_rcoMulti?_rcoMulti.has(k):_rcoSel===k);
@@ -168,7 +197,7 @@ function _rtaSvg(dq,opts){
   const formas=els.map(e=>{
     const st=_RCO_EST[_rcoEstado(dq,e.key)], r=_rcoReg(dq,e.key), sel=elegido(e.key), mp=marcaProg(r);
     const p=e.pts.map(([x,z])=>_rtaX(x)+','+Y(z)).join(' ');
-    const cz=(e.z0+e.z1)/2, cx=(e.xa(cz)+_rtaXE(cz))/2;
+    const cz=(e.z0+e.z1)/2, cx=(e.xa(cz)+e.xr(cz))/2;
     const par=_rcoParcial(dq,e.key)?_rcoLibSum(_rcoLibDe(dq,e.key)):null;
     const fino=e.esp<0.45;
     const tip=e.nombre+' · '+_rcoF(e.z0)+' → '+_rcoF(e.z1)+' · esp. '+e.esp+' m · '+e.mat+' · '+st.label
@@ -185,12 +214,14 @@ function _rtaSvg(dq,opts){
     </g>`;
   }).join('');
 
-  // Cotas del plano (hitos) a la derecha del talud; se omiten las muy juntas y
-  // las internas de la corona (C-08 … C-12, que están en la vista Corona 4416)
-  const P=_RTA_PLANOS[dq];let zUlt=null;
-  const hitos=Object.entries(P.hitos).filter(([n])=>!/^C-(0[89]|1[0-2])$/.test(n)).sort((a,b)=>b[1]-a[1]).filter(([n,z])=>{
-    if(zUlt!==null&&zUlt-z<0.9)return false;zUlt=z;return true;}).map(([n,z])=>{
-    const x=_rtaX(_rtaXE(z))+8,y=Y(z);
+  // Cotas del plano (hitos) a la derecha del borde exterior; se omiten las muy
+  // juntas (en el talud y en la plataforma por separado) y las internas de la
+  // corona (están en la vista Corona 4416)
+  const P=_RTA_PLANOS[dq], B=_rtaGeo(dq).berma, zUlt={};
+  const hitos=Object.entries(P.hitos).filter(([n,z])=>!(z>4413+1e-9&&z<zt-1e-9)).sort((a,b)=>b[1]-a[1]).filter(([n,z])=>{
+    const lado=B&&z<B.z+1e-9?'b':'t';
+    if(zUlt[lado]!=null&&zUlt[lado]-z<(lado==='b'?0.7:0.9))return false;zUlt[lado]=z;return true;}).map(([n,z])=>{
+    const x=_rtaX(_rtaXR(dq,z))+8,y=Y(z);
     return`<line x1="${x}" y1="${y}" x2="${x+104}" y2="${y}" stroke="#dc2626" stroke-width="1"/>
       <path d="M${x+8},${y} l-5,-8 h10 z" fill="#dc2626"/>
       <text x="${x+18}" y="${y-4}" font-size="10.5" fill="#334155" style="font-family:Arial,sans-serif"><tspan font-weight="700">${_rcoF(z)}</tspan> · ${_rcoH(n)}</text>`;
