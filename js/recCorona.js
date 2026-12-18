@@ -141,8 +141,12 @@ function _rcoNombreCapa(dq,i){
   return 'C-'+String(d.n0+i-1).padStart(2,'0');
 }
 
+// Vista "Capeo talud" (js/recTalud.js): la misma pantalla con las capas del talud
+const _rcoEsTalud=()=>typeof _recVista!=='undefined'&&_recVista==='talud'&&typeof _rtaElementos==='function';
+
 // Todos los elementos de un dique, con su polígono en metros
 function _rcoElementos(dq){
+  if(_rcoEsTalud())return _rtaElementos(dq);
   const out=[];
   const poly=(z0,z1,xa,xb)=>[[xa(z0),z0],[xb(z0),z0],[xb(z1),z1],[xa(z1),z1]];
   _RCO_CAPAS.forEach(c=>{
@@ -292,7 +296,9 @@ function _rcoLeyenda(){
 
 // ── Pantalla ─────────────────────────────────────────────────────────────────
 function _rcoRender(pg){
+  const T=_rcoEsTalud();
   if(!_rcoDique)_rcoDique=_RCO_DIQUES.some(d=>d.key===_recDique)?_recDique:'DA';
+  if(T&&!_RTA_PLANOS[_rcoDique]){_rcoDique=Object.keys(_RTA_PLANOS)[0];_rcoSel=null;}
   if(_rcoDatos===null){
     pg.innerHTML=`<div style="padding:2rem;text-align:center;color:var(--muted2)">Cargando la corona…</div>`;
     if(!_rcoCargando)_rcoCargar().then(()=>{if(document.getElementById('page-recrecimiento')===pg)rRecrecimiento();});
@@ -300,10 +306,11 @@ function _rcoRender(pg){
   }
   const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique);
   const editar=_rcoPuedeEditar();
-  const btnVista=(v,l)=>`<button onclick="_recSetVista('${v}')" style="padding:.3rem .8rem;font-size:.7rem;border:none;${v!=='seccion'?'border-left:1px solid var(--border);':''}background:${v==='corona'?'#a78bfa33':'transparent'};color:${v==='corona'?'#a78bfa':'var(--muted2)'};cursor:pointer;font-weight:${v==='corona'?700:400}">${l}</button>`;
+  const vAct=T?'talud':'corona';
+  const btnVista=(v,l)=>`<button onclick="_recSetVista('${v}')" style="padding:.3rem .8rem;font-size:.7rem;border:none;${v!=='seccion'?'border-left:1px solid var(--border);':''}background:${v===vAct?'#a78bfa33':'transparent'};color:${v===vAct?'#a78bfa':'var(--muted2)'};cursor:pointer;font-weight:${v===vAct?700:400}">${l}</button>`;
 
   const rg=_rcoRangoPer(), progs=_rcoProgramados(rg);
-  const tarjetas=_RCO_DIQUES.map(d=>{
+  const tarjetas=T?_RCO_DIQUES.filter(d=>_RTA_PLANOS[d.key]).map(d=>_rtaTarjeta(d,d.key===_rcoDique,progs)).join(''):_RCO_DIQUES.map(d=>{
     const r=_rcoResumen(d.key), act=d.key===_rcoDique, c=r.cuenta;
     const pd=progs.filter(x=>x.dq===d.key), nP=pd.filter(x=>x.en).length, nA=pd.filter(x=>x.atr).length;
     const nPar=_rcoElementos(d.key).filter(e=>_rcoParcial(d.key,e.key)).length;
@@ -336,15 +343,16 @@ function _rcoRender(pg){
   <div style="padding:.8rem 1rem;display:flex;flex-direction:column;gap:.7rem">
     <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap">
       <div>
-        <div style="font-size:1.1rem;font-weight:800;color:#a78bfa">👑 Corona 4416 · Recrecimiento R3</div>
-        <div style="font-size:.68rem;color:var(--muted2)">Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · clic en un elemento para ver o cambiar su estado y programarlo</div>
+        <div style="font-size:1.1rem;font-weight:800;color:#a78bfa">${T?'🪜 Capeo del talud':'👑 Corona 4416'} · Recrecimiento R3</div>
+        <div style="font-size:.68rem;color:var(--muted2)">${T?`Nv. ${_rcoF(_rtaRango(_rcoDique)[0])} → ${_rcoF(_rtaRango(_rcoDique)[1])} · plano ${_rcoH(_RTA_PLANOS[_rcoDique].plano)} · clic en una capa para ver o cambiar su estado y programarla`:'Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · clic en un elemento para ver o cambiar su estado y programarlo'}</div>
       </div>
       <div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-left:auto">
-        ${btnVista('seccion','📐 Sección')}${btnVista('planta','🗺️ Planta')}${btnVista('corona','👑 Corona 4416')}
+        ${btnVista('seccion','📐 Sección')}${btnVista('planta','🗺️ Planta')}${btnVista('corona','👑 Corona 4416')}${typeof _rtaElementos==='function'?btnVista('talud','🪜 Capeo talud'):''}
       </div>
       <button onclick="_rcoActualizar()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #10b98140;background:rgba(16,185,129,.1);color:#10b981;font-size:.7rem;cursor:pointer">🔄 Actualizar</button>
       <button onclick="_rcoImprimir()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #3b82f640;background:rgba(59,130,246,.1);color:#3b82f6;font-size:.7rem;cursor:pointer;font-weight:700">🖨️ Imprimir A3</button>
     </div>
+    ${T&&_rtaRevisar(_rcoDique).length?`<div style="padding:.6rem .8rem;border:2px solid #f59e0b;border-radius:8px;background:rgba(245,158,11,.08);color:#fcd34d;font-size:.75rem">⚠ Revise la lista de capas en js/recTalud.js: ${_rcoH(_rtaRevisar(_rcoDique).join(' · '))}</div>`:''}
     ${_rcoError?`<div style="padding:.6rem .8rem;border:2px solid #ef4444;border-radius:8px;background:rgba(239,68,68,.08);color:#fca5a5;font-size:.75rem">⚠ ${_rcoH(_rcoError)}</div>`:''}
     <div style="display:flex;gap:.6rem;flex-wrap:wrap">${tarjetas}</div>
     <div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:.7rem;align-items:start">
@@ -354,7 +362,7 @@ function _rcoRender(pg){
           ${barraPer}
           <span style="display:flex;gap:.8rem;flex-wrap:wrap;margin-left:auto">${_rcoLeyenda()}</span>
         </div>
-        <div style="overflow-x:auto">${_rcoSvg(_rcoDique)}</div>
+        <div style="overflow-x:auto">${T?_rtaSvg(_rcoDique):_rcoSvg(_rcoDique)}</div>
       </div>
       <div id="rcoPanel">${_rcoPanel(editar)}</div>
     </div>
@@ -410,13 +418,15 @@ function _rcoPanel(editar){
         ${_rcoParcial(_rcoDique,x.key)?`<span title="Liberación parcial" style="color:#4ade80;font-size:.6rem;font-weight:700;white-space:nowrap">◑ ${_rcoM2(_rcoLibSum(_rcoLibDe(_rcoDique,x.key)).area)} m²</span>`:''}
         <span style="margin-left:auto;color:${s.stroke};font-weight:700">${s.icon} ${s.label}${r&&r.fecha&&r.estado==='lib'?' '+_rcoDMY(r.fecha).slice(0,5):''}</span></div>`;
     }).join('');
+    if(_rcoEsTalud())return plan+'<div style="height:.6rem"></div>'+card('Capas · '+dq.key,`<div style="max-height:52vh;overflow:auto">${filas}</div><div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">El muro reforzado, las CMS y la zanja de anclaje están en la vista 👑 Corona 4416.</div>`);
     return plan+'<div style="height:.6rem"></div>'+card('Capas · '+dq.key,filas+`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Las franjas del muro reforzado (C-1A … C-9) y las ZA se marcan haciendo clic en el dibujo.</div>`);
   }
   const r=_rcoReg(_rcoDique,e.key), est=_rcoEstadoForm||_rcoEstado(_rcoDique,e.key);
   const titulo=e.linea?e.nombre+' · '+_rcoDique:_RCO_TIPOS[e.tipo]+' '+e.nombre+(e.tipo==='CAP'?' '+_rcoDique:'');
   const datos=`<div style="display:grid;grid-template-columns:auto 1fr;gap:.2rem .6rem;font-size:.7rem;margin-bottom:.55rem">
       <span style="color:var(--muted2)">Cotas</span><b style="font-family:monospace;color:var(--text)">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</b>
-      <span style="color:var(--muted2)">Material</span><span style="color:var(--text)">${_RCO_MAT[e.tipo]}</span>
+      <span style="color:var(--muted2)">Material</span><span style="color:var(--text)">${_rcoH(e.mat||_RCO_MAT[e.tipo])}</span>
+      ${e.confirmar?`<span style="color:#fbbf24">⚠</span><span style="color:#fbbf24;font-size:.64rem">Cotas repartidas entre las etiquetas del plano: confirmar con topografía</span>`:''}
       ${e.linea?'':`<span style="color:var(--muted2)">Espesor</span><b style="font-family:monospace;color:var(--text)">${e.esp.toFixed(3).replace(/0$/,'')} m</b>`}
       ${r&&r.por?`<span style="color:var(--muted2)">Marcado por</span><span style="color:var(--text)">${_rcoH(r.por)}${r.en?' · '+_rcoDMY(String(r.en).slice(0,10)):''}</span>`:''}
     </div>`;
@@ -477,7 +487,8 @@ async function _rcoLibAgregar(){
   if(isNaN(pi)||isNaN(pf)){toast('Escriba las progresivas como 0+672.00 (o 672)',true);return;}
   if(pf<=pi){toast('La progresiva "hasta" debe ser mayor que "desde"',true);return;}
   if(!(area>0)){toast('Indique el área liberada en m²',true);return;}
-  if(!(cota>=_RCO_Z0-1&&cota<=_RCO_Z1+1)){toast('La cota debe estar entre '+(_RCO_Z0-1)+' y '+(_RCO_Z1+1),true);return;}
+  const zr=_rcoEsTalud()?_rtaRango(_rcoDique):[_RCO_Z0,_RCO_Z1];
+  if(!(cota>=zr[0]-1&&cota<=zr[1]+1)){toast('La cota debe estar entre '+(zr[0]-1)+' y '+(zr[1]+1),true);return;}
   const cruza=_rcoLibDe(_rcoDique,_rcoSel).find(x=>pi<+x.prog_fin&&pf>+x.prog_ini);
   if(cruza&&!confirm('Este tramo se cruza con '+_rcoProgFmt(cruza.prog_ini)+' → '+_rcoProgFmt(cruza.prog_fin)+', ya registrado.\n¿Registrarlo igual?'))return;
   const rec={dique:_rcoDique,elem:_rcoSel,prog_ini:+pi.toFixed(2),prog_fin:+pf.toFixed(2),area:+area.toFixed(3),cota:+cota.toFixed(2),
@@ -585,6 +596,7 @@ async function _rcoGuardarProgVarios(quitar){
 
 // ── Impresión A3 ─────────────────────────────────────────────────────────────
 function _rcoImprimir(){
+  if(_rcoEsTalud())return _rcoImprimirTalud();
   const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique), r=_rcoResumen(_rcoDique), rgI=_rcoRangoPer();
   const perI=rgI?(_RCO_PER.find(p=>p[0]===_rcoPer)[1]+' ('+(rgI[0]===rgI[1]?_rcoDMY(rgI[0]):_rcoDMY(rgI[0])+' al '+_rcoDMY(rgI[1]))+')'):'';
   const filas=_rcoElementos(_rcoDique).sort((a,b)=>b.z0-a.z0||a.tipo.localeCompare(b.tipo)).map(e=>{
