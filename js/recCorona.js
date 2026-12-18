@@ -1,7 +1,8 @@
 // ══ RECRECIMIENTO R3 · CORONA 4416 ══════════════════════════════════════════
 // Sección de la corona (Nv. 4413.00 → 4416.00) del plano UR
 // SKT-UR-2026-PR-PCC-001, dibujada con sus medidas reales, con el estado de
-// cada elemento por dique: Pendiente · En ejecución · Liberada.
+// cada elemento por dique: Pendiente · En ejecución · Liberada, y sus tramos
+// liberados por progresiva (liberaciones parciales, sql/rec_corona_lib.sql).
 //
 // Registro aparte (tabla rec_corona, ver sql/rec_corona.sql): no usa ni toca
 // la tabla "capas" de Recrecimiento ni sus áreas dibujadas.
@@ -104,6 +105,26 @@ function _rcoProgramados(rg){
   }));
   return out.sort((a,b)=>(a.r.prog_ini<b.r.prog_ini?-1:a.r.prog_ini>b.r.prog_ini?1:0)||a.dq.localeCompare(b.dq)||a.e.z0-b.e.z0);
 }
+// ── Liberaciones parciales (sql/rec_corona_lib.sql) ──────────────────────────
+// QA/QC libera una capa por tramos: cada tramo guarda progresiva desde–hasta,
+// área (m²) y cota. El dibujo raya en verde el elemento con tramos liberados
+// (sin cambiar su estado); se marca Liberada a mano cuando se completa.
+let _rcoLib=null, _rcoLibFalta=false;
+// "0+672.00" o "672" → 672 (metros); NaN si no se entiende
+function _rcoProgLee(t){
+  t=String(t==null?'':t).replace(/\s/g,'').replace(',','.');
+  const m=t.match(/^(\d+)\+(\d+(?:\.\d+)?)$/);
+  if(m)return +m[1]*1000+ +m[2];
+  return /^\d+(\.\d+)?$/.test(t)?+t:NaN;
+}
+// 672 → "0+672.00"
+function _rcoProgFmt(v){v=+v;const k=Math.floor(v/1000+1e-9);return k+'+'+(v-k*1000).toFixed(2).padStart(6,'0');}
+const _rcoM2=v=>(+v||0).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2});
+function _rcoLibDe(dq,key){return(_rcoLib||[]).filter(x=>x.dique===dq&&x.elem===key).sort((a,b)=>a.prog_ini-b.prog_ini);}
+function _rcoLibSum(L){return{n:L.length,area:L.reduce((t,x)=>t+(+x.area||0),0),largo:L.reduce((t,x)=>t+(+x.prog_fin-x.prog_ini),0)};}
+// Elemento con tramos liberados que todavía no está Liberado del todo
+const _rcoParcial=(dq,key)=>_rcoEstado(dq,key)!=='lib'&&_rcoLibDe(dq,key).length>0;
+const _RCO_RAYAS='repeating-linear-gradient(45deg,#16a34a 0 2px,transparent 2px 5px)';
 const _rcoNomCorto=(dq,e)=>e.tipo==='CAP'?e.nombre+' '+dq:e.nombre;
 function _rcoSetPer(p){_rcoPer=p;rRecrecimiento();}
 
@@ -180,6 +201,12 @@ async function _rcoCargar(){
       _rcoDatos=[];
     }else{_rcoError=null;_rcoDatos=data||[];}
   }catch(e){_rcoError='No se pudo conectar. Intente de nuevo.';_rcoDatos=[];}
+  // Tramos liberados: si falta la tabla, la corona funciona igual y el panel avisa
+  try{
+    const{data,error}=await supa.from('rec_corona_lib').select('*');
+    if(error){_rcoLib=[];_rcoLibFalta=/rec_corona_lib|does not exist|schema cache/i.test(error.message||'');}
+    else{_rcoLib=data||[];_rcoLibFalta=false;}
+  }catch(e){_rcoLib=[];}
   _rcoCargando=false;
 }
 async function _rcoActualizar(){_rcoDatos=null;rRecrecimiento();}
@@ -206,14 +233,18 @@ function _rcoSvg(dq,opts){
     const cx=e.pts.reduce((s,q)=>s+q[0],0)/4, cz=(e.z0+e.z1)/2;
     const txt=e.tipo==='CAP'?e.nombre+' '+dq:e.nombre;
     const mp=marcaProg(r);
+    const par=_rcoParcial(dq,e.key)?_rcoLibSum(_rcoLibDe(dq,e.key)):null;
     const tip=_RCO_TIPOS[e.tipo]+' '+e.nombre+' · '+_rcoF(e.z0)+' → '+_rcoF(e.z1)+' · '+st.label
+      +(par?' · liberado parcial '+_rcoM2(par.area)+' m² en '+par.n+' tramo'+(par.n>1?'s':''):'')
       +(r&&r.prog_ini?' · programado '+_rcoProgTxt(r)+(_rcoAtrasado(r)?' (atrasado)':''):'');
     return`<g ${opts.imprimir?'':`onclick="_rcoElegir('${e.key}')" style="cursor:pointer"`}>
       <title>${_rcoH(tip)}</title>
       <polygon points="${p}" fill="${st.fill}" stroke="${sel?'#0284c7':st.stroke}" stroke-width="${sel?2.6:e.tipo==='SR'?0.6:1}"/>
+      ${par?`<polygon points="${p}" fill="url(#rcoRayas)" stroke="#16a34a" stroke-width="1.4" style="pointer-events:none"/>`:''}
       ${mp?`<polygon points="${p}" fill="${mp===_RCO_ATR?'rgba(220,38,38,.10)':_RCO_PROG.fill}" stroke="${mp}" stroke-width="${e.tipo==='SR'||e.tipo==='ZA'?1.6:2.2}" stroke-dasharray="6 3" style="pointer-events:none"/>`:''}
       ${sel&&_rcoMulti?`<polygon points="${p}" fill="rgba(2,132,199,.28)" stroke="#0284c7" stroke-width="2.6" style="pointer-events:none"/>`:''}
-      <text x="${_rcoX(cx)}" y="${_rcoY(cz)}" text-anchor="middle" dominant-baseline="central" font-size="${fsz[e.tipo]}" font-weight="${e.tipo==='CAP'?800:700}" fill="${st.txt}" style="pointer-events:none;font-family:Arial,sans-serif">${_rcoH(txt)}</text>
+      <text x="${_rcoX(cx)}" y="${_rcoY(cz)}" text-anchor="middle" dominant-baseline="central" font-size="${fsz[e.tipo]}" font-weight="${e.tipo==='CAP'?800:700}" fill="${st.txt}" ${par?'stroke="#fff" stroke-width="3.5" paint-order="stroke" ':''}style="pointer-events:none;font-family:Arial,sans-serif">${_rcoH(txt)}</text>
+      ${par&&e.tipo==='CAP'&&e.esp>=0.6?`<text x="${_rcoX(cx)-40}" y="${_rcoY(cz)+15}" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="800" fill="#15803d" stroke="#fff" stroke-width="3.5" paint-order="stroke" style="pointer-events:none;font-family:Arial,sans-serif">◑ ${_rcoM2(par.area)} m² liberados</text>`:''}
     </g>`;
   }).join('');
   // Geomalla uniaxial en la base de cada CMS (línea azul punteada, como en el plano)
@@ -243,6 +274,7 @@ function _rcoSvg(dq,opts){
   const alc=cotaAlc>_RCO_Z0?`<line x1="${_rcoX(_rcoXL(cotaAlc))-30}" y1="${_rcoY(cotaAlc)}" x2="${_rcoX(_rcoXL(cotaAlc))-2}" y2="${_rcoY(cotaAlc)}" stroke="#16a34a" stroke-width="2"/>
       <text x="${_rcoX(_rcoXL(cotaAlc))-32}" y="${_rcoY(cotaAlc)-4}" text-anchor="end" font-size="10" font-weight="700" fill="#16a34a" style="font-family:Arial,sans-serif">Alcanzado ${_rcoF(cotaAlc)}</text>`:'';
   return`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;background:#f8fafc" role="img" aria-label="Sección corona 4416 ${dq}">
+    <defs><pattern id="rcoRayas" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.6" height="7" fill="#16a34a" fill-opacity=".6"/></pattern></defs>
     <line x1="${_rcoX(-1.5)}" y1="${_rcoY(_RCO_Z0)}" x2="${_rcoX(21.5)}" y2="${_rcoY(_RCO_Z0)}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 3"/>
     ${formas}${geomallas}${lineas}${niveles}${alc}
     <text x="${_rcoX(10)}" y="${H-8}" text-anchor="middle" font-size="9" fill="#64748b" style="font-family:Arial,sans-serif">Corona 8.00 m · talud exterior 2.5H:1V · muro reforzado 1.00 m · - - - geomalla uniaxial · escala vertical ×2</text>
@@ -253,6 +285,7 @@ function _rcoLeyenda(){
   const it=(bg,bd,l)=>`<span style="display:inline-flex;align-items:center;gap:.3rem;font-size:.68rem;color:var(--text)">
     <span style="width:14px;height:10px;border-radius:2px;background:${bg};border:${bd}"></span>${l}</span>`;
   return Object.values(_RCO_EST).map(s=>it(s.fill,'1.5px solid '+s.stroke,s.label)).join('')
+    +it(_RCO_RAYAS,'1.5px solid #16a34a','Liberación parcial')
     +(_rcoRangoPer()?it('transparent','2px dashed '+_RCO_PROG.stroke,'Programado'):'')
     +it('transparent','2px dashed '+_RCO_ATR,'Atrasado');
 }
@@ -273,6 +306,7 @@ function _rcoRender(pg){
   const tarjetas=_RCO_DIQUES.map(d=>{
     const r=_rcoResumen(d.key), act=d.key===_rcoDique, c=r.cuenta;
     const pd=progs.filter(x=>x.dq===d.key), nP=pd.filter(x=>x.en).length, nA=pd.filter(x=>x.atr).length;
+    const nPar=_rcoElementos(d.key).filter(e=>_rcoParcial(d.key,e.key)).length;
     return`<div onclick="_rcoSetDique('${d.key}')" style="cursor:pointer;flex:1;min-width:210px;background:var(--panel2);border:2px solid ${d.color};border-radius:9px;padding:.5rem .75rem;${act?'box-shadow:0 0 0 3px '+d.color+'33':'opacity:.85'}">
       <div style="display:flex;justify-content:space-between;align-items:baseline">
         <span style="font-size:.7rem;font-weight:800;color:${d.color};text-transform:uppercase;letter-spacing:.06em">${d.label}</span>
@@ -284,7 +318,8 @@ function _rcoRender(pg){
         <span>Cota alcanzada <b style="color:var(--text);font-family:monospace">${_rcoF(r.cota)}</b></span>
         <span>Perfilado <b style="color:var(--text)">${_RCO_EST[_rcoEstado(d.key,'PT:perfilado')].icon}</b> · Capas <b style="color:var(--text)">${c.CAP.lib}/${c.CAP.total}</b> · Muro <b style="color:var(--text)">${c.SR.lib}/${c.SR.total}</b> · CMS <b style="color:var(--text)">${c.CMS.lib}/${c.CMS.total}</b> · ZA <b style="color:var(--text)">${c.ZA.lib}/${c.ZA.total}</b></span>
       </div>
-      ${nP||nA?`<div style="display:flex;gap:.6rem;font-size:.62rem;margin-top:.25rem">
+      ${nP||nA||nPar?`<div style="display:flex;gap:.6rem;font-size:.62rem;margin-top:.25rem;flex-wrap:wrap">
+        ${nPar?`<span style="color:#4ade80;font-weight:700">◑ ${nPar} con liberación parcial</span>`:''}
         ${nP?`<span style="color:#60a5fa;font-weight:700">▭ ${nP} programado${nP>1?'s':''} · ${_rcoH(_RCO_PER.find(p=>p[0]===_rcoPer)[1].toLowerCase())}</span>`:''}
         ${nA?`<span style="color:#f87171;font-weight:700">⚠ ${nA} atrasado${nA>1?'s':''}</span>`:''}</div>`:''}
     </div>`;
@@ -372,6 +407,7 @@ function _rcoPanel(editar){
       return`<div onclick="_rcoElegir('${x.key}')" style="cursor:pointer;display:flex;align-items:center;gap:.45rem;padding:.3rem .4rem;border:1px solid var(--border);border-left:4px solid ${s.stroke};border-radius:6px;margin-bottom:.25rem;font-size:.7rem">
         <b style="color:var(--text);min-width:58px">${_rcoH(x.nombre)}</b>
         <span style="color:var(--muted2);font-family:monospace;font-size:.62rem">${_rcoF(x.z0)}–${_rcoF(x.z1)}</span>
+        ${_rcoParcial(_rcoDique,x.key)?`<span title="Liberación parcial" style="color:#4ade80;font-size:.6rem;font-weight:700;white-space:nowrap">◑ ${_rcoM2(_rcoLibSum(_rcoLibDe(_rcoDique,x.key)).area)} m²</span>`:''}
         <span style="margin-left:auto;color:${s.stroke};font-weight:700">${s.icon} ${s.label}${r&&r.fecha&&r.estado==='lib'?' '+_rcoDMY(r.fecha).slice(0,5):''}</span></div>`;
     }).join('');
     return plan+'<div style="height:.6rem"></div>'+card('Capas · '+dq.key,filas+`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Las franjas del muro reforzado (C-1A … C-9) y las ZA se marcan haciendo clic en el dibujo.</div>`);
@@ -399,7 +435,68 @@ function _rcoPanel(editar){
       <button onclick="_rcoElegir(null)" style="padding:.4rem .8rem;background:transparent;border:1px solid var(--border);border-radius:7px;color:var(--muted2);font-size:.74rem;cursor:pointer">${editar?'Cancelar':'Cerrar'}</button>
     </div>
     ${editar?'':`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Solo lectura: su usuario puede ver pero no cambiar el estado.</div>`}`;
-  return card(_rcoH(titulo),datos+form);
+  return card(_rcoH(titulo),datos+form)+'<div style="height:.6rem"></div>'+_rcoLibCard(e,editar,card);
+}
+
+// Tarjeta de tramos liberados del elemento elegido, con su formulario
+function _rcoLibCard(e,editar,card){
+  const L=_rcoLibDe(_rcoDique,e.key), S=_rcoLibSum(L);
+  const inp='width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.3rem .45rem;color:var(--text);font-size:.74rem;font-family:monospace';
+  const filas=L.map(x=>`<div style="display:flex;gap:.35rem;align-items:center;padding:.28rem .4rem;border:1px solid var(--border);border-left:4px solid #16a34a;border-radius:6px;margin-bottom:.22rem">
+      <div style="flex:1;min-width:0"><b style="font-family:monospace;font-size:.7rem;color:var(--text)">${_rcoProgFmt(x.prog_ini)} → ${_rcoProgFmt(x.prog_fin)}</b>
+        <div style="font-size:.62rem;color:var(--muted2)"><b style="color:#4ade80">${_rcoM2(x.area)} m²</b> · Cota ${_rcoF(x.cota)} · ${_rcoDMY(x.fecha)}${x.por?' · '+_rcoH(x.por):''}</div></div>
+      ${editar?`<button onclick="_rcoLibBorrar(${+x.id})" title="Borrar este tramo" style="background:transparent;border:1px solid #ef444466;border-radius:5px;color:#f87171;cursor:pointer;font-size:.7rem;padding:.1rem .35rem">🗑</button>`:''}
+    </div>`).join('');
+  const total=L.length?`<div style="font-size:.68rem;color:var(--text);margin:.15rem 0 .45rem">Total liberado <b style="color:#4ade80;font-family:monospace">${_rcoM2(S.area)} m²</b> · ${S.n} tramo${S.n>1?'s':''} · ${S.largo.toFixed(2)} m de progresiva</div>`
+    :`<div style="font-size:.66rem;color:var(--muted2);margin-bottom:.45rem">Sin tramos liberados todavía.</div>`;
+  const form=_rcoLibFalta?`<div style="font-size:.66rem;color:#fca5a5;border:1px solid #ef4444;border-radius:6px;padding:.35rem .45rem">⚠ Falta ejecutar sql/rec_corona_lib.sql en Supabase para registrar tramos.</div>`
+    :!editar?'':`<div style="display:grid;grid-template-columns:1fr 1fr;gap:.35rem;margin-bottom:.4rem">
+      <label style="font-size:.62rem;color:var(--muted2)">Progresiva desde<input id="rcoLibIni" placeholder="0+672.00" style="${inp}"></label>
+      <label style="font-size:.62rem;color:var(--muted2)">hasta<input id="rcoLibFin" placeholder="0+797.00" style="${inp}"></label>
+      <label style="font-size:.62rem;color:var(--muted2)">Área (m²)<input id="rcoLibArea" type="number" min="0" step="0.001" placeholder="1329.861" style="${inp}"></label>
+      <label style="font-size:.62rem;color:var(--muted2)">Cota<input id="rcoLibCota" type="number" step="0.01" value="${_rcoF(e.z1)}" style="${inp}"></label>
+    </div>
+    <button onclick="_rcoLibAgregar()" style="width:100%;background:#16a34a;border:none;border-radius:7px;color:#fff;padding:.4rem;font-size:.72rem;font-weight:700;cursor:pointer">＋ Agregar tramo liberado</button>
+    <div style="font-size:.6rem;color:var(--muted2);margin-top:.35rem">Cuando se libere todo el elemento, márquelo <b>● Liberada</b> arriba.</div>`;
+  return card('◑ Liberaciones parciales',filas+total+form);
+}
+// Al registrar o borrar un tramo se redibuja todo: conserva lo escrito arriba
+function _rcoRedibujarConForm(){
+  const ids=['rcoFecha','rcoNotas','rcoProgIni','rcoProgFin'];
+  const v={};ids.forEach(id=>{const n=document.getElementById(id);if(n)v[id]=n.value;});
+  rRecrecimiento();
+  ids.forEach(id=>{const n=document.getElementById(id);if(n&&v[id]!=null)n.value=v[id];});
+}
+const _rcoErrLib=m=>/rec_corona_lib|does not exist|schema cache/i.test(m||'')?'Falta ejecutar sql/rec_corona_lib.sql en Supabase.':'No se pudo guardar: '+m;
+async function _rcoLibAgregar(){
+  if(!_rcoPuedeEditar()){toast('Su usuario es de solo lectura',true);return;}
+  if(!_rcoSel)return;
+  const v=id=>{const n=document.getElementById(id);return n?String(n.value).trim().replace(',','.'):'';};
+  const pi=_rcoProgLee(v('rcoLibIni')), pf=_rcoProgLee(v('rcoLibFin'));
+  const area=v('rcoLibArea')===''?NaN:+v('rcoLibArea'), cota=v('rcoLibCota')===''?NaN:+v('rcoLibCota');
+  if(isNaN(pi)||isNaN(pf)){toast('Escriba las progresivas como 0+672.00 (o 672)',true);return;}
+  if(pf<=pi){toast('La progresiva "hasta" debe ser mayor que "desde"',true);return;}
+  if(!(area>0)){toast('Indique el área liberada en m²',true);return;}
+  if(!(cota>=_RCO_Z0-1&&cota<=_RCO_Z1+1)){toast('La cota debe estar entre '+(_RCO_Z0-1)+' y '+(_RCO_Z1+1),true);return;}
+  const cruza=_rcoLibDe(_rcoDique,_rcoSel).find(x=>pi<+x.prog_fin&&pf>+x.prog_ini);
+  if(cruza&&!confirm('Este tramo se cruza con '+_rcoProgFmt(cruza.prog_ini)+' → '+_rcoProgFmt(cruza.prog_fin)+', ya registrado.\n¿Registrarlo igual?'))return;
+  const rec={dique:_rcoDique,elem:_rcoSel,prog_ini:+pi.toFixed(2),prog_fin:+pf.toFixed(2),area:+area.toFixed(3),cota:+cota.toFixed(2),
+    fecha:_rcoHoy(),por:(typeof CU!=='undefined'&&CU&&(CU.nombre||CU.codigo))||null};
+  const{data,error}=await supa.from('rec_corona_lib').insert(rec).select().single();
+  if(error){toast(_rcoErrLib(error.message),true);return;}
+  (_rcoLib=_rcoLib||[]).push(data||rec);
+  toast('✓ Tramo '+_rcoProgFmt(rec.prog_ini)+' → '+_rcoProgFmt(rec.prog_fin)+' · '+_rcoM2(rec.area)+' m² liberados');
+  _rcoRedibujarConForm();
+}
+async function _rcoLibBorrar(id){
+  if(!_rcoPuedeEditar()){toast('Su usuario es de solo lectura',true);return;}
+  const x=(_rcoLib||[]).find(t=>+t.id===+id);if(!x)return;
+  if(!confirm('¿Borrar el tramo '+_rcoProgFmt(x.prog_ini)+' → '+_rcoProgFmt(x.prog_fin)+' ('+_rcoM2(x.area)+' m²)?'))return;
+  const{error}=await supa.from('rec_corona_lib').delete().eq('id',+id);
+  if(error){toast(_rcoErrLib(error.message),true);return;}
+  _rcoLib=_rcoLib.filter(t=>+t.id!==+id);
+  toast('✓ Tramo borrado');
+  _rcoRedibujarConForm();
 }
 
 function _rcoSetDique(k){_rcoDique=k;_rcoSel=null;_rcoEstadoForm=null;if(_rcoMulti)_rcoMulti=new Set();rRecrecimiento();}
@@ -493,7 +590,7 @@ function _rcoImprimir(){
   const filas=_rcoElementos(_rcoDique).sort((a,b)=>b.z0-a.z0||a.tipo.localeCompare(b.tipo)).map(e=>{
     const s=_RCO_EST[_rcoEstado(_rcoDique,e.key)], g=_rcoReg(_rcoDique,e.key);
     return`<tr><td>${_RCO_TIPOS[e.tipo]}</td><td><b>${_rcoH(e.nombre)}</b></td><td>${_RCO_MAT[e.tipo]}</td><td class="n">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</td><td class="n">${e.linea?'':e.esp.toFixed(3).replace(/0$/,'')}</td>
-      <td><span class="e" style="background:${s.fill};border-color:${s.stroke};color:${s.txt}">${s.label}</span></td><td class="n">${g&&g.fecha&&s!==_RCO_EST.pend?_rcoDMY(g.fecha):''}</td><td class="n" style="${_rcoAtrasado(g)?'color:#dc2626;font-weight:700':_rcoEnPeriodo(g,rgI)?'color:#1d4ed8;font-weight:700':''}">${_rcoProgTxt(g)}${_rcoAtrasado(g)?' atrasado':''}</td><td>${_rcoH(g&&g.notas||'')}</td></tr>`;
+      <td><span class="e" style="background:${s.fill};border-color:${s.stroke};color:${s.txt}">${s.label}</span></td><td class="n">${g&&g.fecha&&s!==_RCO_EST.pend?_rcoDMY(g.fecha):''}</td><td class="n">${_rcoLibDe(_rcoDique,e.key).map(x=>_rcoProgFmt(x.prog_ini)+'–'+_rcoProgFmt(x.prog_fin)+' · '+_rcoM2(x.area)+' m² · '+_rcoF(x.cota)).join('<br>')}</td><td class="n" style="${_rcoAtrasado(g)?'color:#dc2626;font-weight:700':_rcoEnPeriodo(g,rgI)?'color:#1d4ed8;font-weight:700':''}">${_rcoProgTxt(g)}${_rcoAtrasado(g)?' atrasado':''}</td><td>${_rcoH(g&&g.notas||'')}</td></tr>`;
   }).join('');
   const c=r.cuenta;
   const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Corona 4416 · ${dq.key}</title><style>
@@ -510,9 +607,9 @@ function _rcoImprimir(){
     <div class="k"><div>Avance de capas<b>${r.pct}%</b></div><div>Cota alcanzada<b>${_rcoF(r.cota)}</b></div>
       <div>Capas liberadas<b>${c.CAP.lib} / ${c.CAP.total}</b></div><div>Muro reforzado<b>${c.SR.lib} / ${c.SR.total}</b></div>
       <div>Material selecto (CMS)<b>${c.CMS.lib} / ${c.CMS.total}</b></div><div>Zanja de anclaje<b>${c.ZA.lib} / ${c.ZA.total}</b></div><div>Perfilado de talud<b>${_RCO_EST[_rcoEstado(_rcoDique,'PT:perfilado')].label}</b></div></div>
-    <div class="ley">${Object.values(_RCO_EST).map(s=>`<span><i style="background:${s.fill};border-color:${s.stroke}"></i>${s.label}</span>`).join('')}${rgI?'<span><i style="border:2px dashed #1d4ed8"></i>Programado</span>':''}<span><i style="border:2px dashed #dc2626"></i>Atrasado</span></div>
+    <div class="ley">${Object.values(_RCO_EST).map(s=>`<span><i style="background:${s.fill};border-color:${s.stroke}"></i>${s.label}</span>`).join('')}<span><i style="background:${_RCO_RAYAS};border-color:#16a34a"></i>Liberación parcial</span>${rgI?'<span><i style="border:2px dashed #1d4ed8"></i>Programado</span>':''}<span><i style="border:2px dashed #dc2626"></i>Atrasado</span></div>
     <div class="cols"><div class="dib">${_rcoSvg(_rcoDique,{imprimir:true})}</div>
-      <table><thead><tr><th>Tipo</th><th>Elemento</th><th>Material</th><th>Cotas</th><th>Esp. (m)</th><th>Estado</th><th>Fecha</th><th>Programado</th><th>Notas</th></tr></thead><tbody>${filas}</tbody></table></div>
+      <table><thead><tr><th>Tipo</th><th>Elemento</th><th>Material</th><th>Cotas</th><th>Esp. (m)</th><th>Estado</th><th>Fecha</th><th>Liberado parcial (progresivas · área · cota)</th><th>Programado</th><th>Notas</th></tr></thead><tbody>${filas}</tbody></table></div>
     <script>window.onload=function(){setTimeout(function(){window.print();},250);};<\/script>
   </body></html>`;
   const w=window.open('','_blank');
