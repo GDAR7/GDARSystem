@@ -93,7 +93,7 @@ const _RTA_PLANOS={
     geo:{ancho:12,previas:4404.50},
   },
   DI:{
-    plano:'SKT-UR-2026-DI-PC-001 · Sección A · 15/12/2026',
+    plano:'SKT-UR-2026-DI-PC-001 · secciones A, B, C y D · 15/12/2026',
     base:4381.50,
     series:[
       {pre:'CN-', desde:8,hasta:1, mat:'Enrocado tipo 2'},
@@ -112,6 +112,19 @@ const _RTA_PLANOS={
     // Capas cuyo espesor sale distinto de 0.75 m al repartir entre hitos:
     // se marcan "por confirmar con topografía" salvo las de la corona.
     espNormal:0.75,
+    // A y B: del plano. C y D: progresiva de la planta, pero todavía sin su dibujo;
+    // empiezan en la capa más baja que el registro de calidad tiene liberada ahí.
+    secciones:[
+      {id:'A',prog:612.9,capas:{CN:[1,8],CR2:[1,28],C:[1,13]},
+        ext:[[4381.5,95],[4382.9,95.25]],
+        int:[[4381.5,91.5],[4383,91],[4384.5,88.8],[4386,84.7],[4387.5,79],[4388.25,74.8],[4389,73],[4389.75,66],[4391.5,61.25]]},
+      {id:'B',prog:528,capas:{CR2:[4,28],C:[1,13]},
+        ext:[[4389.75,69],[4391.25,71],[4392.3,71.75]],
+        int:[[4389.75,66.5],[4390.5,65],[4392,61.5],[4394.5,57],[4396,50]]},
+      {id:'C',prog:460.5,capas:{CR2:[8,28],C:[1,13]}},
+      {id:'D',prog:360,  capas:{CR2:[3,28],C:[1,13]}},
+    ],
+    importar:true,
     geo:{ancho:12.5,pie:1.5,quiebre:4389.00},
   },
 };
@@ -323,8 +336,9 @@ function _rtaSvg(dq,opts){
   dqx.push([_rtaXDs(dq,s,zf),zf],[-4,zf]);
   const previas=zf<zb?`<polygon points="${[[_rtaXD(dq,zf),zf],[_rtaXE(zf),zf],[_rtaXE(zb),zb],[_rtaXD(dq,zb),zb]].map(([x,z])=>_rtaX(x)+','+Y(z)).join(' ')}" fill="url(#rtaPrev)" stroke="#818cf8" stroke-width="1"/>
     <text x="${_rtaX((_rtaXE(zf)+_rtaXD(dq,zf))/2+(zb-zf)/2)}" y="${Y((zf+zb)/2)}" text-anchor="middle" dominant-baseline="central" font-size="8.5" font-weight="700" fill="#4338ca" stroke="#fff" stroke-width="3" paint-order="stroke" style="font-family:Arial,sans-serif">Capas anteriores</text>`:'';
+  const alc=_rtaResumen(dq,s).cota, yDE=Y(zf+(4413-zf)*0.45);   // el rótulo se corre si la línea "Alcanzado" lo cruza
   const existente=`<polygon points="${dqx.map(([x,z])=>_rtaX(x)+','+Y(z)).join(' ')}" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1"/>
-    <text x="${_rtaX(6)}" y="${Y(zf+(4413-zf)*0.45)}" font-size="13" font-weight="700" fill="#94a3b8" style="font-family:Arial,sans-serif">Dique existente</text>`;
+    <text x="${_rtaX(6)}" y="${Math.abs(yDE-Y(alc))<20?Y(alc)+32:yDE}" font-size="13" font-weight="700" fill="#94a3b8" style="font-family:Arial,sans-serif">Dique existente</text>`;
   const sr=typeof _rcoXL==='function'?`<g><title>Muro reforzado, CMS y zanja de anclaje: ver la vista Corona 4416</title>
     <polygon points="${[[_rcoXL(4413),4413],[_rcoXI(4413),4413],[_rcoXI(zt),zt],[_rcoXL(zt),zt]].map(([x,z])=>_rtaX(x)+','+Y(z)).join(' ')}" fill="url(#rtaSR)" stroke="#64748b" stroke-width="1"/>
     <text x="${_rtaX(_rcoXL(4413))-4}" y="${Y(4414.5)}" text-anchor="end" font-size="9" font-weight="700" fill="#475569" style="font-family:Arial,sans-serif">Muro S.R.</text></g>`:'';
@@ -368,7 +382,6 @@ function _rtaSvg(dq,opts){
       <text x="${x+18}" y="${y-4}" font-size="10.5" fill="#334155" style="font-family:Arial,sans-serif"><tspan font-weight="700">${_rcoF(z)}</tspan> · ${_rcoH(n)}</text>`;
   }).join('');
 
-  const alc=_rtaResumen(dq,s).cota;
   const alcanzado=alc>zb?`<line x1="${_rtaX(-4)}" y1="${Y(alc)}" x2="${_rtaX(s&&alc<4413?_rtaXDs(dq,s,alc):_rtaXI(dq,alc))}" y2="${Y(alc)}" stroke="#16a34a" stroke-width="2" stroke-dasharray="6 3"/>
     <text x="${_rtaX(-4)}" y="${Y(alc)+(alc>4414&&alc<4414.9?13:-5)}" font-size="10.5" font-weight="700" fill="#16a34a" style="font-family:Arial,sans-serif">Alcanzado ${_rcoF(alc)}</text>`:'';
 
@@ -378,7 +391,7 @@ function _rtaSvg(dq,opts){
       <pattern id="rtaPrev" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="9" height="9" fill="#eef2ff"/><rect width="1.2" height="9" fill="#818cf8"/></pattern></defs>
     ${existente}${previas}${sr}${formas}${hitos}${alcanzado}
     ${s?`<text x="${W-14}" y="26" text-anchor="end" font-size="17" font-weight="800" fill="#334155" style="font-family:Arial,sans-serif">SECCIÓN ${s.id} · ${_rcoProgFmt(s.prog)}</text>`:''}
-    <text x="${W/2}" y="${H-10}" text-anchor="middle" font-size="10" fill="#64748b" style="font-family:Arial,sans-serif">Talud exterior 2.5H:1V · escala vertical ×2 · corte esquemático: cotas del plano, anchos aproximados${s?' · ⚠ la capa tiene un tramo en revisión':' · * cotas repartidas entre hitos, confirmar con topografía'}</text>
+    <text x="${W/2}" y="${H-10}" text-anchor="middle" font-size="10" fill="#64748b" style="font-family:Arial,sans-serif">Talud exterior 2.5H:1V · escala vertical ×2 · corte esquemático: cotas del plano, anchos aproximados${s?' · ⚠ la capa tiene un tramo en revisión':''}${els.some(e=>e.confirmar)?' · * cotas por confirmar con topografía':''}</text>
   </svg>`;
 }
 

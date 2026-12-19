@@ -91,7 +91,9 @@ es('dibuja las 49 capas',(ev("_rtaSvg('DI')").match(/onclick="_rcoElegir\('CAP:/
 es('cota alcanzada 4383.75 (CN-08 … CN-06 seguidas)',ev("_rtaResumen('DI').cota"),4383.75);
 es('liberadas 5/49',ev("_rtaResumen('DI').lib+'/'+_rtaResumen('DI').total"),'5/49');
 es('por serie CN 4/8 · CR2 0/28 · C 1/13',ev("Object.entries(_rtaResumen('DI').series).map(([s,c])=>s+' '+c.lib+'/'+c.total).join(' · ')"),'CN 4/8 · CR2 0/28 · C 1/13');
-es('avance por espesor = 3.30 m / 34.50 m = 10 %',ev("_rtaResumen('DI').pct"),10);
+es('sección A: avance por espesor 3.30 m / 34.50 m = 10 %',ev("_rtaResumen('DI',_rtaSecDe('DI','A')).pct"),10);
+es('cuatro secciones; B, C y D sin la serie CN',ev("_rtaSecs('DI').map(s=>s.id+_rtaElementos('DI',s).length).join()"),'A49,B38,C34,D39');
+es('pie de A y B: ninguna capa queda invertida',ev("_rtaSecs('DI').every(s=>_rtaElementos('DI',s).every(e=>e.pts[1][0]>e.pts[0][0]&&e.pts[2][0]>e.pts[3][0]))"),true);
 es('C-08 comparte estado con la corona (Liberada)',ev("_rcoEstado('DI','CAP:C-08')"),'lib');
 es('CR2-11 rayada (liberación parcial)',txt().includes('1 con liberación parcial'),true);
 es('CR2-12 programada esta semana',txt().includes('1 programado'),true);
@@ -121,7 +123,7 @@ console.log('\n== Impresión A3 ==');
 ev('_rcoImprimir()');
 es('abre la hoja del capeo',!!ventana&&ventana.includes('Capeo del talud · Dique Intermedio (DI)'),true);
 es('49 filas en la tabla',(ventana.match(/<tr><td><b>/g)||[]).length,49);
-es('KPI por serie',ventana.includes('Serie CR2'),true);
+es('con sus cuatro secciones',['A','B','C','D'].every(s=>ventana.includes('SECCIÓN '+s)),true);
 
 console.log('\n== La vista Corona no cambia ==');
 ctx._recVista='corona';ev('rRecrecimiento()');

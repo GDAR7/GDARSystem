@@ -10,6 +10,7 @@ const pg={innerHTML:''},nodos={};let toasts=[],ups=[],sinSql=false;
 const TAB={rec_corona:[{dique:'DA',elem:'CAP:CC-01',estado:'lib',fecha:'2026-07-01'},{dique:'DA',elem:'CAP:C-57',estado:'ejec',fecha:'2026-11-25'},{dique:'DP',elem:'CAP:C-02',estado:'lib',fecha:'2026-12-01'},{dique:'DP',elem:'CAP:C-12',estado:'ejec',fecha:'2026-12-16'}],rec_corona_lib:[]};
 const supa={from:t=>({
   select:c=>{const r=c==='codigo'&&sinSql?{data:null,error:{message:'column does not exist'}}:{data:TAB[t].map(x=>({...x})),error:null};const p=Promise.resolve(r);p.limit=async()=>r;return p;},
+  delete:()=>({in:async(k,I)=>{TAB[t]=TAB[t].filter(x=>!I.includes(x[k]));return{error:null};}}),
   update:v=>({eq:async(k,i)=>{Object.assign(TAB[t].find(x=>x[k]===i),v);return{error:null};}}),
   upsert:async(f,o)=>{ups.push({t,f,o});f.forEach(x=>{const i=TAB[t].findIndex(y=>o.onConflict==='codigo'?y.codigo===x.codigo:y.dique===x.dique&&y.elem===x.elem);if(i>=0)Object.assign(TAB[t][i],x);else TAB[t].push({...x,id:TAB[t].length+1});});return{error:null};}})};
 const ctx=vm.createContext({console,supa,TextDecoder,requestAnimationFrame(){},CU:{codigo:'X',nombre:'Prueba'},today:()=>'2026-12-19',confirm:()=>true,
@@ -66,7 +67,7 @@ es('el plano anterior sigue disponible',T().includes('Total Capas')&&T().include
 ev("_recVerPlanoAnt(false);_recSetDique('CA')");
 es('Contrafuerte DA abre en la sección B',ev('_recSecNueva()')&&T().includes('SECCIÓN B'),true);
 ev("_recSetDique('DI')");
-es('Dique Intermedio no cambia',T().includes('Total Capas')&&!T().includes('Ver secciones'),true);
+es('Dique Intermedio abre sus cuatro secciones',/SECCIÓN [ABCD] · 0\+/.test(T())&&(pg.innerHTML.match(/_rtaSetSec\('/g)||[]).length===4&&T().includes('Importar liberaciones'),true);
 ev("_recSetDique('DA');_rtaSetSec('A')");
 
 console.log('\n== Dique Principal: secciones A y B ==');
@@ -115,17 +116,53 @@ ev("_recVista=vista0;rRecrecimiento()");TAB.rec_corona_lib.length=0;
 const mano={id:99,dique:'DP',elem:'CAP:C-12',prog_ini:672,prog_fin:797,area:1329.861,cota:4415.1,fecha:'2026-12-18'};
 TAB.rec_corona_lib.push(mano);ev("_rcoLib=["+JSON.stringify(mano)+"]");
 await ev(`_rilPreparar(_rilCsv(${JSON.stringify(raro)}),'dp.csv')`);
-const g=i=>ev('_rilDatos').filas[i];
+const g=i=>ev('_rilDatos').filas[i];ev('_rilLimpiar(false)');
 es('C-05 al revés: se ordena y avisa',g(2).pi+'-'+g(2).pf+' '+g(2).avisos.length,'624-721 1');
 es('C-06 "0+0.816.000" es 816',g(3).pf,816);
 es('C-03 cruzada: avisa solo en la sospechosa',[0,1].map(i=>g(i).avisos.filter(a=>a.startsWith('Se cruza')).length).join(' '),'1 0');
-es('C-12 puesta a mano: la reconoce y lo dice',!!g(4).manual+' '+nodos.rilModal.innerHTML.includes('ya estaba puesto a mano (1,329.86 m²)'),'true true');
+es('C-12 puesta a mano: la reconoce y lo dice',!!g(4).manual+' '+nodos.rilModal.innerHTML.includes('ya estaba puesto a mano (0+672.00 a 0+797.00, 1,329.86 m²)'),'true true');
 await ev('_rilGuardar()');await espera();
 es('  no la duplica y queda en revisión',JSON.stringify(TAB.rec_corona_lib.filter(x=>x.elem==='CAP:C-12').map(x=>[x.id,x.area,x.estatus])),'[[99,1329.77,"OPEN"]]');
 TAB.rec_corona_lib.length=0;ups=[];ev("_rcoLib=[];_recSetDique('DA');_rtaSetSec('A')");
 
+console.log('\n== Dique Intermedio: enrocado CN y CR2 ==');
+TAB.rec_corona_lib.length=0;const manoDI={id:98,dique:'DI',elem:'CAP:CR2-12',prog_ini:596,prog_fin:620.75,area:899.751,cota:4396.5,fecha:'2026-12-18'};
+TAB.rec_corona_lib.push({...manoDI});ev("_rcoLib=["+JSON.stringify(manoDI)+"];_recSetDique('DI')");
+const regDI=[CAB.replace('Recrecimiento DA','Recrecimiento DI'),
+  F(1,'3/10/2026','Capa N° CN-08','0.75','0+612.898','0+612.926','4382.250','59.47'),F(2,'2/10/2026','Capa N° CN-09','0.75','0+612.900','0+612.915','4381.548','15.24'),
+  F(3,'2/12/2026','Capa N°  CR2-9 ','0.75','0+556.00','0+614.25','4394.25','883.604 '),F(4,'8/11/2026','Capa N° CR-15','0.75','0+354,24','0+424.00','4398.75',' 920,153'),
+  F(5,'7/12/2026','Capa N°  CR2-16','0.75','0+421.000','0+460.900','4399.5O','675,496'),F(6,'17/12/2026','Capa N°  CR2-12','0.75','0+556.000','0+620.650','4396.500','904.078','OPEN','Pendiente'),
+  F(7,'17/12/2026','Capa N°  CR2-12','0.75','0+475.000','0+556.000','4396.500','949.77','OPEN','Pendiente')].join('\n').replace(/-DA-/g,'-DI-').replace(/Relleno común;/g,'Enrocado Tipo 2;');
+await ev(`_rilPreparar(_rilCsv(${JSON.stringify(regDI)}),'di.csv')`);ev('_rilLimpiar(false)');
+es('nombres: CN-08, CR2-9 y CR-15',ev("_rilDatos.filas.map(f=>f.capa).join()"),'CN-08,CR2-09,CR2-15,CR2-16,CR2-12,CR2-12');
+es('CN-09 no está en el plano: queda fuera',ev("_rilDatos.fuera.map(f=>f.capaTxt).join()"),'Capa N° CN-09');
+es('"920,153" son 920 m², no 920 mil',g(2).area+' '+g(3).area+' '+ev("_rilArea('1,274')"),'920.153 675.496 1274');
+es('cota con letra O por cero, sin aviso',g(3).cota+' '+g(3).avisos.some(a=>/cota/i.test(a)),'4399.5 false');
+es('CR2-12 a mano con otro inicio: es la misma',!!g(4).manual+' '+!!g(5).manual,'true false');
+await ev('_rilGuardar()');await espera();
+es('  no la suma dos veces',TAB.rec_corona_lib.filter(x=>x.elem==='CAP:CR2-12').length,2);
+const di=(s,c)=>ev(`_rtaEstadoSec('DI',_rtaSecDe('DI','${s}'),_rtaCapas('DI').find(c=>c.nombre==='${c}'))`);
+es('CR2-15 (0+354 a 0+424): D sí; A, B y C no',['A','B','C','D'].map(s=>di(s,'CR2-15')).join(),'pend,pend,pend,lib');
+es('CR2-12 en revisión en A y B',di('A','CR2-12')+' '+di('B','CR2-12'),'rev rev');
+// Borrar lo puesto a mano: queda solo lo del registro
+const otro={id:97,dique:'DP',elem:'CAP:C-12',prog_ini:672,prog_fin:797,area:1329,cota:4415.1,fecha:'2026-12-18'};
+TAB.rec_corona_lib=[{...manoDI},{...manoDI,id:96,elem:'CAP:CR2-13',prog_ini:471,prog_fin:525,area:647.97},otro];const antes=TAB.rec_corona;
+TAB.rec_corona=[{dique:'DI',elem:'CAP:CN-08',estado:'lib',fecha:'2026-12-18',prog_ini:'2026-12-17',prog_fin:'2026-12-17',notas:'n'},{dique:'DI',elem:'CAP:CR2-11',estado:'lib',fecha:'2026-12-18'},{dique:'DI',elem:'PT:perfilado',estado:'ejec',fecha:'2026-12-01'},{dique:'DP',elem:'CAP:C-09',estado:'lib',fecha:'2026-12-08'}];
+await ev('_rcoActualizar()');await espera();
+await ev(`_rilPreparar(_rilCsv(${JSON.stringify(regDI)}),'di.csv')`);
+es('primera vez: viene marcado y dice qué borra',ev('_rilDatos.limpiar')+' '+['CR2-13 0+471.00 a 0+525.00','Marcas que se quitan'].every(x=>limpio(nodos.rilModal.innerHTML).includes(x)),'true true');
+await ev('_rilGuardar()');await espera();
+es('  borra los dos tramos a mano del DI, no el del DP',TAB.rec_corona_lib.filter(x=>!x.codigo).map(x=>x.dique).join()+' '+TAB.rec_corona_lib.length,'DP 7');
+const mk=(d,e)=>TAB.rec_corona.find(x=>x.dique===d&&x.elem===e);
+es('  CN-08 con la fecha del registro, sin programación, con su nota',[mk('DI','CAP:CN-08').estado,mk('DI','CAP:CN-08').fecha,mk('DI','CAP:CN-08').prog_ini,mk('DI','CAP:CN-08').notas].join(),'lib,2026-10-03,,n');
+es('  CR2-11 vuelve a Pendiente; perfilado y DP no se tocan',[mk('DI','CAP:CR2-11').estado,mk('DI','PT:perfilado').estado,mk('DP','CAP:C-09').estado].join(),'pend,ejec,lib');
+await ev(`_rilPreparar(_rilCsv(${JSON.stringify(regDI)}),'di.csv')`);
+es('  la siguiente vez viene desmarcado',ev('!!_rilDatos.limpiar'),false);
+ev('_rilCerrar()');TAB.rec_corona=antes;await ev('_rcoActualizar()');await espera();
+TAB.rec_corona_lib.length=0;ups=[];ev("_rcoLib=[];_recSetDique('DA');_rtaSetSec('A')");
+
 console.log('\n== Lectura del archivo ==');
-await ev(`_rilPreparar(_rilCsv(${JSON.stringify(csv())}),'prueba.csv')`);
+await ev(`_rilPreparar(_rilCsv(${JSON.stringify(csv())}),'prueba.csv')`);ev('_rilLimpiar(false)');
 const D=()=>ev('_rilDatos'), f=n=>D().filas.find(x=>x.codigo.endsWith(String(n).padStart(4,'0')));
 es('toma solo Relleno común con capa',D().filas.length,14);
 es('CC-06 y Niv. 6 quedan fuera',D().fuera.map(x=>x.capaTxt).join(' | '),'Capa N° CC-06 | Capa Niv. N° 6');
