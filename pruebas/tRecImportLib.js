@@ -7,12 +7,13 @@ const es=(l,g,e)=>{const b=String(g)===String(e);b?ok++:mal++;
   console.log((b?'  OK  ':'  MAL ')+l.padEnd(66)+'= '+g+(b?'':'  (esperado '+e+')'));};
 const lee=f=>fs.readFileSync(path.join(__dirname,'..','js',f),'utf8');
 const pg={innerHTML:''},nodos={};let toasts=[],ups=[],sinSql=false;
-const TAB={rec_corona:[{dique:'DA',elem:'CAP:CC-01',estado:'lib',fecha:'2026-07-01'},{dique:'DA',elem:'CAP:C-57',estado:'ejec',fecha:'2026-11-25'}],rec_corona_lib:[]};
+const TAB={rec_corona:[{dique:'DA',elem:'CAP:CC-01',estado:'lib',fecha:'2026-07-01'},{dique:'DA',elem:'CAP:C-57',estado:'ejec',fecha:'2026-11-25'},{dique:'DP',elem:'CAP:C-02',estado:'lib',fecha:'2026-12-01'},{dique:'DP',elem:'CAP:C-12',estado:'ejec',fecha:'2026-12-16'}],rec_corona_lib:[]};
 const supa={from:t=>({
   select:c=>{const r=c==='codigo'&&sinSql?{data:null,error:{message:'column does not exist'}}:{data:TAB[t].map(x=>({...x})),error:null};const p=Promise.resolve(r);p.limit=async()=>r;return p;},
+  update:v=>({eq:async(k,i)=>{Object.assign(TAB[t].find(x=>x[k]===i),v);return{error:null};}}),
   upsert:async(f,o)=>{ups.push({t,f,o});f.forEach(x=>{const i=TAB[t].findIndex(y=>o.onConflict==='codigo'?y.codigo===x.codigo:y.dique===x.dique&&y.elem===x.elem);if(i>=0)Object.assign(TAB[t][i],x);else TAB[t].push({...x,id:TAB[t].length+1});});return{error:null};}})};
 const ctx=vm.createContext({console,supa,TextDecoder,requestAnimationFrame(){},CU:{codigo:'X',nombre:'Prueba'},today:()=>'2026-12-19',confirm:()=>true,
-  toast:(m,e)=>toasts.push((e?'ERR ':'')+m),isModuleReadOnly:()=>false,DB:{capas:[],recElementos:[]},
+  toast:(m,e)=>toasts.push((e?'ERR ':'')+m),isModuleReadOnly:()=>false,DB:{capas:[{id:68,dique:'DP',nombre:'C-01',cota:4407.75,pctAvance:86,volM3:2000,areaM2:2900},{id:69,dique:'DP',nombre:'C-02',cota:4408.5,pctAvance:50,volM3:2000,areaM2:2900},{id:79,dique:'DP',nombre:'C-12',cota:4416,pctAvance:30,volM3:1,areaM2:1}],recElementos:[]},
   window:{location:{href:'x/'},addEventListener(){},open:()=>({document:{open(){},write(h){ctx.hoja=h;},close(){}}})},
   document:{addEventListener(){},getElementById:id=>id==='page-recrecimiento'?pg:(nodos[id]||null),
     createElement:()=>({style:{},innerHTML:'',remove(){delete nodos.rilModal;}}),body:{appendChild:n=>{nodos[n.id]=n;}}}});
@@ -61,12 +62,67 @@ es('Sección del DA abre las secciones nuevas',T().includes('📐 Sección · Re
 es('  con los cuatro diques y las cuatro secciones',(pg.innerHTML.match(/_recSetDique\('/g)||[]).length+' '+(pg.innerHTML.match(/_rtaSetSec\('/g)||[]).length,'4 4');
 es('  y el botón de importar',T().includes('Importar liberaciones'),true);
 ev("_recVerPlanoAnt(true)");
-es('el plano anterior sigue disponible',T().includes('Total Capas')&&T().includes('Ver secciones A – D'),true);
+es('el plano anterior sigue disponible',T().includes('Total Capas')&&T().includes('Ver secciones nuevas'),true);
 ev("_recVerPlanoAnt(false);_recSetDique('CA')");
 es('Contrafuerte DA abre en la sección B',ev('_recSecNueva()')&&T().includes('SECCIÓN B'),true);
 ev("_recSetDique('DI')");
 es('Dique Intermedio no cambia',T().includes('Total Capas')&&!T().includes('Ver secciones'),true);
 ev("_recSetDique('DA');_rtaSetSec('A')");
+
+console.log('\n== Dique Principal: secciones A y B ==');
+ev("_recSetDique('DP');_rtaSetSec('A')");
+const dp=(s,c)=>ev(`_rtaEstadoSec('DP',_rtaSecDe('DP','${s}'),_rtaCapas('DP').find(c=>c.nombre==='${c}'))`);
+es('14 capas de 4407.00 a 4416.00, sin errores',ev("_rtaCapas('DP').length+' '+_rtaRango('DP').join('-')+' '+_rtaRevisar('DP').length"),'14 4407-4416 0');
+es('cotas del plano: C-05 4410.75 y C-08 4413.00',ev("_rtaCapas('DP').filter(c=>/05|08/.test(c.nombre)).map(c=>c.z1).join()"),'4410.75,4413');
+es('C-01 … C-08 de 0.75 m',ev("_rtaCapas('DP').slice(0,8).every(c=>c.esp===0.75&&!c.confirmar)"),true);
+es('C-09 … C-14 con las cotas de la corona',ev("JSON.stringify(_rtaCapas('DP').slice(8).map(c=>[c.nombre,c.z0,c.esp]))===JSON.stringify(_RCO_CAPAS.map(c=>[_rcoNombreCapa('DP',c.i),c.z0,c.esp]))"),true);
+es('abre con sus dos secciones',T().includes('SECCIÓN A · 0+761.50')&&(pg.innerHTML.match(/_rtaSetSec\('/g)||[]).length===2,true);
+es('con el botón de importar',T().includes('Importar liberaciones'),true);
+es('avance anterior: C-01 en ejecución con su %',dp('A','C-01')+' '+T().includes('C-01 · 86 %'),'ejec true');
+es('  Liberada a mano manda sobre ese %',dp('A','C-02'),'lib');
+es('  C-12 anterior tiene otra cota: no se usa',ev("_rtaAvanceAnt('DP',_rtaCapas('DP')[11])"),null);
+es('  su volumen va aparte, sin sumar',ev("_rtaConAvanceAnt('DP').map(x=>x.a.vol).join()+' '+_rtaTotales('DP').vol"),'1720 0');
+ev("_rcoLib.push({id:99,dique:'DP',elem:'CAP:C-12',prog_ini:700,prog_fin:797,area:1000,cota:4415.1,fecha:'2026-12-18'})");
+es('C-12 liberada de 0+700 a 0+797: A sí, B no',dp('A','C-12')+' '+dp('B','C-12'),'lib pend');
+ev("_rcoElegir('CAP:C-01')");
+es('panel: avance del plano anterior',T().includes('86 % · 2,494.00 m² · registrado en el plano anterior'),true);
+ev("_rcoElegir(null);_recVerPlanoAnt(true)");
+es('el plano anterior conserva sus capas',T().includes('Total Capas'),true);
+ev("_recVerPlanoAnt(false);_rcoImprimir()");
+es('impresión con 14 capas y sin NaN',(ctx.hoja.match(/<tr><td><b>/g)||[]).length+' '+/NaN|undefined/.test(ctx.hoja),'14 false');
+const regDP=[CAB.replace('Recrecimiento DA','Recrecimiento DP'),
+  F(1,'1/11/2026','Capa N° 03','0.75','0+605','0+700','4409.250','1000'),F(2,'2/11/2026','Capa N° 03','0.75','0+700','0+805','4409.250','1000'),
+  F(3,'3/11/2026','Capa N° 04','0.75','0+660','0+805','4410.000','1000'),F(4,'1/06/2026','Capa N° 05','0.75','0+605','0+805','4390.000','1000')].join('\n').replace(/-DA-/g,'-DP-');
+await ev(`_rilPreparar(_rilCsv(${JSON.stringify(regDP)}),'dp.csv')`);
+es('registro del DP: 3 filas, y fuera la capa anterior (4390)',ev("_rilDatos.filas.length+' '+_rilDatos.fuera.map(f=>f.motivo).join()"),'3 Cota 4390.00, por debajo de este plano (4407.00): capa anterior');
+es('C-03 completa; C-04 no, le falta hasta 0+613',ev("_rilDatos.marcas.map(m=>m.capa).join()"),'C-03');
+const raro=[CAB.replace('Recrecimiento DA','Recrecimiento DP'),F(1,'30/06/2026','Capa N° 03','0.75','0+628.00','0+810.00','4409.25','1059.46'),F(2,'1/07/2026','Capa N° 03','0.75','0+623.00','0+728.00','4409.25','1265.83'),
+  F(3,'12/07/2026','Capa N° 05','0.75','0+721.00','0+624.00',' 4410.75','1172.370'),F(4,'6/08/2026','Capa N° 06','0.75','0+807.000','0+0.816.000','4411,500','84.69'),
+  F(5,'17/12/2026','Capa N° 12','0.75','0+672','0+797','4415.1','1329.77','OPEN','Pendiente')].join('\n').replace(/-DA-/g,'-DP-');
+const selecto=[CAB.replace('Recrecimiento DA','Recrecimiento DP'),F(1,'28/08/2026','Capa N° CMS-1','0.30','0+646.28','0+763.53','4413.3','694.66'),F(2,'28/11/2026','Capa N° C-1A','0.175','0+664','0+733.47','4413.175','83.67'),
+  F(3,'15/12/2026','Capa N° CMS-2','0.30','0+670','0+801','4414.35','780.35','OPEN','Para revisión'),F(4,'4/12/2026','Capa N° C-3B','0.175','0+613','0+802.1','4414.05','60.95')].join('\n').replace(/-DA-/g,'-DP-')
+  .replace(/Relleno común;([^;]*;Capa N° CMS)/g,'Relleno selecto;$1').replace(/Relleno común;/g,'Relleno selecto-talud;');
+await ev(`_rilPreparar(_rilCsv(${JSON.stringify(selecto)}),'dp.csv')`);
+es('muro y CMS van a la corona',ev("_rilDatos.filas.map(f=>f.key+' '+f.esp+' '+f.avisos.length).join(' | ')"),'CMS:CMS-1 0.3 0 | SR:C-1A 0.175 0 | CMS:CMS-2 0.3 0 | SR:C-3B 0.175 0');
+es('  completa solo la que cubre todo el dique',ev("_rilDatos.marcas.map(m=>m.key).join()"),'SR:C-3B');
+es('  su volumen va aparte del de capas',limpio(nodos.rilModal.innerHTML).includes('Volumen liberado 0.00 m³')&&limpio(nodos.rilModal.innerHTML).includes('Muro y CMS 233.71 m³'),true);
+await ev('_rilGuardar()');await espera();
+ctx.vista0=ev('_recVista');ev("_recVista='corona';_rcoDique='DP';rRecrecimiento()");await espera();
+es('  la corona los dibuja: rayado parcial en CMS-1 y C-1A',(ev("_rcoSvg('DP')").match(/url\(#rcoRayas\)/g)||[]).length+' '+ev("['CMS:CMS-1','SR:C-1A'].every(k=>_rcoParcial('DP',k))"),'2 true');
+es('  con botón de importar también en la corona',T().includes('Importar liberaciones'),true);
+es('  el total de capas del talud no los suma',ev("_rtaTotales('DP').n"),0);
+ev("_recVista=vista0;rRecrecimiento()");TAB.rec_corona_lib.length=0;
+const mano={id:99,dique:'DP',elem:'CAP:C-12',prog_ini:672,prog_fin:797,area:1329.861,cota:4415.1,fecha:'2026-12-18'};
+TAB.rec_corona_lib.push(mano);ev("_rcoLib=["+JSON.stringify(mano)+"]");
+await ev(`_rilPreparar(_rilCsv(${JSON.stringify(raro)}),'dp.csv')`);
+const g=i=>ev('_rilDatos').filas[i];
+es('C-05 al revés: se ordena y avisa',g(2).pi+'-'+g(2).pf+' '+g(2).avisos.length,'624-721 1');
+es('C-06 "0+0.816.000" es 816',g(3).pf,816);
+es('C-03 cruzada: avisa solo en la sospechosa',[0,1].map(i=>g(i).avisos.filter(a=>a.startsWith('Se cruza')).length).join(' '),'1 0');
+es('C-12 puesta a mano: la reconoce y lo dice',!!g(4).manual+' '+nodos.rilModal.innerHTML.includes('ya estaba puesto a mano (1,329.86 m²)'),'true true');
+await ev('_rilGuardar()');await espera();
+es('  no la duplica y queda en revisión',JSON.stringify(TAB.rec_corona_lib.filter(x=>x.elem==='CAP:C-12').map(x=>[x.id,x.area,x.estatus])),'[[99,1329.77,"OPEN"]]');
+TAB.rec_corona_lib.length=0;ups=[];ev("_rcoLib=[];_recSetDique('DA');_rtaSetSec('A')");
 
 console.log('\n== Lectura del archivo ==');
 await ev(`_rilPreparar(_rilCsv(${JSON.stringify(csv())}),'prueba.csv')`);

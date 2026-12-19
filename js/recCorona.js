@@ -152,7 +152,7 @@ function _rcoNombreCapa(dq,i){
 }
 
 // Vista "Capeo talud" (js/recTalud.js): la misma pantalla con las capas del talud
-// y la vista "Sección" del Dique Auxiliar (secciones A, B, C y D)
+// y la vista "Sección" de los diques con secciones (Auxiliar y Principal)
 const _rcoEnSeccion=()=>typeof _recSecNueva==='function'&&_recSecNueva();
 const _rcoEsTalud=()=>typeof _recVista!=='undefined'&&typeof _rtaElementos==='function'&&(_recVista==='talud'||_rcoEnSeccion());
 
@@ -250,7 +250,8 @@ function _rcoSvg(dq,opts){
     const txt=e.tipo==='CAP'?e.nombre+' '+dq:e.nombre;
     const mp=marcaProg(r);
     const par=_rcoParcial(dq,e.key)?_rcoLibSum(_rcoLibDe(dq,e.key)):null;
-    const tip=_RCO_TIPOS[e.tipo]+' '+e.nombre+' · '+_rcoF(e.z0)+' → '+_rcoF(e.z1)+' · '+st.label
+    const ojo=_rcoEstado(dq,e.key)==='lib'&&_rcoLibDe(dq,e.key).some(_rcoAbierto);   // Liberada, pero calidad aún no la cierra
+    const tip=_RCO_TIPOS[e.tipo]+' '+e.nombre+' · '+_rcoF(e.z0)+' → '+_rcoF(e.z1)+' · '+st.label+(ojo?' · tiene un tramo en revisión en el registro de calidad':'')
       +(par?' · liberado parcial '+_rcoM2(par.area)+' m² en '+par.n+' tramo'+(par.n>1?'s':''):'')
       +(r&&r.prog_ini?' · programado '+_rcoProgTxt(r)+(_rcoAtrasado(r)?' (atrasado)':''):'');
     return`<g ${opts.imprimir?'':`onclick="_rcoElegir('${e.key}')" style="cursor:pointer"`}>
@@ -259,7 +260,7 @@ function _rcoSvg(dq,opts){
       ${par?`<polygon points="${p}" fill="url(#rcoRayas)" stroke="#16a34a" stroke-width="1.4" style="pointer-events:none"/>`:''}
       ${mp?`<polygon points="${p}" fill="${mp===_RCO_ATR?'rgba(220,38,38,.10)':_RCO_PROG.fill}" stroke="${mp}" stroke-width="${e.tipo==='SR'||e.tipo==='ZA'?1.6:2.2}" stroke-dasharray="6 3" style="pointer-events:none"/>`:''}
       ${sel&&_rcoMulti?`<polygon points="${p}" fill="rgba(2,132,199,.28)" stroke="#0284c7" stroke-width="2.6" style="pointer-events:none"/>`:''}
-      <text x="${_rcoX(cx)}" y="${_rcoY(cz)}" text-anchor="middle" dominant-baseline="central" font-size="${fsz[e.tipo]}" font-weight="${e.tipo==='CAP'?800:700}" fill="${st.txt}" ${par?'stroke="#fff" stroke-width="3.5" paint-order="stroke" ':''}style="pointer-events:none;font-family:Arial,sans-serif">${_rcoH(txt)}</text>
+      <text x="${_rcoX(cx)}" y="${_rcoY(cz)}" text-anchor="middle" dominant-baseline="central" font-size="${fsz[e.tipo]}" font-weight="${e.tipo==='CAP'?800:700}" fill="${st.txt}" ${par?'stroke="#fff" stroke-width="3.5" paint-order="stroke" ':''}style="pointer-events:none;font-family:Arial,sans-serif">${_rcoH(txt)}${ojo?' ⚠':''}</text>
       ${par&&e.tipo==='CAP'&&e.esp>=0.6?`<text x="${_rcoX(cx)-40}" y="${_rcoY(cz)+15}" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="800" fill="#15803d" stroke="#fff" stroke-width="3.5" paint-order="stroke" style="pointer-events:none;font-family:Arial,sans-serif">◑ ${_rcoM2(par.area)} m² liberados</text>`:''}
     </g>`;
   }).join('');
@@ -309,7 +310,7 @@ function _rcoLeyenda(){
 // ── Pantalla ─────────────────────────────────────────────────────────────────
 function _rcoRender(pg){
   const T=_rcoEsTalud(), N=_rcoEnSeccion();
-  if(N&&_rcoDique!=='DA'){_rcoDique='DA';_rcoSel=null;_rcoEstadoForm=null;_rcoMulti=null;}
+  if(N&&_rcoDique!==_recSecDique()){_rcoDique=_recSecDique();_rcoSel=null;_rcoEstadoForm=null;_rcoMulti=null;}
   if(!_rcoDique)_rcoDique=_RCO_DIQUES.some(d=>d.key===_recDique)?_recDique:'DA';
   if(T&&!_RTA_PLANOS[_rcoDique]){_rcoDique=Object.keys(_RTA_PLANOS)[0];_rcoSel=null;}
   if(_rcoDatos===null){
@@ -364,7 +365,7 @@ function _rcoRender(pg){
       <div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;${N?'':'margin-left:auto'}">
         ${btnVista('seccion','📐 Sección')}${btnVista('planta','🗺️ Planta')}${btnVista('corona','👑 Corona 4416')}${typeof _rtaElementos==='function'?btnVista('talud','🪜 Capeo talud'):''}
       </div>
-      ${T&&editar&&typeof _rilAbrir==='function'&&_rtaSecs(_rcoDique).length?`<button onclick="_rilAbrir()" title="Lee el registro de calidad (Excel o CSV) y llena las capas" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #f59e0b;background:rgba(245,158,11,.12);color:#f59e0b;font-size:.7rem;cursor:pointer;font-weight:700">📥 Importar liberaciones</button>`:''}
+      ${editar&&typeof _rilAbrir==='function'&&typeof _RTA_PLANOS!=='undefined'&&(_RTA_PLANOS[_rcoDique]||{}).importar?`<button onclick="_rilAbrir()" title="Lee el registro de calidad (Excel o CSV) y llena las capas" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #f59e0b;background:rgba(245,158,11,.12);color:#f59e0b;font-size:.7rem;cursor:pointer;font-weight:700">📥 Importar liberaciones</button>`:''}
       <button onclick="_rcoActualizar()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #10b98140;background:rgba(16,185,129,.1);color:#10b981;font-size:.7rem;cursor:pointer">🔄 Actualizar</button>
       <button onclick="_rcoImprimir()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #3b82f640;background:rgba(59,130,246,.1);color:#3b82f6;font-size:.7rem;cursor:pointer;font-weight:700">🖨️ Imprimir A3</button>
     </div>
@@ -428,12 +429,13 @@ function _rcoPanel(editar){
       (filasP||`<div style="font-size:.68rem;color:var(--muted2)">${rg?'Nada programado en este período.':'Elija Hoy, Esta semana o Próxima semana.'}</div>`)
       +`<div style="font-size:.6rem;color:var(--muted2);margin-top:.35rem">Para programar: clic en un elemento del dibujo, o <b>☑ Programar varios</b>. Los atrasados aparecen aunque sean de otro período.</div>`);
     const filas=_rcoElementos(_rcoDique).filter(x=>x.tipo==='CAP'||x.tipo==='CMS'||x.tipo==='PT').sort((a,b)=>b.z0-a.z0||(a.tipo==='CAP'?-1:1)).map(x=>{
-      const s=_RCO_EST[_rcoEstado(_rcoDique,x.key)], r=_rcoReg(_rcoDique,x.key);
+      const r=_rcoReg(_rcoDique,x.key), k0=_rcoEstado(_rcoDique,x.key);
+      const ant=x.secs&&k0==='pend'&&!_rcoLibDe(_rcoDique,x.key).length?_rtaAvanceAnt(_rcoDique,x):null, s=_RCO_EST[ant?'ejec':k0];
       return`<div onclick="_rcoElegir('${x.key}')" style="cursor:pointer;display:flex;align-items:center;gap:.45rem;padding:.3rem .4rem;border:1px solid var(--border);border-left:4px solid ${s.stroke};border-radius:6px;margin-bottom:.25rem;font-size:.7rem">
         <b style="color:var(--text);min-width:58px">${_rcoH(x.nombre)}</b>
         <span style="color:var(--muted2);font-family:monospace;font-size:.62rem">${_rcoF(x.z0)}–${_rcoF(x.z1)}</span>
         ${_rcoParcial(_rcoDique,x.key)?`<span title="Liberación parcial" style="color:#4ade80;font-size:.6rem;font-weight:700;white-space:nowrap">◑ ${_rcoM2(_rcoLibSum(_rcoLibDe(_rcoDique,x.key)).area)} m²</span>`:''}
-        <span style="margin-left:auto;color:${s.stroke};font-weight:700">${x.secs&&s===_RCO_EST.pend&&_rcoParcial(_rcoDique,x.key)?'<span style="color:#4ade80">Parcial</span>':s.icon+' '+s.label}${r&&r.fecha&&r.estado==='lib'?' '+_rcoDMY(r.fecha).slice(0,5):''}</span></div>`;
+        <span style="margin-left:auto;color:${s.stroke};font-weight:700">${x.secs&&s===_RCO_EST.pend&&_rcoParcial(_rcoDique,x.key)?'<span style="color:#4ade80">Parcial</span>':s.icon+' '+(ant?ant.pct+' % del área':s.label)}${r&&r.fecha&&r.estado==='lib'?' '+_rcoDMY(r.fecha).slice(0,5):''}</span></div>`;
     }).join('');
     if(_rcoEsTalud())return plan+'<div style="height:.6rem"></div>'+card('Capas · '+dq.key,`<div style="max-height:52vh;overflow:auto">${filas}</div><div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">El muro reforzado, las CMS y la zanja de anclaje están en la vista 👑 Corona 4416.</div>`);
     return plan+'<div style="height:.6rem"></div>'+card('Capas · '+dq.key,filas+`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Las franjas del muro reforzado (C-1A … C-9) y las ZA se marcan haciendo clic en el dibujo.</div>`);
@@ -446,6 +448,7 @@ function _rcoPanel(editar){
       ${e.confirmar?`<span style="color:#fbbf24">⚠</span><span style="color:#fbbf24;font-size:.64rem">Cotas repartidas entre las etiquetas del plano: confirmar con topografía</span>`:''}
       ${e.linea?'':`<span style="color:var(--muted2)">Espesor</span><b style="font-family:monospace;color:var(--text)">${e.esp.toFixed(3).replace(/0$/,'')} m</b>`}
       ${e.secs?`<span style="color:var(--muted2)">Secciones</span><span style="display:flex;gap:.25rem;flex-wrap:wrap">${e.secs.map(id=>{const x=_rtaEst(_rtaEstadoSec(_rcoDique,_rtaSecDe(_rcoDique,id),e));return`<b title="${x.label}" style="font-size:.64rem;padding:.05rem .4rem;border-radius:4px;border:1px solid ${x.stroke};background:${x.fill};color:${x.txt}">${id} ${x.icon}</b>`;}).join('')}</span>`:''}
+      ${(a=>a?`<span style="color:var(--muted2)">Avance</span><span style="color:#f59e0b"><b>${a.pct} %</b> · ${_rcoM2(a.area)} m² · registrado en el plano anterior, sin progresivas</span>`:'')(e.secs?_rtaAvanceAnt(_rcoDique,e):null)}
       ${r&&r.por?`<span style="color:var(--muted2)">Marcado por</span><span style="color:var(--text)">${_rcoH(r.por)}${r.en?' · '+_rcoDMY(String(r.en).slice(0,10)):''}</span>`:''}
     </div>`;
   const botones=Object.entries(_RCO_EST).map(([k,s])=>`<button ${editar?`onclick="_rcoElegirEstado('${k}')"`:'disabled'} style="flex:1;padding:.35rem .2rem;border-radius:6px;font-size:.66rem;font-weight:700;cursor:${editar?'pointer':'default'};border:1.5px solid ${s.stroke};background:${est===k?s.fill:'transparent'};color:${est===k?s.txt:s.stroke}">${s.icon} ${s.label}</button>`).join('');
@@ -537,7 +540,7 @@ function _rcoElegir(key){
   _rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();
 }
 // Desde la lista del período: cambia al dique del elemento y lo abre
-function _rcoIrA(dq,key){if(_rcoEnSeccion()&&dq!=='DA')_recVista='talud';_rcoDique=dq;_rcoMulti=null;_rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();}
+function _rcoIrA(dq,key){if(_rcoEnSeccion()&&dq!==_recSecDique())_recVista='talud';_rcoDique=dq;_rcoMulti=null;_rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();}
 // Entra o sale del modo "Programar varios"
 function _rcoMultiIniciar(){_rcoMulti=_rcoMulti?null:new Set();_rcoSel=null;_rcoEstadoForm=null;rRecrecimiento();}
 // Al elegir el inicio, el fin acompaña si estaba vacío o quedaba antes

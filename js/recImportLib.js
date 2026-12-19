@@ -1,6 +1,7 @@
 // ══ RECRECIMIENTO R3 · IMPORTAR LIBERACIONES ════════════════════════════════
 // Lee el registro de calidad ("Liberaciones en campo", Excel o CSV) y llena las
-// capas del Dique Auxiliar: toma las filas de Relleno común, ubica cada una en
+// capas de los diques con secciones (Auxiliar y Principal): toma las filas de Relleno común
+// (capas) y de Relleno selecto (CMS y muro reforzado de la corona), ubica cada una en
 // su capa, calcula el volumen (área × espesor) y lo guarda como tramo liberado
 // en rec_corona_lib (sql/rec_corona_lib_vol.sql). Antes de guardar muestra una
 // vista previa con lo que hay que corregir.
@@ -36,8 +37,8 @@ function _rilNum(v){
   else if(c>=0)t=/^[1-9]\d{0,2}(,\d{3})+$/.test(t)?t.replace(/,/g,''):t.replace(',','.');
   return +t;
 }
-// "0+110,00", "0+048.050", 233 → metros
-function _rilProg(v){return typeof v==='number'?v:_rcoProgLee(String(v==null?'':v).replace(/[.,]+\s*$/,''));}
+// "0+110,00", "0+048.050", 233 → metros · "0+0.816.000" (con un 0. de más) → 816
+function _rilProg(v){return typeof v==='number'?v:_rcoProgLee(String(v==null?'':v).replace(/[.,]+\s*$/,'').replace(/\+0\.(?=\d+\.\d)/,'+'));}
 // d/m/aaaa, aaaa-mm-dd o número de fecha de Excel → aaaa-mm-dd
 function _rilFecha(v){
   const z=n=>String(n).padStart(2,'0');
@@ -66,6 +67,15 @@ function _rilCapa(txt,cota,capas){
   return c;
 }
 
+// Muro reforzado y CMS de la corona (vista Corona 4416)
+const _rilCorona=()=>[..._RCO_CAPAS.filter(c=>c.cms).map(c=>({tipo:'CMS',nombre:c.cms,z0:c.z0,esp:c.esp})),
+  ..._RCO_SR.map(c=>({tipo:'SR',nombre:c.nombre,z0:c.z0,esp:c.esp}))].map(c=>({...c,z1:+(c.z0+c.esp).toFixed(3)}));
+// Relleno selecto: "Capa N° CMS-1" → CMS-1 · Relleno selecto-talud: "Capa N° C-1A" → muro C-1A
+function _rilSelecto(tipo,txt){
+  const t=_rilNorm(txt), talud=/talud/.test(tipo), m=talud?t.match(/c\s*-?\s*(\d)\s*([ab]?)$/):t.match(/cms\s*-?\s*(\d)$/);
+  return m&&_rilCorona().find(c=>c.nombre===(talud?'C-'+m[1]+m[2].toUpperCase():'CMS-'+m[1]))||null;
+}
+
 // ── Interpretación ───────────────────────────────────────────────────────────
 // Devuelve {dique, filas, fuera} o lanza un Error con el motivo
 function _rilInterpretar(R){
@@ -73,7 +83,7 @@ function _rilInterpretar(R){
   if(!H)throw new Error('No encuentro los encabezados "Código APP" y "N° Capa" en el archivo.');
   if(H.falta.length)throw new Error('Faltan columnas en el archivo: '+H.falta.join(', ')+'.');
   const k=H.col, filas=[],fuera=[],cods={},vistos={};
-  const cuerpo=R.slice(H.fila+1).filter(r=>/^relleno comun/.test(_rilNorm(r[k.tipo]))&&String(r[k.codigo]||'').trim());
+  const cuerpo=R.slice(H.fila+1).filter(r=>/^relleno (comun|selecto)/.test(_rilNorm(r[k.tipo]))&&String(r[k.codigo]||'').trim());
   cuerpo.forEach(r=>{const m=String(r[k.codigo]).toUpperCase().match(/-(DA|DI|DP)-/);if(m)cods[m[1]]=(cods[m[1]]||0)+1;});
   const dique=Object.keys(cods)[0]||(String(R[H.fila][k.tipo]).match(/\b(DA|DI|DP)\b/)||[])[1]||null;
   if(!dique)throw new Error('No se reconoce de qué dique es el archivo.');
@@ -91,14 +101,18 @@ function _rilInterpretar(R){
     if(/anulad/i.test(f.condicion||'')||/^anulad/i.test(f.estatus)){fuera.push({...f,motivo:'Anulada en el registro'});return;}
     if(vistos[codigo]){fuera.push({...f,motivo:'Código repetido en el archivo: se usa la primera fila'});return;}
     vistos[codigo]=1;
-    const c=_rilCapa(capaTxt,cotaA,capas);
+    const tipo=_rilNorm(r[k.tipo]), sel=/^relleno selecto/.test(tipo), c=sel?_rilSelecto(tipo,capaTxt):_rilCapa(capaTxt,cotaA,capas);
     if(!c){fuera.push({...f,motivo:'No es una capa del plano'+(isNaN(espA)?' (espesor variable)':'')});return;}
-    f.capa=c.nombre;f.key='CAP:'+c.nombre;f.z1=c.z1;
+    // Otra numeración: capas construidas antes de este plano, más abajo que su base
+    const base=_rtaCapas(dique)[0].z0;
+    if(_rtaGeo(dique).previas&&cotaA<base-0.5){fuera.push({...f,motivo:'Cota '+cotaA.toFixed(2)+', por debajo de este plano ('+base.toFixed(2)+'): capa anterior'});return;}
+    f.capa=c.nombre;f.tipo=sel?c.tipo:'CAP';f.key=f.tipo+':'+c.nombre;f.z1=c.z1;
     f.esp=c.esp;f.cota=c.z1;f.vol=volA>0?volA:null;
+    if(f.pf<f.pi){f.avisos.push('Las progresivas están al revés en el archivo ('+_rcoProgFmt(f.pi)+' a '+_rcoProgFmt(f.pf)+'): se ordenan');[f.pi,f.pf]=[f.pf,f.pi];}
     if(isNaN(espA))f.avisos.push('Sin espesor en el archivo: se usa '+c.esp.toFixed(2)+' m');
     else if(Math.abs(espA-c.esp)>0.01)f.avisos.push('El archivo dice espesor '+espA.toFixed(2)+' m y la capa es de '+c.esp.toFixed(2)+' m: se usa '+c.esp.toFixed(2));
     if(isNaN(cotaA))f.avisos.push('Sin cota: se usa '+c.z1.toFixed(2));
-    else if(Math.abs(cotaA-c.z1)>0.3)f.avisos.push('El archivo dice cota '+cotaA.toFixed(2)+' y la '+c.nombre+' termina en '+c.z1.toFixed(2)+': se usa '+c.z1.toFixed(2));
+    else if(Math.abs(cotaA-c.z1)>(sel?0.1:0.3))f.avisos.push('El archivo dice cota '+cotaA.toFixed(2)+' y la '+c.nombre+' termina en '+c.z1.toFixed(2)+': se usa '+c.z1.toFixed(2));
     else f.cota=cotaA;
     if(Math.abs(area-c.z1)<0.01){f.avisos.push('En el área está escrita la cota ('+area.toFixed(2)+'): escriba el área real');f.area=NaN;}
     filas.push(f);
@@ -106,8 +120,17 @@ function _rilInterpretar(R){
   // Progresiva final muy lejos de las capas vecinas (±2) de la misma serie
   const par=n=>{const [s,x]=n.split('-');return[s,+x];};
   filas.forEach(f=>{const [s,x]=par(f.capa);
-    const V=filas.filter(o=>{const [s2,x2]=par(o.capa);return s2===s&&x2!==x&&Math.abs(x2-x)<=2&&!isNaN(o.pf);}).map(o=>o.pf);
+    if(f.tipo!=='CAP')return;
+    const V=filas.filter(o=>{if(o.tipo!=='CAP')return false;const [s2,x2]=par(o.capa);return s2===s&&x2!==x&&Math.abs(x2-x)<=2&&!isNaN(o.pf);}).map(o=>o.pf);
     if(V.length&&f.pf>Math.max(...V)+25)f.avisos.push('Termina en '+_rcoProgFmt(f.pf)+' y las capas vecinas en '+_rcoProgFmt(Math.max(...V))+': revise la progresiva');});
+  // Dos tramos del talud que se cruzan más de 5 m: se avisa en el de menos área por
+  // metro, que suele ser el mal escrito. En la plataforma (ramas) es normal: allí
+  // se libera por franjas.
+  const ramas=new Set(capas.filter(c=>c.rama).map(c=>c.nombre)), xm=f=>f.area/(f.pf-f.pi);
+  filas.forEach((f,i)=>filas.slice(i+1).forEach(o=>{
+    if(o.key!==f.key||ramas.has(f.capa)||!(Math.min(f.pf,o.pf)-Math.max(f.pi,o.pi)>5))return;
+    const [m,n]=xm(f)<xm(o)?[f,o]:[o,f];
+    m.avisos.push('Se cruza con '+_rcoProgFmt(n.pi)+' a '+_rcoProgFmt(n.pf)+' ('+n.codigo.slice(-4)+'): revise las progresivas');}));
   return{dique,filas,fuera};
 }
 // Lo que falta para poder guardar la fila (null = está completa)
@@ -127,6 +150,9 @@ const _rilFila=f=>({dique:_rilDatos.dique,elem:f.key,codigo:f.codigo,prog_ini:+f
 function _rilCruzar(D){
   D.filas.forEach(f=>{
     const a=(_rcoLib||[]).find(x=>x.codigo===f.codigo);f.ant=a||null;
+    // Tramo puesto a mano que es el mismo: se completa esa fila, no se agrega otra
+    const m=a?null:(_rcoLib||[]).find(x=>!x.codigo&&x.dique===D.dique&&x.elem===f.key&&Math.abs(x.prog_ini-f.pi)<0.5&&Math.abs(x.prog_fin-f.pf)<0.5);
+    f.manual=m||null;
     if(a&&f.avisos.length){f.pi=+a.prog_ini;f.pf=+a.prog_fin;f.area=+a.area;f.cota=+a.cota;if(a.espesor!=null)f.esp=+a.espesor;f.conservada=true;}
   });
 }
@@ -143,13 +169,18 @@ function _rilSituacion(f){
 function _rilMarcas(D){
   const dq=D.dique,S=_rtaSecs(dq),primera=!(_rcoLib||[]).some(x=>x.dique===dq&&x.codigo), out=[];
   const buenas=D.filas.filter(f=>!_rilError(f)).map(_rilFila), cods=new Set(buenas.map(x=>x.codigo));
-  _rtaCapas(dq).forEach(c=>{
-    const key='CAP:'+c.nombre, nuevos=buenas.filter(x=>x.elem===key);if(!nuevos.length)return;
-    const L=_rcoLibDe(dq,key).filter(x=>!cods.has(x.codigo)).concat(nuevos);
+  [..._rtaCapas(dq),..._rilCorona()].forEach(c=>{
+    const key=(c.tipo||'CAP')+':'+c.nombre, nuevos=buenas.filter(x=>x.elem===key);if(!nuevos.length)return;
+    const L=_rcoLibDe(dq,key).filter(x=>!cods.has(x.codigo)&&!D.filas.some(f=>f.manual===x)).concat(nuevos);
     if(D.filas.some(f=>f.key===key&&_rilError(f))||L.some(_rcoAbierto))return;
     const fecha=L.map(x=>x.fecha).sort().pop(), r=_rcoReg(dq,key);
     if(r&&r.estado==='lib'){if(r.fecha!==fecha)out.push({key,capa:c.nombre,fecha,antes:r.fecha,on:primera});return;}
-    if(S.filter(s=>_rtaEnSec(s,c)).every(s=>_rtaCubre(s,c,L)==='lib'))out.push({key,capa:c.nombre,fecha,antes:null,on:true});
+    // El muro y las CMS no tienen secciones: sin los límites del dique no se sabe si están completos
+    if(c.tipo&&!_RTA_PLANOS[dq].limites)return;
+    const lim=_RTA_PLANOS[dq].limites, C=L.filter(x=>!_rcoAbierto(x));
+    // En los extremos la capa es más corta que el eje: 15 m de holgura al inicio y 30 al final
+    if(lim&&!(Math.min(...C.map(x=>+x.prog_ini))<=lim[0]+15&&Math.max(...C.map(x=>+x.prog_fin))>=lim[1]-30))return;
+    if(c.tipo||S.filter(s=>_rtaEnSec(s,c)).every(s=>_rtaCubre(s,c,L)==='lib'))out.push({key,capa:c.nombre,fecha,antes:null,on:true});
   });
   // Conserva lo que ya se marcó o desmarcó en la ventana
   (D.marcas||[]).forEach(v=>{const m=out.find(x=>x.key===v.key);if(m)m.on=v.on;});
@@ -179,7 +210,7 @@ async function _rilArchivo(file){
 async function _rilPreparar(R,nombre){
   const D=_rilInterpretar(R);
   if(D.dique!==_rcoDique)throw new Error('El archivo es del dique '+D.dique+' y está en '+_rcoDique+'.');
-  if(!D.filas.length)throw new Error('El archivo no tiene filas de Relleno común.');
+  if(!D.filas.length)throw new Error('El archivo no tiene filas de Relleno común ni selecto.');
   const{error}=await supa.from('rec_corona_lib').select('codigo').limit(1);
   D.sinSql=!!error;D.archivo=nombre;
   _rilDatos=D;_rilCruzar(D);D.marcas=_rilMarcas(D);_rilPintar();
@@ -194,16 +225,16 @@ function _rilCambia(i,campo,v){
 function _rilMarca(key,on){const m=_rilDatos.marcas.find(x=>x.key===key);if(m)m.on=on;_rilPintar();}
 function _rilHtml(){
   const D=_rilDatos, sit=D.filas.map(_rilSituacion), num=k=>sit.filter(x=>x===k).length;
-  const ok=D.filas.filter((f,i)=>sit[i]!=='error'), cer=ok.filter(f=>!_rcoAbierto(f)), abi=ok.filter(_rcoAbierto);
+  const ok=D.filas.filter((f,i)=>sit[i]!=='error'), cer=ok.filter(f=>f.tipo==='CAP'&&!_rcoAbierto(f)), abi=ok.filter(_rcoAbierto), cor=ok.filter(f=>f.tipo!=='CAP'&&!_rcoAbierto(f));
   const sum=(L,g)=>L.reduce((t,f)=>t+g(f),0), guardar=num('nueva')+num('cambia'), nM=D.marcas.filter(m=>m.on).length;
   const kpi=(l,v,c,s)=>`<div style="flex:1;min-width:130px;border:2px solid ${c};border-radius:9px;padding:.4rem .65rem;background:var(--panel2)"><div style="font-size:.6rem;color:var(--muted2);font-weight:700;text-transform:uppercase">${l}</div><div style="font-size:1rem;font-weight:900;color:${c};font-family:monospace">${v}</div><div style="font-size:.6rem;color:var(--muted2)">${s}</div></div>`;
   const inp='background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:.2rem .35rem;color:var(--text);font-size:.7rem;font-family:monospace;width:88px';
   const v=x=>isNaN(x)?'':x, pr=x=>isNaN(x)?'':_rcoProgFmt(x);
   const tit=t=>`<div style="font-size:.7rem;font-weight:800;color:#f59e0b;margin:.8rem 0 .35rem">${t}</div>`;
-  const revisar=D.filas.map((f,i)=>({f,i,e:_rilError(f)})).filter(x=>x.f.avisos.length||x.e).sort((a,b)=>!!b.e-!!a.e).map(({f,i,e})=>
+  const revisar=D.filas.map((f,i)=>({f,i,e:_rilError(f)})).filter(x=>x.f.avisos.length||x.e||x.f.manual).sort((a,b)=>!!b.e-!!a.e).map(({f,i,e})=>
     `<div style="border:1.5px solid ${e?'#ef4444':'#f59e0b'};border-radius:7px;padding:.4rem .55rem;margin-bottom:.3rem;font-size:.7rem">
       <div><b style="color:var(--text)">${_rcoH(f.capa)}</b> <span style="color:var(--muted2);font-family:monospace">${_rcoH(f.codigo)} · ${_rcoDMY(f.fecha)}</span> ${e?`<b style="color:#f87171">No se importará: ${_rcoH(e)}</b>`:''}${f.conservada?'<span style="color:#4ade80">Ya registrada: se conservan sus valores</span>':''}</div>
-      <div style="color:#fbbf24;margin:.15rem 0 .3rem">${f.avisos.map(_rcoH).join('<br>')}</div>
+      <div style="color:#fbbf24;margin:.15rem 0 .3rem">${f.avisos.concat(f.manual?['Este tramo ya estaba puesto a mano ('+_rcoM2(f.manual.area)+' m²): se reemplaza con los datos del registro'+(_rcoAbierto(f)?', donde todavía figura «'+(f.condicion||f.estatus)+'», así que pasa a En revisión':'')]:[]).map(_rcoH).join('<br>')}</div>
       <div style="display:flex;gap:.6rem;flex-wrap:wrap;color:var(--muted2);font-size:.64rem">
         <label>Desde <input style="${inp}" value="${pr(f.pi)}" onchange="_rilCambia(${i},'pi',this.value)"></label>
         <label>Hasta <input style="${inp}" value="${pr(f.pf)}" onchange="_rilCambia(${i},'pf',this.value)"></label>
@@ -216,12 +247,12 @@ function _rilHtml(){
   const todas=D.filas.map((f,i)=>`<tr><td style="color:${COL[sit[i]]};font-weight:700">${sit[i]}</td><td><b>${f.capa}</b></td><td>${_rcoH(f.codigo)}</td><td>${_rcoDMY(f.fecha)}</td><td>${pr(f.pi)} → ${pr(f.pf)}</td><td style="text-align:right">${isNaN(f.area)?'':_rcoM2(f.area)}</td><td style="text-align:right">${_rcoM2(_rilVol(f))}</td><td>${_rcoAbierto(f)?'<b style="color:#fb923c">'+_rcoH(f.condicion||'En revisión')+'</b>':'Liberado'}</td></tr>`).join('');
   const nada=D.sinSql||!(guardar||nM);
   return`<div role="dialog" aria-label="Importar liberaciones" style="background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:980px;width:100%;max-height:92vh;display:flex;flex-direction:column">
-    <div style="display:flex;align-items:center;padding:.7rem .9rem;border-bottom:1px solid var(--border)"><div><b style="color:#f59e0b">📥 Importar liberaciones · ${D.dique}</b><div style="font-size:.65rem;color:var(--muted2)">${_rcoH(D.archivo)} · solo Relleno común</div></div>
+    <div style="display:flex;align-items:center;padding:.7rem .9rem;border-bottom:1px solid var(--border)"><div><b style="color:#f59e0b">📥 Importar liberaciones · ${D.dique}</b><div style="font-size:.65rem;color:var(--muted2)">${_rcoH(D.archivo)} · Relleno común y selecto</div></div>
       <button onclick="_rilCerrar()" aria-label="Cerrar" style="margin-left:auto;background:transparent;border:none;color:var(--muted2);font-size:1.1rem;cursor:pointer">✕</button></div>
     <div id="rilCuerpo" style="overflow:auto;padding:.8rem .9rem">
       ${D.sinSql?'<div style="border:2px solid #ef4444;border-radius:8px;padding:.5rem .7rem;font-size:.74rem;color:#fca5a5;margin-bottom:.6rem">⚠ Puede revisar, pero no guardar: falta ejecutar sql/rec_corona_lib_vol.sql en Supabase.</div>':''}
       <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-        ${kpi('Volumen liberado',_rcoM2(sum(cer,_rilVol))+' m³','#10b981',cer.length+' tramos')}${kpi('Área liberada',_rcoM2(sum(cer,f=>f.area))+' m²','#06b6d4','suma de los tramos')}
+        ${kpi('Volumen liberado',_rcoM2(sum(cer,_rilVol))+' m³','#10b981',cer.length+' tramos de capas')}${kpi('Área liberada',_rcoM2(sum(cer,f=>f.area))+' m²','#06b6d4','capas de relleno común')}${cor.length?kpi('Muro y CMS',_rcoM2(sum(cor,_rilVol))+' m³','#a78bfa',cor.length+' tramos, en Corona 4416'):''}
         ${kpi('En revisión',_rcoM2(sum(abi,_rilVol))+' m³','#ea580c',abi.length+' tramos, no suman')}${kpi('Por guardar',guardar,'#3b82f6',num('nueva')+' nuevas · '+num('cambia')+' cambian · '+num('igual')+' iguales')}</div>
       ${revisar?tit('Revise estas filas')+revisar:''}
       ${marcas?tit('Capas completas: se marcarán Liberadas con esta fecha')+`<div style="display:flex;gap:.3rem;flex-wrap:wrap">${marcas}</div>`:''}
@@ -247,6 +278,11 @@ async function _rilGuardar(){
   D.guardando=true;const b=document.getElementById('rilGuardar');if(b){b.disabled=true;b.textContent='Guardando…';}
   const falla=m=>{D.guardando=false;toast(m,true);_rilPintar();};
   try{
+    // Los puestos a mano reciben su código: así el upsert los actualiza en vez de duplicarlos
+    for(const f of D.filas.filter(f=>f.manual&&_rilSituacion(f)==='nueva')){
+      const{error}=await supa.from('rec_corona_lib').update({codigo:f.codigo}).eq('id',f.manual.id);
+      if(error)return falla('No se pudo guardar: '+error.message);
+    }
     if(filas.length){
       const{error}=await supa.from('rec_corona_lib').upsert(filas,{onConflict:'codigo'});
       if(error)return falla(/schema cache|does not exist|no unique/i.test(error.message||'')?'Falta ejecutar sql/rec_corona_lib_vol.sql en Supabase. No se guardó nada.':'No se pudo guardar: '+error.message);

@@ -73,11 +73,13 @@ async function _recPlanoOnFile(ev){
   rRecrecimiento();
 }
 
-// Sección del Dique Auxiliar y su contrafuerte: se dibuja con las secciones A, B,
-// C y D de js/recTalud.js (plano actual). El plano anterior, con sus capas, sigue
-// disponible con el botón "Plano anterior".
+// Los diques con secciones en js/recTalud.js (Auxiliar con su contrafuerte, y
+// Principal) se dibujan con ellas. El plano anterior, con sus capas y su historial
+// de avance, sigue disponible con el botón "Plano anterior".
 let _recPlanoAnt=false;
-const _recSecNueva=()=>_recVista==='seccion'&&!_recPlanoAnt&&(_recDique==='DA'||_recDique==='CA')&&typeof _rcoRender==='function'&&typeof _rtaElementos==='function';
+const _recSecDique=()=>_recDique==='CA'?'DA':_recDique;
+const _recHaySecs=()=>typeof _rcoRender==='function'&&typeof _rtaSecs==='function'&&_rtaSecs(_recSecDique()).length>0;
+const _recSecNueva=()=>_recVista==='seccion'&&!_recPlanoAnt&&_recHaySecs();
 function _recVerPlanoAnt(v){_recPlanoAnt=v;rRecrecimiento();}
 
 function rRecrecimiento(){
@@ -133,7 +135,7 @@ function rRecrecimiento(){
         <button onclick="_recSetVista('corona')" title="Avance de la corona Nv. 4413 → 4416 por dique" style="padding:.3rem .8rem;font-size:.7rem;border:none;border-left:1px solid var(--border);background:transparent;color:#a78bfa;cursor:pointer">👑 Corona 4416</button>
         ${typeof _rtaElementos==='function'?`<button onclick="_recSetVista('talud')" title="Capeo completo del talud, del pie a la corona" style="padding:.3rem .8rem;font-size:.7rem;border:none;border-left:1px solid var(--border);background:transparent;color:#a78bfa;cursor:pointer">🪜 Capeo talud</button>`:''}
       </div>
-      ${esSec&&_recPlanoAnt&&(_recDique==='DA'||_recDique==='CA')?`<button onclick="_recVerPlanoAnt(false)" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #f59e0b;background:rgba(245,158,11,.12);color:#f59e0b;font-size:.7rem;cursor:pointer;font-weight:700">📐 Ver secciones A – D</button>`:''}
+      ${esSec&&_recPlanoAnt&&_recHaySecs()?`<button onclick="_recVerPlanoAnt(false)" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #f59e0b;background:rgba(245,158,11,.12);color:#f59e0b;font-size:.7rem;cursor:pointer;font-weight:700">📐 Ver secciones nuevas</button>`:''}
       <button onclick="rRecrecimiento()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #10b98140;background:rgba(16,185,129,.1);color:#10b981;font-size:.7rem;cursor:pointer">🔄 Actualizar</button>
     </div>
 

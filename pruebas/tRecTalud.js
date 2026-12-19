@@ -52,7 +52,7 @@ es('C-08 es la capa de 0.30 de la corona, sin aviso',C('C-08').z0+' → '+C('C-0
 es('C-13 4415.40 → 4416.00',C('C-13').z0+' → '+C('C-13').z1,'4415.4 → 4416');
 es('materiales: CN enrocado, C-03 relleno común',C('CN-02').mat+' / '+C('C-03').mat,'Enrocado tipo 2 / Relleno común');
 es('las capas se apilan sin huecos',ev("_rtaCapas('DI').every((c,i,a)=>!i||Math.abs(c.z0-a[i-1].z1)<1e-6)"),true);
-es('otro dique sin capeo (DP): lista vacía',ev("_rtaElementos('DP').length"),0);
+es('DP: 14 capas',ev("_rtaElementos('DP').length"),14);
 
 console.log('\n== Lista de capas del DA ==');
 const A=n=>JSON.parse(ev(`JSON.stringify(_rtaCapas('DA').find(c=>c.nombre==='${n}'))`));
@@ -78,8 +78,8 @@ es('las capas se angostan hacia el pie',ev("(e=>e.pts[1][0]-e.pts[0][0])(_rtaEle
 
 console.log('\n== Pantalla (vista talud) ==');
 ev('rRecrecimiento()');await espera();
-es('DP no tiene capeo: entra al primero (DA)',ev('_rcoDique'),'DA');
-es('dos tarjetas (DA y DI)',(pg.innerHTML.match(/_rcoSetDique\('/g)||[]).length,2);
+es('entra al dique elegido (DP)',ev('_rcoDique'),'DP');
+es('tres tarjetas (DA, DI y DP)',(pg.innerHTML.match(/_rcoSetDique\('/g)||[]).length,3);
 es('DA: sección A con 62 capas',(ev("_rtaSvg('DA')").match(/onclick="_rcoElegir\('CAP:/g)||[]).length,62);
 es('DA: cotas de la plataforma',ev("_rtaSvg('DA',{sec:'C'})").replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').includes('4388.25 · CC-03'),true);
 ev("_rcoSetDique('DI')");
