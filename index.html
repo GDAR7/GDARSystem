@@ -21,7 +21,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="css/styles.css?v=9">
+<link rel="stylesheet" href="css/styles.css?v=10">
 </head>
 <body>
 
@@ -97,7 +97,11 @@
 <!-- PERSONAL -->
 <div class="page" id="page-personal">
   <div class="ph"><div class="ph-title" style="color:var(--adm)">Personal / RR.HH.</div><div class="ph-sub">Registro y gestión de trabajadores</div></div>
-  <div class="card">
+  <div style="display:flex;max-width:420px;margin-bottom:.7rem;border-bottom:1px solid var(--border)">
+    <button type="button" class="eq-tab eq-tab-act" id="perVTab0" onclick="_perVer('lista')">👷 Trabajadores</button>
+    <button type="button" class="eq-tab" id="perVTab1" onclick="_perVer('seg')" title="Licencias, EMO e ISEM vencidos y por vencer">📋 Seguimiento <span id="perVNum" style="display:none;color:#fff;border-radius:9px;padding:.05rem .4rem;font-size:.62rem"></span></button>
+  </div>
+  <div class="card" id="perVLista" style="overflow:visible">
     <div class="card-head">
       <span class="card-title">Trabajadores</span>
       <div class="card-head-right">
@@ -113,6 +117,16 @@
         <select id="perFProy" onchange="_perFiltrar()" style="flex:1;min-width:0;max-width:420px;font-size:.72rem;padding:.18rem .35rem;height:24px;border-radius:5px;border:1px solid var(--border);background:var(--panel);color:var(--text)">
           <option value="">— Todos —</option>
         </select>
+        <span style="font-size:.7rem;color:var(--muted2);flex-shrink:0">Documentos:</span>
+        <select id="perFDoc" onchange="_perFiltrar()" style="width:auto;min-width:230px;font-size:.72rem;padding:.18rem .35rem;height:24px;border-radius:5px;border:1px solid var(--border);background:var(--panel);color:var(--text)" title="Filtrar por licencia interna, EMO e ISEM">
+          <option value="">— Todos —</option>
+          <option value="ven">Vencidos</option>
+          <option value="por">Por vencer (30 días)</option>
+          <option value="LIC">Sin licencia interna</option>
+          <option value="EMO">Sin EMO</option>
+          <option value="ISEM">Sin ISEM</option>
+        </select>
+        <span id="perDocBarra"></span>
       </div>
       <!-- Fila 2: Estado + Fechas + Acciones -->
       <div style="display:flex;gap:.35rem;align-items:center">
@@ -133,29 +147,25 @@
         <button id="perBtnQr" onclick="_perToggleQr()" style="font-size:.7rem;padding:.18rem .5rem;height:24px;border-radius:5px;border:1px solid #22d3ee40;background:transparent;color:#22d3ee;cursor:pointer;white-space:nowrap" title="Mostrar/ocultar columna Cód. Fotocheck/QR">🪪 Cód. QR</button>
         <button onclick="_perLimpiarFiltros()" style="font-size:.7rem;padding:.18rem .5rem;height:24px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--muted2);cursor:pointer;white-space:nowrap">✕ Limpiar</button>
         <span id="perContador" style="font-size:.7rem;color:var(--muted2);flex-shrink:0"></span>
-        <button onclick="printPersonalQR()" style="margin-left:auto;font-size:.72rem;padding:.18rem .75rem;height:24px;border-radius:5px;border:1px solid var(--mec);background:transparent;color:var(--mec);cursor:pointer;font-weight:700;white-space:nowrap">🖨 PDF</button>
-        <button onclick="exportPersonalXLSX()" style="font-size:.72rem;padding:.18rem .75rem;height:24px;border-radius:5px;border:none;background:#166534;color:#fff;cursor:pointer;font-weight:700;white-space:nowrap">📊 Exportar Excel</button>
-      </div>
-      <!-- Fila 3: Documentos (licencia interna, EMO, ISEM) · js/personalDocs.js -->
-      <div style="display:flex;gap:.35rem;align-items:center;flex-wrap:wrap">
-        <span style="font-size:.7rem;color:var(--muted2);flex-shrink:0">Documentos:</span>
-        <select id="perFDoc" onchange="_perFiltrar()" style="width:auto;min-width:230px;font-size:.72rem;padding:.18rem .35rem;height:24px;border-radius:5px;border:1px solid var(--border);background:var(--panel);color:var(--text)" title="Filtrar por licencia interna, EMO e ISEM">
-          <option value="">— Todos —</option>
-          <option value="ven">Vencidos</option>
-          <option value="por">Por vencer (30 días)</option>
-          <option value="LIC">Sin licencia interna</option>
-          <option value="EMO">Sin EMO</option>
-          <option value="ISEM">Sin ISEM</option>
-        </select>
-        <span id="perDocBarra" style="display:flex;gap:.35rem;align-items:center"></span>
-        <button onclick="_pdPlantilla()" style="margin-left:auto;font-size:.7rem;padding:.18rem .6rem;height:24px;border-radius:5px;border:1px solid #22d3ee;background:transparent;color:#22d3ee;cursor:pointer;font-weight:700;white-space:nowrap" title="Descarga a los trabajadores de la lista con lo que ya tienen, para completar en Excel">📄 Plantilla Excel</button>
-        <button onclick="_pdImportar()" style="font-size:.7rem;padding:.18rem .6rem;height:24px;border-radius:5px;border:1px solid #10b981;background:transparent;color:#10b981;cursor:pointer;font-weight:700;white-space:nowrap" title="Sube el Excel completado; ubica a cada trabajador por su DNI">📥 Importar documentos</button>
+        <span style="position:relative;margin-left:auto"><button type="button" class="per-menu-b" onclick="_perMenu('perMExp',event)" aria-haspopup="menu" aria-expanded="false">⬇ Exportar ▾</button><span id="perMExp" class="per-menu" role="menu" hidden><button type="button" role="menuitem" onclick="printPersonalQR()">🖨 PDF</button><button type="button" role="menuitem" onclick="exportPersonalXLSX()">📊 Excel</button></span></span>
+        <span style="position:relative;"><button type="button" class="per-menu-b" onclick="_perMenu('perMOpc',event)" aria-haspopup="menu" aria-expanded="false" title="Opciones" aria-label="Opciones">⚙️</button><span id="perMOpc" class="per-menu" role="menu" hidden><button type="button" role="menuitem" onclick="_pdPlantilla()" title="Descarga a los trabajadores de la lista con lo que ya tienen, para completar en Excel">📄 Plantilla Excel</button><button type="button" role="menuitem" onclick="_pdImportar()" title="Sube el Excel completado; ubica a cada trabajador por su DNI">📥 Importar documentos</button></span></span>
       </div>
     </div>
     <div class="card-body"><div class="tbl-wrap"><table>
       <thead><tr><th>DNI</th><th>Apellidos y Nombres</th><th>Cargo</th><th>Categoría</th><th>Proyecto</th><th>Procedencia</th><th>Tipo</th><th>Guardia</th><th>F. Ingreso</th><th>Estado</th><th>Documentos</th><th id="thPerQr" style="display:none;color:#22d3ee">Cód. Fotocheck/QR</th><th>Notas</th><th></th></tr></thead>
       <tbody id="tbPersonal"></tbody>
     </table></div></div>
+  </div>
+  <!-- SEGUIMIENTO de licencias, EMO e ISEM · js/personalSeg.js -->
+  <div class="card" id="perVSeg" style="display:none;overflow:visible">
+    <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;padding:.5rem .8rem;border-bottom:1px solid var(--border);background:var(--panel2)">
+      <input placeholder="🔍 Buscar trabajador, DNI, cargo o equipo" aria-label="Buscar" oninput="_psPon('busq',this.value)" style="width:270px;font-size:.72rem;padding:.18rem .35rem;height:24px;border-radius:5px;border:1px solid var(--border);background:var(--panel);color:var(--text)">
+      <select aria-label="Tipo de documento" onchange="_psPon('tipo',this.value)" style="width:auto;font-size:.72rem;padding:.18rem .35rem;height:24px;border-radius:5px;border:1px solid var(--border);background:var(--panel);color:var(--text)"><option value="">— Todos los documentos —</option><option value="LIC">Licencia interna</option><option value="EMO">EMO</option><option value="ISEM">ISEM</option></select>
+      <select id="psProy" aria-label="Proyecto" onchange="_psPon('proy',this.value)" style="width:auto;font-size:.72rem;padding:.18rem .35rem;height:24px;border-radius:5px;border:1px solid var(--border);background:var(--panel);color:var(--text)"><option value="">— Todos los proyectos —</option></select>
+      <span style="position:relative;margin-left:auto"><button type="button" class="per-menu-b" onclick="_perMenu('psMExp',event)" aria-haspopup="menu" aria-expanded="false">⬇ Exportar ▾</button><span id="psMExp" class="per-menu" role="menu" hidden><button type="button" role="menuitem" onclick="_psPdf()">🖨 PDF</button><button type="button" role="menuitem" onclick="_psExcel()">📊 Excel</button></span></span>
+      <span style="position:relative;"><button type="button" class="per-menu-b" onclick="_perMenu('psMOpc',event)" aria-haspopup="menu" aria-expanded="false" title="Opciones" aria-label="Opciones">⚙️</button><span id="psMOpc" class="per-menu" role="menu" hidden><button type="button" role="menuitem" onclick="_pdPlantilla()" title="Descarga a los trabajadores de la lista con lo que ya tienen, para completar en Excel">📄 Plantilla Excel</button><button type="button" role="menuitem" onclick="_pdImportar()" title="Sube el Excel completado; ubica a cada trabajador por su DNI">📥 Importar documentos</button></span></span>
+    </div>
+    <div class="card-body"><div id="psKpis" style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:.8rem"></div><div id="psCuerpo"></div></div>
   </div>
 </div>
 
@@ -3445,8 +3455,9 @@
 <script src="js/empresa.js?v=15"></script>
 <script src="js/config.js?v=61"></script>
 <script src="js/utils.js?v=45"></script>
-<script src="js/personal.js?v=35"></script>
-<script src="js/personalDocs.js?v=1"></script>
+<script src="js/personal.js?v=36"></script>
+<script src="js/personalDocs.js?v=2"></script>
+<script src="js/personalSeg.js?v=1"></script>
 <script src="js/asistenciaCargo.js?v=10"></script>
 <script src="js/rosterTransporte.js?v=3"></script>
 <script src="js/planilla.js?v=29"></script>

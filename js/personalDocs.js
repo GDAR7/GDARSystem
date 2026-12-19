@@ -8,6 +8,8 @@
 
 const _PD_AVISO=30;   // días antes de caducar en que pasa a "Por vencer"
 const _PD_TIPOS={LIC:{l:'Licencia interna',c:'#3b82f6'},EMO:{l:'EMO',c:'#10b981'},ISEM:{l:'ISEM',c:'#f59e0b'}};
+// Categorías de la licencia de conducir (MTC). Para agregar una, escríbala aquí.
+const _PD_CATS=['A-I','A-IIa','A-IIb','A-IIIa','A-IIIb','A-IIIc','B-I','B-IIa','B-IIb','B-IIc'];
 const _PD_EST={
   ven:{l:'Vencido',c:'#ef4444',i:'🔴'}, por:{l:'Por vencer',c:'#f59e0b',i:'🟡'}, ok:{l:'Vigente',c:'#10b981',i:'🟢'},
   sf:{l:'Sin fecha de caducidad',c:'#a78bfa',i:'🟣'}, no:{l:'Sin dato',c:'#64748b',i:'⚪'}};
@@ -24,6 +26,30 @@ const _pdDMY=f=>f?String(f).slice(0,10).split('-').reverse().join('/'):'—';
 const _pdNorm=s=>String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
 const _pdRO=()=>typeof isModuleReadOnly==='function'&&isModuleReadOnly('personal');
 const _pdSql='Falta ejecutar sql/personal_docs.sql en Supabase y volver a cargar la página';
+
+// ── Equipos para elegir: los subtipos del módulo Equipos, por línea ───────────
+function _pdEquipos(){
+  const G={};
+  ((typeof DB!=='undefined'&&DB.equipos)||[]).forEach(e=>{const s=String(e.sub||'').trim();
+    if(!s||/^(desmovilizado|terceros|otros?|eq ec)/i.test(s))return;   // no son un equipo
+    (G[e.tipo||'Otros']=G[e.tipo||'Otros']||new Set()).add(s);});
+  const O=['Línea Amarilla','Línea Blanca','Vehículo Menor','Equipos Menores'], pos=t=>{const i=O.indexOf(t);return i<0?9:i;};
+  return Object.keys(G).sort((a,b)=>pos(a)-pos(b)).map(t=>({t,L:[...G[t]].sort((a,b)=>a.localeCompare(b))}));
+}
+// Nombre del Excel → equipo de la lista: igual, o el único que aparece en el texto
+// ("OP. VOLQUETE" → Volquete). null = ninguno o más de uno.
+function _pdEquipo(v){
+  const T=[...new Set(_pdEquipos().flatMap(g=>g.L))], n=_pdNorm(v);if(!n||!T.length)return v;
+  const igual=T.find(x=>_pdNorm(x)===n);if(igual)return igual;
+  const C=T.filter(x=>n.includes(_pdNorm(x)));return C.length===1?C[0]:null;
+}
+const _pdCatK=s=>_pdNorm(s).replace(/[^a-z0-9]/g,'').replace(/[123]/g,d=>'i'.repeat(+d));   // "A3c" = A-IIIc
+const _pdCategoria=v=>_PD_CATS.find(x=>_pdCatK(x)===_pdCatK(v))||null;
+// Opciones de una lista; un valor guardado que ya no esté en ella se conserva
+function _pdOpc(v,grupos,vacio){
+  const o=x=>`<option value="${_pdH(x)}"${x===v?' selected':''}>${_pdH(x)}</option>`, hay=grupos.some(g=>g.L.includes(v));
+  return`<option value="">${vacio}</option>`+(v&&!hay?o(v):'')+grupos.map(g=>g.t?`<optgroup label="${_pdH(g.t)}">${g.L.map(o).join('')}</optgroup>`:g.L.map(o).join('')).join('');
+}
 
 // ── Lectura ──────────────────────────────────────────────────────────────────
 function _pdCargar(otraVez){
@@ -56,7 +82,7 @@ function _pdEstado(x){
 function _pdPeor(L){const S=L.map(_pdEstado);return['ven','por','sf','ok'].find(k=>S.includes(k))||'no';}
 function _pdTxt(x){
   const d=x.caducidad?_pdDias(x.caducidad):null;
-  return(x.tipo==='LIC'?(x.licencia||'Licencia')+' · ':'')+'emisión '+_pdDMY(x.emision)+' · caduca '+_pdDMY(x.caducidad)
+  return(x.tipo==='LIC'?(x.licencia||'Licencia')+(x.categoria?' '+x.categoria:'')+' · ':'')+'emisión '+_pdDMY(x.emision)+' · caduca '+_pdDMY(x.caducidad)
     +(d==null?'':d<0?' (vencido hace '+-d+' día'+(d===-1?'':'s')+')':d<=_PD_AVISO?' (vence '+(d?'en '+d+' día'+(d===1?'':'s'):'hoy')+')':'')
     +(x.restricciones?' · Restricciones: '+x.restricciones:'');
 }
@@ -80,17 +106,13 @@ function _pdPasa(p,f,est){
 function _pdBarra(){
   const b=document.getElementById('perDocBarra');if(!b)return;
   if(_pdFalta||_pdError||!_pdDatos){b.innerHTML=`<span style="font-size:.68rem;color:${_pdFalta||_pdError?'#f87171':'var(--muted2)'}">${_pdFalta?'⚠ '+_pdSql:_pdError?'⚠ No se pudieron leer los documentos. <a href="#" onclick="_pdRefrescar();return false" style="color:#60a5fa">Reintentar</a>':'Leyendo documentos…'}</span>`;return;}
-  const act=DB.personal.filter(p=>p.est!=='Inactivo'), n=k=>act.filter(p=>_pdPasa(p,k,'')).length;
-  const chip=(k,c,t)=>{const on=((document.getElementById('perFDoc')||{}).value||'')===k;
-    return`<button onclick="_pdFiltro('${k}')" style="font-size:.68rem;padding:.15rem .5rem;height:24px;border-radius:5px;border:1px solid ${c};background:${on?c+'33':'transparent'};color:${c};cursor:pointer;font-weight:700;white-space:nowrap">${t} ${n(k)}</button>`;};
-  b.innerHTML=chip('ven','#ef4444','🔴 Vencidos')+chip('por','#f59e0b','🟡 Por vencer ('+_PD_AVISO+' días)');
+  b.innerHTML='';
 }
-function _pdFiltro(k){const s=document.getElementById('perFDoc');if(s){s.value=s.value===k?'':k;_perFiltrar();}}
 async function _pdRefrescar(){await _pdCargar(true);_pdBarra();_perFiltrar();}
 
 // ── Pestaña ③ de la ficha ────────────────────────────────────────────────────
-const _pdCopia=x=>({id:x.id,licencia:x.licencia||'',emision:x.emision||'',caducidad:x.caducidad||'',restricciones:x.restricciones||''});
-const _pdVacio=()=>({licencia:'',emision:'',caducidad:'',restricciones:''});
+const _pdCopia=x=>({id:x.id,licencia:x.licencia||'',categoria:x.categoria||'',emision:x.emision||'',caducidad:x.caducidad||'',restricciones:x.restricciones||''});
+const _pdVacio=()=>({licencia:'',categoria:'',emision:'',caducidad:'',restricciones:''});
 async function _pdAbrir(pid){
   _pdForm=null;const quien=_pdAbrir.turno=(_pdAbrir.turno||0)+1;
   _pdPintar();
@@ -107,17 +129,17 @@ function _pdPintar(){
   const F=_pdForm, caja=(t,extra,cuerpo)=>`<div style="grid-column:1/-1;border:1.5px solid ${_PD_TIPOS[t].c};border-radius:9px;padding:.6rem .75rem">
       <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.45rem"><b style="color:${_PD_TIPOS[t].c};font-size:.76rem">${t==='LIC'?'🪪 Licencia interna':t==='EMO'?'🩺 EMO · examen médico ocupacional':'⛑️ ISEM'}</b>${extra}</div>${cuerpo}</div>`;
   const pill=(x,ruta)=>`<span id="pdPill_${ruta}">${_pdPill(x)}</span>`;
-  const campo=(l,ruta,k,v,tipo,ph,lista)=>`<div class="fg"><label>${l}</label><input ${tipo?`type="${tipo}"`:'maxlength="200"'} value="${_pdH(v)}" ${lista?`list="${lista}"`:''} placeholder="${ph||''}" onchange="_pdCambia('${ruta}','${k}',this.value)"></div>`;
+  const campo=(l,ruta,k,v,tipo,ph)=>`<div class="fg"><label>${l}</label><input ${tipo?`type="${tipo}"`:'maxlength="200"'} value="${_pdH(v)}" placeholder="${ph||''}" onchange="_pdCambia('${ruta}','${k}',this.value)"></div>`;
   const par=(ruta,x,ini)=>campo(ini,ruta,'emision',x.emision,'date')+campo('Fecha de caducidad',ruta,'caducidad',x.caducidad,'date');
   const G='display:grid;grid-template-columns:1fr 1fr;gap:.55rem';
-  const conocidas=[...new Set((_pdDatos||[]).filter(x=>x.tipo==='LIC'&&x.licencia).map(x=>x.licencia))].sort();
+  const elige=(l,ruta,k,v,grupos,vacio)=>`<div class="fg"><label>${l}</label><select onchange="_pdCambia('${ruta}','${k}',this.value)">${_pdOpc(v,grupos,vacio)}</select></div>`, EQ=_pdEquipos();
   c.innerHTML=caja('LIC',`<button type="button" onclick="_pdAgregar()" style="margin-left:auto;font-size:.68rem;padding:.2rem .6rem;border-radius:6px;border:1px solid #3b82f6;background:rgba(59,130,246,.15);color:#60a5fa;cursor:pointer;font-weight:700">＋ Agregar licencia</button>`,
       (F.lic.length?F.lic.map((x,i)=>`<div style="${G};${i?'border-top:1px dashed var(--border);padding-top:.55rem;margin-top:.55rem':''}">
         <div style="grid-column:1/-1;display:flex;align-items:center;gap:.4rem;font-size:.66rem;color:var(--muted2)"><b>Licencia ${i+1}</b> ${pill(x,'lic.'+i)}<button type="button" onclick="_pdQuitar(${i})" title="Quitar esta licencia" style="margin-left:auto;background:transparent;border:1px solid #ef444466;border-radius:5px;color:#f87171;cursor:pointer;font-size:.7rem;padding:.1rem .4rem">🗑</button></div>
-        <div style="grid-column:1/-1">${campo('Licencia','lic.'+i,'licencia',x.licencia,'','Equipo, categoría o número. Ej: Volquete','pdLicLista')}</div>
+        ${elige('Equipo','lic.'+i,'licencia',x.licencia,EQ,EQ.length?'— Elegir equipo —':'— No hay equipos registrados —')}${elige('Categoría','lic.'+i,'categoria',x.categoria,[{L:_PD_CATS}],'— Sin categoría —')}
         ${par('lic.'+i,x,'Fecha de emisión')}
         <div style="grid-column:1/-1">${campo('Restricciones','lic.'+i,'restricciones',x.restricciones,'','Ej: Uso de lentes · solo turno día')}</div></div>`).join('')
-      :'<div style="font-size:.7rem;color:var(--muted2)">Sin licencia interna. Déjelo así si no conduce ni opera equipos.</div>')+`<datalist id="pdLicLista">${conocidas.map(x=>`<option value="${_pdH(x)}">`).join('')}</datalist>`)
+      :'<div style="font-size:.7rem;color:var(--muted2)">Sin licencia interna. Déjelo así si no conduce ni opera equipos.</div>'))
     +caja('EMO',pill(F.EMO,'EMO'),`<div style="${G}">${par('EMO',F.EMO,'Fecha del EMO')}</div>`)
     +caja('ISEM',pill(F.ISEM,'ISEM'),`<div style="${G}">${par('ISEM',F.ISEM,'Fecha del ISEM')}</div>`);
 }
@@ -127,10 +149,10 @@ function _pdCambia(ruta,k,v){const x=_pdRuta(ruta);if(!x)return;x[k]=String(v||'
 function _pdAgregar(){_pdForm.lic.push(_pdVacio());_pdPintar();}
 function _pdQuitar(i){const x=_pdForm.lic.splice(i,1)[0];if(x&&x.id)_pdForm.borrar.push(x.id);_pdPintar();}
 
-const _pdTiene=x=>!!(x.licencia||x.emision||x.caducidad||x.restricciones);
+const _pdTiene=x=>!!(x.licencia||x.categoria||x.emision||x.caducidad||x.restricciones);
 // Qué falta corregir en un documento (null = está bien)
 function _pdMal(t,x){
-  if(t==='LIC'&&!x.licencia)return'escriba la licencia';
+  if(t==='LIC'&&!x.licencia)return'elija el equipo';
   if([x.emision,x.caducidad].some(f=>f&&!/^20\d\d-/.test(f)))return'revise el año de las fechas';
   if(x.emision&&x.caducidad&&x.caducidad<x.emision)return'la caducidad no puede ser antes de la emisión';
   return null;
@@ -142,9 +164,10 @@ function _pdRevisar(){
   for(const t of['EMO','ISEM'])if(_pdTiene(_pdForm[t])){const m=_pdMal(t,_pdForm[t]);if(m)return t+': '+m;}
   return null;
 }
-const _pdFila=(pid,t,x)=>({personal_id:+pid,tipo:t,licencia:t==='LIC'?x.licencia||null:null,emision:x.emision||null,caducidad:x.caducidad||null,
+// La categoría vacía solo se envía si la columna existe (SQL de la primera versión)
+const _pdFila=(pid,t,x)=>({...(t==='LIC'&&(x.categoria||(_pdDatos||[]).some(y=>'categoria' in y))?{categoria:x.categoria||null}:{}),personal_id:+pid,tipo:t,licencia:t==='LIC'?x.licencia||null:null,emision:x.emision||null,caducidad:x.caducidad||null,
   restricciones:t==='LIC'?x.restricciones||null:null,por:(typeof CU!=='undefined'&&CU&&(CU.nombre||CU.codigo))||null,en:new Date().toISOString()});
-const _pdIgual=(a,b)=>['licencia','emision','caducidad','restricciones'].every(k=>(a[k]||null)===(b[k]||null));
+const _pdIgual=(a,b)=>['licencia','categoria','emision','caducidad','restricciones'].every(k=>(a[k]||null)===(b[k]||null));
 // Lo llama gPersonal después de guardar la ficha. Solo escribe lo que cambió.
 async function _pdGuardar(pid){
   const F=_pdForm;_pdForm=null;if(!F)return;
@@ -170,21 +193,25 @@ async function _pdEscribir(nuevas,cambian,borrar){
 }
 
 // ── Excel ────────────────────────────────────────────────────────────────────
-const _PD_CAB=['DNI','APELLIDOS Y NOMBRES','CARGO','LICENCIA INTERNA','LICENCIA EMISIÓN','LICENCIA CADUCIDAD','RESTRICCIONES','EMO FECHA','EMO CADUCIDAD','ISEM FECHA','ISEM CADUCIDAD'];
+const _PD_CAB=['DNI','APELLIDOS Y NOMBRES','CARGO','LICENCIA INTERNA (EQUIPO)','CATEGORÍA DE LICENCIA','LICENCIA EMISIÓN','LICENCIA CADUCIDAD','RESTRICCIONES','EMO FECHA','EMO CADUCIDAD','ISEM FECHA','ISEM CADUCIDAD'];
 // Descarga a los trabajadores de la lista con lo que ya tienen: se completa y se
 // vuelve a subir. Una fila por licencia; quien no tiene sale con una sola fila.
 function _pdPlantilla(){
   if(!_pdDatos){toast(_pdFalta?_pdSql:'Todavía se están leyendo los documentos',true);return;}
   const P=_perFiltered.length?_perFiltered:DB.personal, A=[_PD_CAB];
   P.forEach(p=>{const e=_pdDe(p.id,'EMO')[0]||{}, s=_pdDe(p.id,'ISEM')[0]||{}, L=_pdDe(p.id,'LIC'), f=x=>x?_pdDMY(x):'';
-    (L.length?L:[{}]).forEach((l,i)=>A.push([p.dni||'',(p.ape||'')+', '+(p.nom||''),p.cargo||'',l.licencia||'',f(l.emision),f(l.caducidad),l.restricciones||'',
+    (L.length?L:[{}]).forEach((l,i)=>A.push([p.dni||'',(p.ape||'')+', '+(p.nom||''),p.cargo||'',l.licencia||'',l.categoria||'',f(l.emision),f(l.caducidad),l.restricciones||'',
       ...(i?['','','','']:[f(e.emision),f(e.caducidad),f(s.emision),f(s.caducidad)])]));});
   const ws=XLSX.utils.aoa_to_sheet(A), R=XLSX.utils.decode_range(ws['!ref']);
-  ws['!cols']=[10,34,24,24,17,19,28,13,15,13,15].map(w=>({wch:w}));
+  ws['!cols']=[10,34,24,27,24,17,19,28,13,15,13,15].map(w=>({wch:w}));
   for(let c=0;c<=R.e.c;c++){const x=ws[XLSX.utils.encode_cell({r:0,c})];if(x)x.s={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1E3A5F'}},alignment:{horizontal:'center'}};}
   // DNI y fechas como texto: no se pierde el cero inicial ni se cambia día por mes
-  for(let r=1;r<=R.e.r;r++)for(const c of[0,4,5,7,8,9,10]){const k=XLSX.utils.encode_cell({r,c});ws[k]={t:'s',v:ws[k]?String(ws[k].v):'',z:'@'};}
+  for(let r=1;r<=R.e.r;r++)for(const c of[0,5,6,8,9,10,11]){const k=XLSX.utils.encode_cell({r,c});ws[k]={t:'s',v:ws[k]?String(ws[k].v):'',z:'@'};}
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Documentos');
+  // Segunda hoja: los nombres que se pueden usar
+  const E=_pdEquipos().flatMap(g=>g.L.map(x=>[x,g.t])), LI=[['EQUIPO','LÍNEA','','CATEGORÍA']];
+  for(let i=0;i<Math.max(E.length,_PD_CATS.length);i++)LI.push([...(E[i]||['','']),'',_PD_CATS[i]||'']);
+  const wl=XLSX.utils.aoa_to_sheet(LI);wl['!cols']=[28,18,4,14].map(w=>({wch:w}));XLSX.utils.book_append_sheet(wb,wl,'Listas');
   XLSX.writeFile(wb,'Documentos_personal_'+today().replace(/-/g,'')+'.xlsx');
   toast('Plantilla con '+P.length+' trabajadores: complétela y súbala con Importar');
 }
@@ -209,11 +236,12 @@ function _pdCabecera(R){
     n.forEach((x,j)=>{if(!x||j===dni)return;
       if(/\bemo\b|examen medico/.test(x))pon(cad.test(x)?'emoF':'emoI',j);
       else if(/\bisem\b/.test(x))pon(cad.test(x)?'isemF':'isemI',j);
+      else if(/categ/.test(x)){if(c.cat==null||/licenc/.test(x)){c.cat=j;c.catLic=/licenc/.test(x);}}
       else if(/restric/.test(x))pon('restr',j);
       else if(cad.test(x))pon('licF',j);
       else if(/emision|emitid/.test(x))pon('licI',j);
-      else if(/licencia/.test(x))pon('lic',j);});
-    if(Object.keys(c).length>1)return{fila:i,c};
+      else if(/licencia|^equipo/.test(x))pon('lic',j);});
+    if(['lic','emoI','emoF','isemI','isemF'].some(k=>c[k]!=null))return{fila:i,c};
   }
   return null;
 }
@@ -227,7 +255,8 @@ function _pdInterpretar(R){
   R.slice(H.fila+1).forEach((r,k)=>{
     const dni=dniDe(r[c.dni]);if(!dni)return;
     const t=j=>j==null?'':String(r[j]==null?'':r[j]).replace(/\s+/g,' ').trim(), n=H.fila+2+k;
-    const D=[['LIC',{licencia:/^(-+|—|no aplica|n\/a)$/i.test(t(c.lic))?'':t(c.lic),emision:c.licI==null?'':_pdFecha(r[c.licI]),caducidad:c.licF==null?'':_pdFecha(r[c.licF]),restricciones:t(c.restr)}],
+    const sin=v=>/^(-+|—|no aplica|n\/a)$/i.test(v)?'':v, cat=sin(t(c.cat)), catOk=cat?_pdCategoria(cat):'';
+    const D=[['LIC',{licencia:sin(t(c.lic)),categoria:catOk||'',emision:c.licI==null?'':_pdFecha(r[c.licI]),caducidad:c.licF==null?'':_pdFecha(r[c.licF]),restricciones:t(c.restr)}],
       ['EMO',{emision:c.emoI==null?'':_pdFecha(r[c.emoI]),caducidad:c.emoF==null?'':_pdFecha(r[c.emoF])}],
       ['ISEM',{emision:c.isemI==null?'':_pdFecha(r[c.isemI]),caducidad:c.isemF==null?'':_pdFecha(r[c.isemF])}]].filter(([,x])=>x.emision===null||x.caducidad===null||_pdTiene(x));
     if(!D.length)return;
@@ -236,10 +265,15 @@ function _pdInterpretar(R){
     D.forEach(([tipo,x])=>{
       const quien=p.ape+', '+p.nom, mal=m=>malas.push({n,dni,quien,m:_PD_TIPOS[tipo].l+': '+m});
       if(x.emision===null||x.caducidad===null)return mal('fecha que no se entiende');
+      if(tipo==='LIC'){
+        if(cat&&!catOk&&c.catLic)return mal('la categoría «'+cat+'» no está en la lista');
+        const e=_pdEquipo(x.licencia);if(e===null)return mal('«'+x.licencia+'» no corresponde a un solo equipo de la lista de GDAR');
+        x.licencia=e;
+      }
       const clave=p.id+'|'+tipo+'|'+(tipo==='LIC'?_pdNorm(x.licencia):'');
       // Misma licencia (por su nombre), o el único EMO / ISEM de la persona
       const a=_pdDe(p.id,tipo).find(y=>tipo!=='LIC'||_pdNorm(y.licencia)===_pdNorm(x.licencia));
-      const y={licencia:x.licencia||a&&a.licencia||'',emision:x.emision||a&&a.emision||'',caducidad:x.caducidad||a&&a.caducidad||'',restricciones:x.restricciones||a&&a.restricciones||''};
+      const y={licencia:x.licencia||a&&a.licencia||'',categoria:x.categoria||a&&a.categoria||'',emision:x.emision||a&&a.emision||'',caducidad:x.caducidad||a&&a.caducidad||'',restricciones:x.restricciones||a&&a.restricciones||''};
       const m=_pdMal(tipo,y);if(m)return mal(m);
       const f=_pdFila(p.id,tipo,y);
       if(vistos[clave]){if(!_pdIgual(vistos[clave],f))mal('repetido en el archivo con otros datos: se usa la primera fila');return;}

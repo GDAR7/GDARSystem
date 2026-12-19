@@ -102,6 +102,7 @@ function _perFiltrar(){
   const contador=document.getElementById('perContador');
   if(contador)contador.textContent=`${_perFiltered.length} de ${DB.personal.length}`;
   const hd=typeof _pdCargar==='function';if(hd)_pdBarra();
+  if(typeof _psPintar==='function')_psPintar();   // pestaña Seguimiento
   document.getElementById('tbPersonal').innerHTML=_perFiltered.map(p=>{
     const proy=p.proy?DB.proyectos.find(x=>x.codigo===p.proy):null;
     return`<tr>
@@ -173,7 +174,7 @@ function printPersonalQR(){
 function _perDocsXls(p){
   const L=_pdDe(p.id,'LIC'), col=X=>({ven:'b91c1c',por:'b45309',ok:'166534'})[_pdPeor(X)]||'475569';
   const cad=t=>{const X=_pdDe(p.id,t);return[X.length?_pdDMY(X[0].caducidad):'',col(X)];};
-  return[[L.map(x=>x.licencia+' (caduca '+_pdDMY(x.caducidad)+')').join('\n'),col(L)],[L.filter(x=>x.restricciones).map(x=>(L.length>1?x.licencia+': ':'')+x.restricciones).join('\n'),'475569'],cad('EMO'),cad('ISEM')];
+  return[[L.map(x=>x.licencia+(x.categoria?' '+x.categoria:'')+' (caduca '+_pdDMY(x.caducidad)+')').join('\n'),col(L)],[L.filter(x=>x.restricciones).map(x=>(L.length>1?x.licencia+': ':'')+x.restricciones).join('\n'),'475569'],cad('EMO'),cad('ISEM')];
 }
 function exportPersonalXLSX(){
   const datos=_perFiltered.length?_perFiltered:DB.personal;

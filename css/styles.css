@@ -248,6 +248,13 @@ select option{background:var(--panel2);}
 /* ── EQ TABS ── */
 .eq-tab{flex:1;padding:.5rem .4rem;font-size:.72rem;font-weight:600;letter-spacing:.04em;background:none;border:none;border-bottom:2px solid transparent;color:var(--muted2);cursor:pointer;transition:color .15s,border-color .15s;}
 .eq-tab:hover{color:var(--mec);}
+/* Menús Exportar y Opciones de Personal */
+.per-menu-b{font:inherit;font-size:.72rem;font-weight:700;padding:.18rem .7rem;height:24px;border-radius:5px;border:1px solid var(--border);background:var(--panel);color:var(--text);cursor:pointer;white-space:nowrap;}
+.per-menu-b:hover,.per-menu-b[aria-expanded="true"]{border-color:var(--adm);}
+.per-menu{position:absolute;right:0;top:28px;z-index:40;min-width:190px;background:var(--panel);border:1px solid var(--border);border-radius:8px;box-shadow:0 10px 28px #00000080;padding:.25rem;}
+.per-menu[hidden]{display:none;}
+.per-menu button{display:block;width:100%;text-align:left;font:inherit;font-size:.76rem;padding:.45rem .6rem;border:none;border-radius:5px;background:none;color:var(--text);cursor:pointer;white-space:nowrap;}
+.per-menu button:hover,.per-menu button:focus-visible{background:var(--panel2);}
 .eq-tab-act{color:var(--mec)!important;border-bottom:2px solid var(--mec)!important;}
 .eq-sec{grid-column:1/-1;background:var(--mec);color:#fff;font-size:.75rem;font-weight:700;padding:.3rem .75rem;border-radius:4px;margin-bottom:.1rem;letter-spacing:.05em;}
 .b-pink{background:#ec489914;color:#ec4899;border:1px solid #ec489930;}
