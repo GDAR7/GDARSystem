@@ -136,9 +136,24 @@
         <button onclick="printPersonalQR()" style="margin-left:auto;font-size:.72rem;padding:.18rem .75rem;height:24px;border-radius:5px;border:1px solid var(--mec);background:transparent;color:var(--mec);cursor:pointer;font-weight:700;white-space:nowrap">🖨 PDF</button>
         <button onclick="exportPersonalXLSX()" style="font-size:.72rem;padding:.18rem .75rem;height:24px;border-radius:5px;border:none;background:#166534;color:#fff;cursor:pointer;font-weight:700;white-space:nowrap">📊 Exportar Excel</button>
       </div>
+      <!-- Fila 3: Documentos (licencia interna, EMO, ISEM) · js/personalDocs.js -->
+      <div style="display:flex;gap:.35rem;align-items:center;flex-wrap:wrap">
+        <span style="font-size:.7rem;color:var(--muted2);flex-shrink:0">Documentos:</span>
+        <select id="perFDoc" onchange="_perFiltrar()" style="width:auto;min-width:230px;font-size:.72rem;padding:.18rem .35rem;height:24px;border-radius:5px;border:1px solid var(--border);background:var(--panel);color:var(--text)" title="Filtrar por licencia interna, EMO e ISEM">
+          <option value="">— Todos —</option>
+          <option value="ven">Vencidos</option>
+          <option value="por">Por vencer (30 días)</option>
+          <option value="LIC">Sin licencia interna</option>
+          <option value="EMO">Sin EMO</option>
+          <option value="ISEM">Sin ISEM</option>
+        </select>
+        <span id="perDocBarra" style="display:flex;gap:.35rem;align-items:center"></span>
+        <button onclick="_pdPlantilla()" style="margin-left:auto;font-size:.7rem;padding:.18rem .6rem;height:24px;border-radius:5px;border:1px solid #22d3ee;background:transparent;color:#22d3ee;cursor:pointer;font-weight:700;white-space:nowrap" title="Descarga a los trabajadores de la lista con lo que ya tienen, para completar en Excel">📄 Plantilla Excel</button>
+        <button onclick="_pdImportar()" style="font-size:.7rem;padding:.18rem .6rem;height:24px;border-radius:5px;border:1px solid #10b981;background:transparent;color:#10b981;cursor:pointer;font-weight:700;white-space:nowrap" title="Sube el Excel completado; ubica a cada trabajador por su DNI">📥 Importar documentos</button>
+      </div>
     </div>
     <div class="card-body"><div class="tbl-wrap"><table>
-      <thead><tr><th>DNI</th><th>Apellidos y Nombres</th><th>Cargo</th><th>Categoría</th><th>Proyecto</th><th>Procedencia</th><th>Tipo</th><th>Guardia</th><th>F. Ingreso</th><th>Estado</th><th id="thPerQr" style="display:none;color:#22d3ee">Cód. Fotocheck/QR</th><th>Notas</th><th></th></tr></thead>
+      <thead><tr><th>DNI</th><th>Apellidos y Nombres</th><th>Cargo</th><th>Categoría</th><th>Proyecto</th><th>Procedencia</th><th>Tipo</th><th>Guardia</th><th>F. Ingreso</th><th>Estado</th><th>Documentos</th><th id="thPerQr" style="display:none;color:#22d3ee">Cód. Fotocheck/QR</th><th>Notas</th><th></th></tr></thead>
       <tbody id="tbPersonal"></tbody>
     </table></div></div>
   </div>
@@ -2033,6 +2048,7 @@
   <div style="display:flex;border-bottom:1px solid var(--border);padding:0 1rem;gap:0">
     <button class="eq-tab eq-tab-act" id="perTab0" onclick="perGoTab(0)">① Datos</button>
     <button class="eq-tab" id="perTab1" onclick="perGoTab(1)">② Planilla</button>
+    <button class="eq-tab" id="perTab2" onclick="perGoTab(2)">③ Documentos</button>
   </div>
   <div class="mb">
     <div id="perP0" class="fg-grid">
@@ -2062,11 +2078,13 @@
       <div class="fg" style="grid-column:1/-1"><label>N° Cuenta</label><input id="wCuenta" placeholder="Ej: 00110104840200456451"></div>
       <div class="fg"><label>Movilidad S/</label><input id="wMovilidad" type="number" placeholder="0" value="0"></div>
     </div>
+    <!-- ③ Documentos: lo dibuja js/personalDocs.js -->
+    <div id="perP2" class="fg-grid" style="display:none"></div>
   </div>
   <div class="mf">
     <button class="btn btn-out" onclick="closeM('mPersonal')">Cancelar</button>
-    <button id="perBPrev" class="btn btn-out" style="display:none" onclick="perGoTab(0)">◀ Anterior</button>
-    <button id="perBNext" class="btn btn-out" onclick="perGoTab(1)">Siguiente ▶</button>
+    <button id="perBPrev" class="btn btn-out" style="display:none" onclick="perGoTab(_perTab-1)">◀ Anterior</button>
+    <button id="perBNext" class="btn btn-out" onclick="perGoTab(_perTab+1)">Siguiente ▶</button>
     <button id="perBSave" class="btn btn-a" style="--ba:var(--adm);display:none" onclick="gPersonal()">Guardar</button>
   </div>
 </div></div>
@@ -3427,7 +3445,8 @@
 <script src="js/empresa.js?v=15"></script>
 <script src="js/config.js?v=61"></script>
 <script src="js/utils.js?v=45"></script>
-<script src="js/personal.js?v=34"></script>
+<script src="js/personal.js?v=35"></script>
+<script src="js/personalDocs.js?v=1"></script>
 <script src="js/asistenciaCargo.js?v=10"></script>
 <script src="js/rosterTransporte.js?v=3"></script>
 <script src="js/planilla.js?v=29"></script>

@@ -58,6 +58,8 @@ function rPersonal(){
     });
   }
   _perFiltrar();
+  // Licencias, EMO e ISEM (js/personalDocs.js): llegan aparte y repintan la lista
+  if(typeof _pdCargar==='function'&&!_pdDatos)_pdCargar().then(_perFiltrar);
 }
 
 let _perShowQr=localStorage.getItem('_perShowQr')==='1';
@@ -73,6 +75,7 @@ function _perGetFiltros(){
     desde:(document.getElementById('perFDesde')||{}).value||'',
     hasta:(document.getElementById('perFHasta')||{}).value||'',
     qr:(document.getElementById('perFQr')||{}).value||'',
+    doc:(document.getElementById('perFDoc')||{}).value||'',
     busq:((document.getElementById('perBuscador')||{}).value||'').toLowerCase().trim()
   };
 }
@@ -86,6 +89,7 @@ function _perFiltrar(){
     if(f.hasta&&(p.ing||'')>f.hasta)return false;
     if(f.qr==='con'&&!(p.codigoQr||'').trim())return false;
     if(f.qr==='sin'&&(p.codigoQr||'').trim())return false;
+    if(f.doc&&typeof _pdCargar==='function'&&_pdDatos&&!_pdPasa(p,f.doc,f.est))return false;
     if(f.busq){
       const txt=`${p.dni} ${p.ape} ${p.nom} ${p.cargo} ${p.proc||''} ${p.proy||''} ${p.codigoQr||''}`.toLowerCase();
       if(!txt.includes(f.busq))return false;
@@ -97,6 +101,7 @@ function _perFiltrar(){
   const btnQr=document.getElementById('perBtnQr');if(btnQr){btnQr.style.opacity=_perShowQr?'1':'.5';btnQr.style.textDecoration=_perShowQr?'none':'line-through';}
   const contador=document.getElementById('perContador');
   if(contador)contador.textContent=`${_perFiltered.length} de ${DB.personal.length}`;
+  const hd=typeof _pdCargar==='function';if(hd)_pdBarra();
   document.getElementById('tbPersonal').innerHTML=_perFiltered.map(p=>{
     const proy=p.proy?DB.proyectos.find(x=>x.codigo===p.proy):null;
     return`<tr>
@@ -108,6 +113,7 @@ function _perFiltrar(){
     <td>${p.guardia?`<span class="badge" style="background:rgba(245,158,11,.15);color:#f59e0b;border:1px solid #f59e0b60">Grd. ${p.guardia}</span>`:'<span style="color:var(--muted)">—</span>'}</td>
     <td class="mono">${p.ing}</td>
     <td>${bge(p.est)}</td>
+    <td>${hd?_pdCelda(p):''}</td>
     ${_perShowQr?`<td class="mono" style="font-size:.72rem;color:${(p.codigoQr||'').trim()?'#22d3ee':'#ef4444'}">${(p.codigoQr||'').trim()||'⚠ SIN CÓDIGO'}</td>`:''}
     <td style="max-width:160px;font-size:.75rem;color:var(--muted2)">${p.notas||'<span style="color:var(--muted)">—</span>'}</td>
     <td style="display:flex;gap:.3rem"><button class="btn btn-sm" style="background:rgba(245,158,11,.15);border:1px solid #f59e0b60;color:#f59e0b" onclick="openPersonalEdit(${p.id})">✏️</button></td>
@@ -115,7 +121,7 @@ function _perFiltrar(){
 }
 
 function _perLimpiarFiltros(){
-  ['perFProy','perFEst','perFDesde','perFHasta','perFQr'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['perFProy','perFEst','perFDesde','perFHasta','perFQr','perFDoc'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   const b=document.getElementById('perBuscador');if(b)b.value='';
   _perFiltrar();
 }
@@ -163,6 +169,12 @@ function printPersonalQR(){
   win.document.write(html);win.document.close();win.focus();setTimeout(()=>win.print(),400);
 }
 
+// Columnas de documentos del Excel: [texto, color según la vigencia]
+function _perDocsXls(p){
+  const L=_pdDe(p.id,'LIC'), col=X=>({ven:'b91c1c',por:'b45309',ok:'166534'})[_pdPeor(X)]||'475569';
+  const cad=t=>{const X=_pdDe(p.id,t);return[X.length?_pdDMY(X[0].caducidad):'',col(X)];};
+  return[[L.map(x=>x.licencia+' (caduca '+_pdDMY(x.caducidad)+')').join('\n'),col(L)],[L.filter(x=>x.restricciones).map(x=>(L.length>1?x.licencia+': ':'')+x.restricciones).join('\n'),'475569'],cad('EMO'),cad('ISEM')];
+}
 function exportPersonalXLSX(){
   const datos=_perFiltered.length?_perFiltered:DB.personal;
   if(!datos.length){toast('Sin datos para exportar',true);return;}
@@ -180,7 +192,7 @@ function exportPersonalXLSX(){
 
   const wsData=[];
   // Título
-  const nCols=12;
+  const hd=typeof _pdCargar==='function'&&!!_pdDatos, nCols=hd?16:12;
   wsData.push([S('LISTADO DE PERSONAL / RR.HH.',true,HDR,HDRT,'center'),...Array(nCols-1).fill(S('',false,HDR,HDRT))]);
   const filtDesc=[
     f.proy?`Proyecto: ${f.proy}`:'',
@@ -194,7 +206,7 @@ function exportPersonalXLSX(){
   wsData.push(Array(nCols).fill(S('')));
 
   // Cabeceras
-  const cols=['DNI','APELLIDOS','NOMBRES','CARGO','CATEGORÍA','PROYECTO','PROCEDENCIA','TIPO','GUARDIA','F. INGRESO','ESTADO','NOTAS'];
+  const cols=['DNI','APELLIDOS','NOMBRES','CARGO','CATEGORÍA','PROYECTO','PROCEDENCIA','TIPO','GUARDIA','F. INGRESO','ESTADO','NOTAS',...(hd?['LICENCIAS INTERNAS','RESTRICCIONES','EMO CADUCA','ISEM CADUCA']:[])];
   wsData.push(cols.map(c=>({v:c,t:'s',s:{font:{bold:true,color:{rgb:HDRT},sz:9},fill:{fgColor:{rgb:HDR}},alignment:{horizontal:'center',vertical:'center'},border:BOR}})));
 
   // Filas
@@ -214,11 +226,12 @@ function exportPersonalXLSX(){
       S(p.ing||'',false,bg,'334155','center'),
       S(p.est||'',p.est==='Activo',bg,p.est==='Activo'?'166534':'991b1b','center'),
       S(p.notas||'',false,bg,'475569'),
+      ...(hd?_perDocsXls(p).map(([v,c])=>S(v,false,bg,c)):[]),
     ]);
   });
 
   const ws=XLSX.utils.aoa_to_sheet(wsData);
-  ws['!cols']=[8,18,14,22,12,12,12,10,9,11,10,22].map(w=>({wch:w}));
+  ws['!cols']=[8,18,14,22,12,12,12,10,9,11,10,22,...(hd?[32,24,12,12]:[])].map(w=>({wch:w}));
   ws['!merges']=[[0,1,nCols-1],[1,1,nCols-1],[2,1,nCols-1]].map(([r,c,e])=>({s:{r,c:0},e:{r,c:e}}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Personal');
@@ -229,16 +242,18 @@ function exportPersonalXLSX(){
 function _poblarProyPersonal(sel){
   sel.innerHTML='<option value="">— Sin proyecto —</option>'+DB.proyectos.map(p=>`<option value="${p.codigo}">[${p.codigo}] ${p.nombre}</option>`).join('');
 }
+let _perTab=0;
 function perGoTab(n){
-  [0,1].forEach(i=>{
+  _perTab=n;
+  [0,1,2].forEach(i=>{
     const p=document.getElementById('perP'+i),t=document.getElementById('perTab'+i);
     if(p)p.style.display=i===n?'grid':'none';
     if(t)t.classList.toggle('eq-tab-act',i===n);
   });
   const prev=document.getElementById('perBPrev'),next=document.getElementById('perBNext'),save=document.getElementById('perBSave');
   if(prev)prev.style.display=n>0?'':'none';
-  if(next)next.style.display=n<1?'':'none';
-  if(save)save.style.display=n===1?'':'none';
+  if(next)next.style.display=n<2?'':'none';
+  if(save)save.style.display=n>0?'':'none';
 }
 function _fillCargoList(){
   const dl=document.getElementById('wCargoList');if(!dl)return;
@@ -263,6 +278,7 @@ function openPersonalNew(){
   document.getElementById('wFCese').value='';
   const ps=document.getElementById('wProy');if(ps){_poblarProyPersonal(ps);ps.value='';}
   document.querySelector('#mPersonal .mttl').textContent='Agregar Trabajador';
+  if(typeof _pdAbrir==='function')_pdAbrir(null);
   perGoTab(0);
   openM('mPersonal');
 }
@@ -294,6 +310,7 @@ function openPersonalEdit(id){
   document.getElementById('wFCese').value=p.fCese||'';
   const ps=document.getElementById('wProy');if(ps){_poblarProyPersonal(ps);ps.value=p.proy||'';}
   document.querySelector('#mPersonal .mttl').textContent='Editar Trabajador';
+  if(typeof _pdAbrir==='function')_pdAbrir(id);
   perGoTab(0);
   openM('mPersonal');
 }
@@ -342,6 +359,8 @@ function gPersonal(){
   const fCese=_perFCese(), hayCese=_perHayFCese(), ingr=document.getElementById('wIng').value;
   if(fCese&&!hayCese){toast('Para guardar la fecha de cese falta ejecutar sql/personal_fecha_cese.sql en Supabase y volver a cargar la página',true);return;}
   if(fCese&&ingr&&fCese<ingr){toast('La fecha de cese no puede ser antes de la fecha de ingreso',true);return;}
+  const malDoc=typeof _pdRevisar==='function'?_pdRevisar():null;
+  if(malDoc){perGoTab(2);toast(malDoc,true);return;}
   const rec={dni,ape:document.getElementById('wApe').value,nom,cargo:document.getElementById('wCargo').value,cat:document.getElementById('wCat').value,proy:document.getElementById('wProy').value,proc:document.getElementById('wProc').value,tipo:document.getElementById('wTipo').value,guardia:document.getElementById('wGuardia').value,ing:document.getElementById('wIng').value,sue:+document.getElementById('wSue').value||0,asig:+document.getElementById('wAsig').value,est:document.getElementById('wEst').value,notas:document.getElementById('wNotas').value,afp:document.getElementById('wAfp').value,cuspp:document.getElementById('wCuspp').value,banco:document.getElementById('wBanco').value,cuenta:document.getElementById('wCuenta').value,movilidad:+document.getElementById('wMovilidad').value||0,codigoQr:document.getElementById('wCodigoQr').value.trim(),email:_perEmail(),fechaNac:_perFechaNac()};
   if(hayCese)rec.fCese=fCese;
   // El estado no se cambia solo: se avisa si ya cesó y sigue Activo
@@ -363,12 +382,14 @@ function gPersonal(){
       }
       Object.assign(DB.personal[idx],rec);syncSheet('savePersonal',DB.personal[idx]);
     }
+    if(typeof _pdGuardar==='function')_pdGuardar(_editPersonalId);
     _editPersonalId=null;
     closeM('mPersonal');rPersonal();_refrescarTareajeSiActivo();toast('Trabajador actualizado'+avisoCese);
   }else{
     rec.id=nid('personal');
     DB.personal.push(rec);
     syncSheet('savePersonal',DB.personal[DB.personal.length-1]);
+    if(typeof _pdGuardar==='function')_pdGuardar(rec.id);
     closeM('mPersonal');rPersonal();toast('Trabajador registrado'+avisoCese);
   }
 }
