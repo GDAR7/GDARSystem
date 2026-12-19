@@ -260,6 +260,7 @@ function openPersonalNew(){
   document.getElementById('wMovilidad').value='0';
   document.getElementById('wEmail').value='';
   document.getElementById('wFechaNac').value='';
+  document.getElementById('wFCese').value='';
   const ps=document.getElementById('wProy');if(ps){_poblarProyPersonal(ps);ps.value='';}
   document.querySelector('#mPersonal .mttl').textContent='Agregar Trabajador';
   perGoTab(0);
@@ -290,6 +291,7 @@ function openPersonalEdit(id){
   document.getElementById('wMovilidad').value=p.movilidad||0;
   document.getElementById('wEmail').value=p.email||'';
   document.getElementById('wFechaNac').value=p.fechaNac||'';
+  document.getElementById('wFCese').value=p.fCese||'';
   const ps=document.getElementById('wProy');if(ps){_poblarProyPersonal(ps);ps.value=p.proy||'';}
   document.querySelector('#mPersonal .mttl').textContent='Editar Trabajador';
   perGoTab(0);
@@ -320,6 +322,14 @@ function _perFechaNacValida(v){
   if(d>hoy)return false;
   return (hoy.getFullYear()-d.getFullYear())<=120;
 }
+// Fecha de cese (columna f_cese, sql/personal_fecha_cese.sql): vacía = sigue laborando
+function _perFCese(){
+  const el=document.getElementById('wFCese');
+  return el?String(el.value||'').trim():'';
+}
+// ¿Ya existe la columna? Las fichas se leen con select('*'): si está, todas traen
+// fCese. Si falta no se envía, porque Supabase rechazaría la ficha completa.
+function _perHayFCese(){return DB.personal.some(p=>'fCese' in p);}
 function _perEmailValido(v){
   const s=String(v||'').trim();
   return !s||/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
@@ -329,7 +339,13 @@ function gPersonal(){
   if(!dni||!nom){toast('Ingrese DNI y nombre',true);return;}
   if(!_perEmailValido(_perEmail())){toast('El correo no parece válido: revise que tenga @ y dominio',true);return;}
   if(!_perFechaNacValida(_perFechaNac())){toast('La fecha de nacimiento no es válida: no puede ser futura',true);return;}
+  const fCese=_perFCese(), hayCese=_perHayFCese(), ingr=document.getElementById('wIng').value;
+  if(fCese&&!hayCese){toast('Para guardar la fecha de cese falta ejecutar sql/personal_fecha_cese.sql en Supabase y volver a cargar la página',true);return;}
+  if(fCese&&ingr&&fCese<ingr){toast('La fecha de cese no puede ser antes de la fecha de ingreso',true);return;}
   const rec={dni,ape:document.getElementById('wApe').value,nom,cargo:document.getElementById('wCargo').value,cat:document.getElementById('wCat').value,proy:document.getElementById('wProy').value,proc:document.getElementById('wProc').value,tipo:document.getElementById('wTipo').value,guardia:document.getElementById('wGuardia').value,ing:document.getElementById('wIng').value,sue:+document.getElementById('wSue').value||0,asig:+document.getElementById('wAsig').value,est:document.getElementById('wEst').value,notas:document.getElementById('wNotas').value,afp:document.getElementById('wAfp').value,cuspp:document.getElementById('wCuspp').value,banco:document.getElementById('wBanco').value,cuenta:document.getElementById('wCuenta').value,movilidad:+document.getElementById('wMovilidad').value||0,codigoQr:document.getElementById('wCodigoQr').value.trim(),email:_perEmail(),fechaNac:_perFechaNac()};
+  if(hayCese)rec.fCese=fCese;
+  // El estado no se cambia solo: se avisa si ya cesó y sigue Activo
+  const avisoCese=fCese&&fCese<=today()&&rec.est!=='Inactivo'?' · ya cesó y sigue "'+rec.est+'": revise el Estado':'';
   if(_editPersonalId){
     const idx=DB.personal.findIndex(x=>x.id===_editPersonalId);
     if(idx>-1){
@@ -348,12 +364,12 @@ function gPersonal(){
       Object.assign(DB.personal[idx],rec);syncSheet('savePersonal',DB.personal[idx]);
     }
     _editPersonalId=null;
-    closeM('mPersonal');rPersonal();_refrescarTareajeSiActivo();toast('Trabajador actualizado');
+    closeM('mPersonal');rPersonal();_refrescarTareajeSiActivo();toast('Trabajador actualizado'+avisoCese);
   }else{
     rec.id=nid('personal');
     DB.personal.push(rec);
     syncSheet('savePersonal',DB.personal[DB.personal.length-1]);
-    closeM('mPersonal');rPersonal();toast('Trabajador registrado');
+    closeM('mPersonal');rPersonal();toast('Trabajador registrado'+avisoCese);
   }
 }
 // ══ ASISTENCIA / TAREAJE ══
