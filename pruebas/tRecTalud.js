@@ -56,17 +56,19 @@ es('otro dique sin capeo (DP): lista vacía',ev("_rtaElementos('DP').length"),0)
 
 console.log('\n== Lista de capas del DA ==');
 const A=n=>JSON.parse(ev(`JSON.stringify(_rtaCapas('DA').find(c=>c.nombre==='${n}'))`));
-es('43 capas (5 CC + 38 C)',ev("_rtaCapas('DA').length"),43);
+es('67 capas (62 C + 5 CC)',ev("_rtaCapas('DA').length"),67);
 es('sin errores',ev("_rtaRevisar('DA').length"),0);
-es('rango 4386.00 → 4416.00',ev("_rtaRango('DA').join(' → ')"),'4386 → 4416');
+es('rango 4371.00 → 4416.00',ev("_rtaRango('DA').join(' → ')"),'4371 → 4416');
+es('C-02 termina en 4372.50',A('C-02').z1,4372.5);
 es('CC-01 4386.00 → 4386.75',A('CC-01').z0+' → '+A('CC-01').z1,'4386 → 4386.75');
-es('CC-04 y CC-05 de 0.375 m → confirmar',A('CC-04').esp+' '+A('CC-05').esp+' '+A('CC-05').confirmar,'0.375 0.375 true');
+es('CC-05 4389.00 → 4389.75, 0.75 m',A('CC-05').z0+' → '+A('CC-05').z1+' '+A('CC-05').esp+' '+A('CC-05').confirmar,'4389 → 4389.75 0.75 false');
 es('C-25 4389.00 → 4389.75',A('C-25').z0+' → '+A('C-25').z1,'4389 → 4389.75');
-es('C-25 … C-56 todas de 0.75 sin aviso',ev("_rtaCapas('DA').filter(c=>c.serie==='C'&&c.z0<4413).every(c=>c.esp===0.75&&!c.confirmar)"),true);
+es('C-01 … C-56 todas de 0.75 sin aviso',ev("_rtaCapas('DA').filter(c=>c.serie==='C'&&c.z0<4413).every(c=>c.esp===0.75&&!c.confirmar)"),true);
 es('C-56 termina en 4413.00',A('C-56').z1,4413);
 es('C-57 es la capa de 0.30 de la corona',A('C-57').z0+' → '+A('C-57').z1+' '+A('C-57').confirmar,'4413 → 4413.3 false');
-es('la plataforma CC es más ancha que el talud',ev("(e=>e.pts[1][0]-e.pts[0][0])(_rtaElementos('DA')[0])>(e=>e.pts[1][0]-e.pts[0][0])(_rtaElementos('DA')[10])*2"),true);
-es('las capas del DA se apilan sin huecos',ev("_rtaCapas('DA').every((c,i,a)=>!i||Math.abs(c.z0-a[i-1].z1)<1e-6)"),true);
+es('la plataforma CC es más ancha que el talud',ev("(E=>{const w=n=>(e=>e.pts[1][0]-e.pts[0][0])(E.find(e=>e.nombre===n));return w('CC-01')>w('C-30')*2})(_rtaElementos('DA',_rtaSecDe('DA','C')))"),true);
+es('sección B: CC-05 empieza donde termina C-25',ev("(E=>{const p=n=>E.find(e=>e.nombre===n).pts;return Math.abs(p('CC-05')[0][0]-p('C-25')[1][0])<0.01})(_rtaElementos('DA',_rtaSecDe('DA','B')))"),true);
+es('cada pila del DA se apila sin huecos',ev("[false,true].every(r=>_rtaCapas('DA').filter(c=>c.rama===r).every((c,i,a)=>!i||Math.abs(c.z0-a[i-1].z1)<1e-6))"),true);
 
 console.log('\n== Geometría ==');
 es('polígono de 4 puntos por capa',ev("_rtaElementos('DI').every(e=>e.pts.length===4)"),true);
@@ -78,8 +80,8 @@ console.log('\n== Pantalla (vista talud) ==');
 ev('rRecrecimiento()');await espera();
 es('DP no tiene capeo: entra al primero (DA)',ev('_rcoDique'),'DA');
 es('dos tarjetas (DA y DI)',(pg.innerHTML.match(/_rcoSetDique\('/g)||[]).length,2);
-es('DA: 43 capas dibujadas',(ev("_rtaSvg('DA')").match(/onclick="_rcoElegir\('CAP:/g)||[]).length,43);
-es('DA: cotas de la plataforma',ev("_rtaSvg('DA')").replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').includes('4388.25 · CC-03'),true);
+es('DA: sección A con 62 capas',(ev("_rtaSvg('DA')").match(/onclick="_rcoElegir\('CAP:/g)||[]).length,62);
+es('DA: cotas de la plataforma',ev("_rtaSvg('DA',{sec:'C'})").replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').includes('4388.25 · CC-03'),true);
 ev("_rcoSetDique('DI')");
 es('cambia al DI',ev('_rcoDique'),'DI');
 es('título Capeo del talud',txt().includes('Capeo del talud'),true);
