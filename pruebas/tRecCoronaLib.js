@@ -5,7 +5,7 @@ let ok=0,mal=0;
 const es=(l,g,e)=>{const b=String(g)===String(e);b?ok++:mal++;
   console.log((b?'  OK  ':'  MAL ')+l.padEnd(62)+'= '+g+(b?'':'  (esperado '+e+')'));};
 const SRC=fs.readFileSync(path.join(__dirname,'..','js','recCorona.js'),'utf8');
-const pg={innerHTML:''},nodos={};let toasts=[],ro=false,falta=false,insertado=null,borrado=null,resp=true,nid=50;
+const pg={innerHTML:''},nodos={};let toasts=[],ro=false,falta=false,insertado=null,borrado=null,resp=true,nid=50,editado=null,quitado=false;
 const TAB={rec_corona:[{dique:'DP',elem:'CAP:C-09',estado:'lib',fecha:'2026-12-08'},{dique:'DP',elem:'CAP:C-13',estado:'lib',fecha:'2026-12-15'}],
   rec_corona_lib:[{id:1,dique:'DP',elem:'CAP:C-12',prog_ini:672,prog_fin:797,area:1329.861,cota:4415.10,fecha:'2026-12-16',por:'QA'},
     {id:2,dique:'DP',elem:'CAP:C-13',prog_ini:0,prog_fin:100,area:500,cota:4415.4,fecha:'2026-12-10'}]};
@@ -13,6 +13,7 @@ const supa={from:t=>({
   select:async()=>falta&&t==='rec_corona_lib'?{data:null,error:{message:'relation "public.rec_corona_lib" does not exist'}}:{data:TAB[t].map(x=>({...x})),error:null},
   insert:r=>({select:()=>({single:async()=>{insertado=r;return falta?{data:null,error:{message:'relation "rec_corona_lib" does not exist'}}:{data:{...r,id:nid++},error:null};}})}),
   delete:()=>({eq:async(k,v)=>{borrado=v;return{error:null};}}),
+  update:d=>({eq:(k,v)=>({select:async()=>{editado=d;return{data:quitado?[]:[{id:v}],error:null};}})}),
   upsert:async()=>({error:null})})};
 const ctx=vm.createContext({console,supa,CU:{codigo:'X',nombre:'Prueba'},today:()=>'2026-12-18',confirm:()=>resp,
   toast:(m,e)=>toasts.push((e?'ERR ':'')+m),isModuleReadOnly:k=>ro&&k==='recrecimiento',
@@ -70,13 +71,31 @@ es('se cruza con otro tramo y dice que no: no guarda',insertado,null);
 resp=true;ev('_rcoLibAgregar()');await espera();
 es('  si confirma, guarda',insertado&&insertado.prog_ini,880);
 
+console.log('\n== Editar un tramo ==');
+const edita=o=>{const x=ev('_rcoLib.find(t=>+t.id===_rcoLibEd)');const b={Ini:ev('_rcoProgFmt')(x.prog_ini),Fin:ev('_rcoProgFmt')(x.prog_fin),Area:x.area,Cota:x.cota,Esp:x.espesor||0.75,Fecha:x.fecha,Sit:x.condicion||'Aprobado',...o};Object.keys(b).forEach(k=>nodos['rcoEd'+k]={value:String(b[k])});editado=null;toasts=[];ev('_rcoLibGuardarEd()');return espera();};
+ev("_rcoLib.push({id:90,dique:'DP',elem:'CAP:C-12',prog_ini:100,prog_fin:200,area:1000,cota:4415.1,fecha:'2026-12-17',codigo:'MT-9',espesor:0.75,volumen:760,estatus:'OPEN',condicion:'Pendiente'});_rcoLibEditar(90)");
+es('el lápiz abre sus datos en el mismo lugar',['id="rcoEdIni" class="rd-inp rd-mono" value="0+100.00"','<option selected>Pendiente</option>'].every(x=>pg.innerHTML.includes(x))&&!pg.innerHTML.includes('rcoLibIni'),true);
+await edita({});es('sin cambios: no escribe y cierra',editado+' '+ev('_rcoLibEd'),'null null');
+ev('_rcoLibEditar(90)');await edita({Sit:'Aprobado'});
+es('aprobar: pasa a liberado y respeta el volumen',JSON.stringify([editado.estatus,editado.condicion,'volumen' in editado])+ev("_rcoLibSum(_rcoLibDe('DP','CAP:C-12'),0.75).revN"),'["CLOSED","Aprobado",false]0');
+ev('_rcoLibEditar(90)');await edita({Area:'1200,5',Fin:'210'});
+es('área con coma: recalcula el volumen',[editado.area,editado.prog_fin,editado.volumen,'estatus' in editado].join(),'1200.5,210,900.375,false');
+ev('_rcoLibEditar(90)');
+await edita({Fin:'0+090'});es('progresiva al revés: no guarda',editado,null);
+await edita({Fecha:'2026-12-25'});es('fecha futura: no guarda',editado,null);
+await edita({Esp:'0'});es('espesor cero: no guarda',editado,null);
+resp=false;await edita({Fin:'0+700'});es('se cruza y dice que no: no guarda',editado,null);resp=true;
+quitado=true;await edita({Area:5});es('si otro usuario lo borró, avisa',toasts[0],'ERR Ese tramo ya no existe: pulse Actualizar');quitado=false;
+ev("_rcoElegir('CAP:C-12')");es('al elegir otra capa se cierra la edición',ev('_rcoLibEd'),null);
+ev('_rcoLib=_rcoLib.filter(x=>x.id!==90)');
+
 console.log('\n== Borrar ==');
 ev('_rcoLibBorrar(1)');await espera();
 es('borra el tramo pedido',borrado+'|'+ev("_rcoLibDe('DP','CAP:C-12').length"),'1|2');
 
 console.log('\n== Solo lectura y tabla faltante ==');
 ro=true;ev('rRecrecimiento()');
-es('solo lectura: sin formulario ni papelera',/rcoLibIni|_rcoLibBorrar/.test(pg.innerHTML),false);
+es('solo lectura: sin formulario ni papelera',/rcoLibIni|_rcoLibBorrar|_rcoLibEditar/.test(pg.innerHTML),false);
 es('  pero ve los tramos',/0\+797\.00 → 0\+900\.00/.test(txt()),true);
 ro=false;falta=true;ev('_rcoDatos=null;rRecrecimiento()');await espera();
 es('sin la tabla la corona funciona y avisa',/Falta ejecutar sql\/rec_corona_lib\.sql/.test(txt())&&/C-12 DP/.test(txt()),true);

@@ -461,6 +461,7 @@ input[type="date"].date-ic-azul::-webkit-calendar-picker-indicator{filter:invert
 .rd-del{background:none;border:none;border-radius:5px;color:#f87171;cursor:pointer;padding:.15rem;}
 .rd-del svg{width:15px;height:15px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .rd-del:hover{background:#ef444426;}
+.rd-del.rd-lap{color:#60a5fa;}.rd-del.rd-lap:hover{background:#3b82f626;}
 .rd-total{display:flex;justify-content:space-between;gap:.5rem;border:1px solid var(--border);border-radius:8px;background:var(--panel);padding:.45rem .6rem;margin:.45rem 0;}
 .rd-dos{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin-top:.35rem;}
 .rd-mas{width:100%;justify-content:center;margin-top:.5rem;border-color:#16a34a;color:#4ade80;}

@@ -110,6 +110,9 @@ function _rcoProgramados(rg){
 // área (m²) y cota. El dibujo raya en verde el elemento con tramos liberados
 // (sin cambiar su estado); se marca Liberada a mano cuando se completa.
 let _rcoLib=null, _rcoLibFalta=false;
+let _rcoLibEd=null;   // id del tramo que se está editando
+// Situación del tramo según calidad; las tres últimas lo dejan en revisión
+const _RCO_SIT=['Aprobado','Para revisión','Pendiente','Observado'];
 // "0+672.00" o "672" → 672 (metros); NaN si no se entiende
 function _rcoProgLee(t){
   t=String(t==null?'':t).replace(/\s/g,'').replace(',','.');
@@ -461,20 +464,20 @@ const _RCO_TONO={pend:'#f87171',ejec:'#fbbf24',lib:'#4ade80',rev:'#fb923c'};
 // Tramos liberados del elemento elegido, con su total y su formulario
 function _rcoLibCard(e,editar,color){
   const L=_rcoLibDe(_rcoDique,e.key), S=_rcoLibSum(L,e.esp);
-  const filas=L.map(x=>{const ab=_rcoAbierto(x);return`<div class="rd-tramo" style="border-left-color:${ab?_RCO_TONO.rev:'#16a34a'}">
+  const filas=L.map(x=>{const ab=_rcoAbierto(x);if(editar&&+x.id===_rcoLibEd)return _rcoLibEdHtml(x,e);return`<div class="rd-tramo" style="border-left-color:${ab?_RCO_TONO.rev:'#16a34a'}">
       <div style="flex:1;min-width:0"><b class="rd-mono">${_rcoProgFmt(x.prog_ini)} → ${_rcoProgFmt(x.prog_fin)}</b>
         <div>Cota ${_rcoF(x.cota)} · ${_rcoDMY(x.fecha)}${x.por?' · '+_rcoH(x.por):''}</div>
         <div class="rd-tnum"><b style="color:#7dd3fc">${_rcoM2(x.area)} m²</b>${e.linea?'':`<b style="color:#4ade80">${_rcoM2(_rcoVol(x,e.esp))} m³</b>`}</div>
         ${x.codigo?`<div class="rd-nota">${_rcoH(x.codigo)}${x.turno?' · '+_rcoH(x.turno):''}</div>`:''}
         ${ab?`<b style="color:${_RCO_TONO.rev}">${_rcoH(x.condicion||'En revisión')}</b>`:''}</div>
-      ${editar?`<button type="button" class="rd-del" onclick="_rcoLibBorrar(${+x.id})" title="Borrar este tramo" aria-label="Borrar este tramo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>`:''}
+      ${editar?`<button type="button" class="rd-del rd-lap" onclick="_rcoLibEditar(${+x.id})" title="Editar este tramo" aria-label="Editar este tramo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg></button><button type="button" class="rd-del" onclick="_rcoLibBorrar(${+x.id})" title="Borrar este tramo" aria-label="Borrar este tramo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>`:''}
     </div>`;}).join('');
   const tot=(l,v,c)=>`<div><div class="rd-lbl">${l}</div><b class="rd-mono" style="color:${c}">${v}</b></div>`;
   const total=L.length?`<div class="rd-total">${tot('Área',_rcoM2(S.area)+' m²','#7dd3fc')}${e.linea?'':tot('Volumen',_rcoM2(S.vol)+' m³','#4ade80')}${tot('Progresiva',S.largo.toFixed(2)+' m','var(--text)')}</div>
       ${S.revN?`<div class="rd-nota" style="color:${_RCO_TONO.rev}">En revisión: ${_rcoM2(S.revArea)} m²${e.linea?'':' · '+_rcoM2(S.revVol)+' m³'}, no suma a lo liberado</div>`:''}`
     :'<div class="rd-nota">Sin tramos liberados todavía.</div>';
   const form=_rcoLibFalta?'<div style="font-size:.66rem;color:#fca5a5;border:1px solid #ef4444;border-radius:6px;padding:.35rem .45rem;margin-top:.5rem">⚠ Falta ejecutar sql/rec_corona_lib.sql en Supabase para registrar tramos.</div>'
-    :!editar?'':`<div class="rd-bloque"><div class="rd-lbl">Agregar tramo liberado</div>
+    :!editar||L.some(x=>+x.id===_rcoLibEd)?'':`<div class="rd-bloque"><div class="rd-lbl">Agregar tramo liberado</div>
     <div class="rd-dos rd-nota">
       <label>Progresiva desde<input id="rcoLibIni" placeholder="0+672.00" class="rd-inp rd-mono"></label>
       <label>hasta<input id="rcoLibFin" placeholder="0+797.00" class="rd-inp rd-mono"></label>
@@ -485,6 +488,21 @@ function _rcoLibCard(e,editar,color){
     <div class="rd-nota" style="margin-top:.35rem">Cuando se libere todo el elemento, márquelo <b>Liberada</b> arriba.</div></div>`;
   return`<div class="rd-lib" style="border-top-color:${color}"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="rd-lbl" style="color:${color}">Liberaciones parciales</span><span class="rd-nota">${L.length} tramo${L.length===1?'':'s'}</span></div>${filas}${total}${form}</div>`;
 }
+// El tramo abierto para corregirlo
+function _rcoLibEdHtml(x,e){
+  const sit=_rcoAbierto(x)?x.condicion||'Para revisión':'Aprobado', esp=x.espesor!=null?x.espesor:e.esp;
+  const c=(l,id,v,mas)=>`<label>${l}<input id="rcoEd${id}" class="rd-inp rd-mono" value="${_rcoH(v)}" ${mas||''}></label>`;
+  return`<div class="rd-tramo" style="display:block;border-color:#60a5fa"><b>Editar tramo</b>${x.codigo?` <span class="rd-nota">${_rcoH(x.codigo)}</span>`:''}
+    <div class="rd-dos rd-nota">
+      ${c('Progresiva desde','Ini',_rcoProgFmt(x.prog_ini))}${c('hasta','Fin',_rcoProgFmt(x.prog_fin))}
+      ${c('Área (m²)','Area',+x.area,'type="number" min="0" step="0.001"')}${c('Cota','Cota',_rcoF(x.cota),'type="number" step="0.01"')}
+      ${e.linea?'':c('Espesor (m)','Esp',+esp,'type="number" min="0" step="0.001"')}${c('Fecha lib.','Fecha',x.fecha||'','type="date"')}
+      <label style="grid-column:1/-1">Situación<select id="rcoEdSit" class="rd-inp">${[...new Set(_RCO_SIT.concat(sit))].map(s=>`<option${s===sit?' selected':''}>${_rcoH(s)}</option>`).join('')}</select></label>
+    </div>
+    <div class="rd-nota" style="margin-top:.35rem">Solo «Aprobado» suma a lo liberado.${e.linea?'':' El volumen se recalcula con área × espesor.'}</div>
+    <div style="display:flex;gap:.4rem;margin-top:.5rem"><button type="button" class="rd-ok" onclick="_rcoLibGuardarEd()">Guardar tramo</button><button type="button" class="rd-btn" onclick="_rcoLibEditar(null)">Cancelar</button></div></div>`;
+}
+function _rcoLibEditar(id){_rcoLibEd=id==null?null:+id;_rcoRedibujarConForm();}
 // Al registrar o borrar un tramo se redibuja todo: conserva lo escrito arriba
 function _rcoRedibujarConForm(){
   const ids=['rcoFecha','rcoNotas','rcoProgIni','rcoProgFin'];
@@ -493,20 +511,53 @@ function _rcoRedibujarConForm(){
   ids.forEach(id=>{const n=document.getElementById(id);if(n&&v[id]!=null)n.value=v[id];});
 }
 const _rcoErrLib=m=>/rec_corona_lib|does not exist|schema cache/i.test(m||'')?'Falta ejecutar sql/rec_corona_lib.sql en Supabase.':'No se pudo guardar: '+m;
+// Lee y revisa un formulario de tramo (pre: 'rcoLib' nuevo, 'rcoEd' edición).
+// ant = el tramo que se edita. Devuelve los datos, o null si algo falta.
+function _rcoLibLeer(pre,ant){
+  const v=id=>{const n=document.getElementById(id);return n?String(n.value).trim().replace(',','.'):'';};
+  const pi=_rcoProgLee(v(pre+'Ini')), pf=_rcoProgLee(v(pre+'Fin'));
+  const area=v(pre+'Area')===''?NaN:+v(pre+'Area'), cota=v(pre+'Cota')===''?NaN:+v(pre+'Cota');
+  if(isNaN(pi)||isNaN(pf)){toast('Escriba las progresivas como 0+672.00 (o 672)',true);return null;}
+  if(pf<=pi){toast('La progresiva "hasta" debe ser mayor que "desde"',true);return null;}
+  if(!(area>0)){toast('Indique el área liberada en m²',true);return null;}
+  const zr=_rcoEsTalud()?_rtaRango(_rcoDique):[_RCO_Z0,_RCO_Z1];
+  if(!(cota>=zr[0]-1&&cota<=zr[1]+1)){toast('La cota debe estar entre '+(zr[0]-1)+' y '+(zr[1]+1),true);return null;}
+  const movio=!ant||Math.abs(pi-ant.prog_ini)>0.004||Math.abs(pf-ant.prog_fin)>0.004;
+  const cruza=movio&&_rcoLibDe(_rcoDique,_rcoSel).find(x=>x!==ant&&pi<+x.prog_fin&&pf>+x.prog_ini);
+  if(cruza&&!confirm('Este tramo se cruza con '+_rcoProgFmt(cruza.prog_ini)+' → '+_rcoProgFmt(cruza.prog_fin)+', ya registrado.\n¿Registrarlo igual?'))return null;
+  return{prog_ini:+pi.toFixed(2),prog_fin:+pf.toFixed(2),area:+area.toFixed(3),cota:+cota.toFixed(2)};
+}
+async function _rcoLibGuardarEd(){
+  if(!_rcoPuedeEditar()){toast('Su usuario es de solo lectura',true);return;}
+  const x=(_rcoLib||[]).find(t=>+t.id===_rcoLibEd);if(!x)return;
+  const e=_rcoElementos(_rcoDique).find(k=>k.key===x.elem), v=id=>{const n=document.getElementById(id);return n?String(n.value).trim():'';};
+  const d=_rcoLibLeer('rcoEd',x);if(!d)return;
+  d.fecha=v('rcoEdFecha');
+  if(!/^20\d\d-/.test(d.fecha)){toast('Indique la fecha de liberación',true);return;}
+  if(d.fecha>_rcoHoy()){toast('La fecha de liberación no puede ser futura',true);return;}
+  if(e&&!e.linea){
+    const esp=+v('rcoEdEsp').replace(',','.'), esp0=+(x.espesor!=null?x.espesor:e.esp);
+    if(!(esp>0)){toast('Indique el espesor en metros',true);return;}
+    if(Math.abs(esp-esp0)>0.0004)d.espesor=+esp.toFixed(3);
+    // El volumen del registro se respeta mientras no cambien el área ni el espesor
+    if(d.espesor!=null||x.volumen!=null&&Math.abs(d.area-x.area)>0.0004)d.volumen=+(d.area*esp).toFixed(3);
+  }
+  const sit=v('rcoEdSit'), sit0=_rcoAbierto(x)?x.condicion||'Para revisión':'Aprobado';
+  if(sit!==sit0){d.condicion=sit;d.estatus=sit==='Aprobado'?'CLOSED':'OPEN';}
+  if(Object.keys(d).every(k=>typeof d[k]==='number'?Math.abs(d[k]-(+x[k]||0))<0.0004:d[k]===x[k])){_rcoLibEditar(null);return;}
+  d.por=(typeof CU!=='undefined'&&CU&&(CU.nombre||CU.codigo))||null;
+  const{data,error}=await supa.from('rec_corona_lib').update(d).eq('id',+x.id).select();
+  if(error){toast(_rcoErrLib(error.message),true);return;}
+  if(!data||!data.length){toast('Ese tramo ya no existe: pulse Actualizar',true);return;}
+  Object.assign(x,d);_rcoLibEd=null;
+  toast('✓ Tramo '+_rcoProgFmt(d.prog_ini)+' → '+_rcoProgFmt(d.prog_fin)+' actualizado');
+  _rcoRedibujarConForm();
+}
 async function _rcoLibAgregar(){
   if(!_rcoPuedeEditar()){toast('Su usuario es de solo lectura',true);return;}
   if(!_rcoSel)return;
-  const v=id=>{const n=document.getElementById(id);return n?String(n.value).trim().replace(',','.'):'';};
-  const pi=_rcoProgLee(v('rcoLibIni')), pf=_rcoProgLee(v('rcoLibFin'));
-  const area=v('rcoLibArea')===''?NaN:+v('rcoLibArea'), cota=v('rcoLibCota')===''?NaN:+v('rcoLibCota');
-  if(isNaN(pi)||isNaN(pf)){toast('Escriba las progresivas como 0+672.00 (o 672)',true);return;}
-  if(pf<=pi){toast('La progresiva "hasta" debe ser mayor que "desde"',true);return;}
-  if(!(area>0)){toast('Indique el área liberada en m²',true);return;}
-  const zr=_rcoEsTalud()?_rtaRango(_rcoDique):[_RCO_Z0,_RCO_Z1];
-  if(!(cota>=zr[0]-1&&cota<=zr[1]+1)){toast('La cota debe estar entre '+(zr[0]-1)+' y '+(zr[1]+1),true);return;}
-  const cruza=_rcoLibDe(_rcoDique,_rcoSel).find(x=>pi<+x.prog_fin&&pf>+x.prog_ini);
-  if(cruza&&!confirm('Este tramo se cruza con '+_rcoProgFmt(cruza.prog_ini)+' → '+_rcoProgFmt(cruza.prog_fin)+', ya registrado.\n¿Registrarlo igual?'))return;
-  const rec={dique:_rcoDique,elem:_rcoSel,prog_ini:+pi.toFixed(2),prog_fin:+pf.toFixed(2),area:+area.toFixed(3),cota:+cota.toFixed(2),
+  const d=_rcoLibLeer('rcoLib');if(!d)return;
+  const rec={dique:_rcoDique,elem:_rcoSel,...d,
     fecha:_rcoHoy(),por:(typeof CU!=='undefined'&&CU&&(CU.nombre||CU.codigo))||null};
   const{data,error}=await supa.from('rec_corona_lib').insert(rec).select().single();
   if(error){toast(_rcoErrLib(error.message),true);return;}
@@ -525,13 +576,13 @@ async function _rcoLibBorrar(id){
   _rcoRedibujarConForm();
 }
 
-function _rcoSetDique(k){_rcoDique=k;_rcoSel=null;_rcoEstadoForm=null;if(_rcoMulti)_rcoMulti=new Set();rRecrecimiento();}
+function _rcoSetDique(k){_rcoLibEd=null;_rcoDique=k;_rcoSel=null;_rcoEstadoForm=null;if(_rcoMulti)_rcoMulti=new Set();rRecrecimiento();}
 function _rcoElegir(key){
   if(_rcoMulti){   // modo "Programar varios": marca / desmarca
     if(key){if(_rcoMulti.has(key))_rcoMulti.delete(key);else _rcoMulti.add(key);}
     rRecrecimiento();return;
   }
-  _rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();
+  _rcoLibEd=null;_rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();
 }
 // Desde la lista del período: cambia al dique del elemento y lo abre
 function _rcoIrA(dq,key){if(_rcoEnSeccion()&&dq!==_recSecDique())_recVista='talud';_rcoDique=dq;_rcoMulti=null;_rcoSel=key;_rcoEstadoForm=null;rRecrecimiento();}
