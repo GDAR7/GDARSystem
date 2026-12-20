@@ -79,6 +79,24 @@ const _recSecDique=()=>_recDique==='CA'?'DA':_recDique;
 const _recHaySecs=()=>typeof _rcoRender==='function'&&typeof _rtaSecs==='function'&&_rtaSecs(_recSecDique()).length>0;
 const _recSecNueva=()=>_recVista==='seccion'&&_recHaySecs();
 
+// ── Cabecera común de las cuatro vistas (Sección, Planta, Corona y Capeo talud) ──
+// o: {vista, titulo, sub, color, dique:{k,label}, diques, set:'función', acciones}
+const _REC_ICO={
+  act:'<path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/>',imp:'<path d="M7 9V3h10v6M7 18H4v-8h16v8h-3M7 14h10v7H7z"/>',
+  baj:'<path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/>',sub:'<path d="M12 16V4m-5 5 5-5 5 5M4 21h16"/>',doc:'<path d="M6 3h8l4 4v14H6zM14 3v5h4"/>'};
+const _recBtn=(ico,txt,fn,mas,tit)=>`<button type="button" class="rd-btn ${mas||''}" onclick="${fn}"${tit?` title="${tit}"`:''}><svg viewBox="0 0 24 24" aria-hidden="true">${_REC_ICO[ico]}</svg>${txt}</button>`;
+function _recCabecera(o){
+  const V=[['seccion','Sección'],['planta','Planta'],['corona','Corona 4416']].concat(typeof _rtaElementos==='function'?[['talud','Capeo talud']]:[]);
+  return`<div class="rd-cab"><div style="min-width:0">
+      <div class="rd-sobre">Recrecimiento R3 · ${o.dique.label}</div>
+      <h1 class="rd-tit">${o.titulo}</h1><div class="rd-sub">${o.sub}</div></div>
+    <div class="rd-acc">${o.acciones}</div></div>
+  <div class="rd-barra">
+    <div class="rd-grupo"><span class="rd-lbl">Estructura</span><div class="rd-seg">${o.diques.map(d=>{const on=d.key===o.dique.k;return`<button type="button" aria-pressed="${on}" onclick="${o.set}('${d.key}')"${on?` style="color:${d.color};background:${d.color}26;border-color:${d.color}66"`:''}>${d.label}</button>`;}).join('')}</div></div>
+    <div class="rd-grupo"><span class="rd-lbl">Vista</span><div class="rd-seg">${V.map(([k,l])=>`<button type="button" aria-pressed="${k===o.vista}" onclick="_recSetVista('${k}')">${l}</button>`).join('')}</div></div>
+  </div>`;
+}
+
 function rRecrecimiento(){
   const pg=document.getElementById('page-recrecimiento');
   if(!pg)return;
@@ -109,31 +127,10 @@ function rRecrecimiento(){
   <div style="padding:.8rem 1rem;height:calc(100vh - 52px);display:flex;flex-direction:column;gap:.6rem;overflow:hidden">
 
     <!-- CABECERA -->
-    <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap">
-      <div>
-        <div style="font-size:1.1rem;font-weight:800;color:#10b981">🏔️ Recrecimiento R3</div>
-        <div style="font-size:.68rem;color:var(--muted2)">Control visual de avance por capa · ${new Date().toLocaleDateString('es-PE',{weekday:'short',day:'2-digit',month:'short',year:'numeric'}).toUpperCase()}</div>
-      </div>
-      ${(()=>{const pl=_recPlanoActivo();
-        return pl
-          ?`<div style="display:flex;gap:.25rem;align-items:center">
-              <a href="${pl.pdfUrl}" target="_blank" rel="noopener" title="${(pl.pdfName||'').replace(/"/g,'&quot;')}" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #3b82f640;background:rgba(59,130,246,.1);color:#3b82f6;font-size:.7rem;text-decoration:none;font-weight:700;white-space:nowrap">📄 Ver Plano</a>
-              <button onclick="_recSubirPlano()" title="Reemplazar plano PDF" style="padding:.3rem .45rem;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--muted2);cursor:pointer;font-size:.7rem">🔄</button>
-            </div>`
-          :`<button onclick="_recSubirPlano()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #3b82f640;background:rgba(59,130,246,.1);color:#3b82f6;font-size:.7rem;cursor:pointer;font-weight:700;white-space:nowrap">⬆ Subir Plano PDF</button>`;
-      })()}
-      <div style="display:flex;gap:.3rem;margin-left:auto">
-        ${_REC_DIQUES.map(d=>`<button onclick="_recSetDique('${d.key}')"
-          style="padding:.3rem .9rem;border-radius:8px;border:1px solid ${_recDique===d.key?d.color:'var(--border)'};background:${_recDique===d.key?d.color+'22':'transparent'};color:${_recDique===d.key?d.color:'var(--muted2)'};font-size:.72rem;font-weight:${_recDique===d.key?'700':'500'};cursor:pointer">${d.label}</button>`).join('')}
-      </div>
-      <div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden">
-        <button onclick="_recSetVista('seccion')" style="padding:.3rem .8rem;font-size:.7rem;border:none;background:${esSec?dq.color+'33':'transparent'};color:${esSec?dq.color:'var(--muted2)'};cursor:pointer;font-weight:${esSec?'700':'400'}">📐 Sección</button>
-        <button onclick="_recSetVista('planta')" style="padding:.3rem .8rem;font-size:.7rem;border:none;border-left:1px solid var(--border);background:${!esSec?dq.color+'33':'transparent'};color:${!esSec?dq.color:'var(--muted2)'};cursor:pointer;font-weight:${!esSec?'700':'400'}">🗺️ Planta</button>
-        <button onclick="_recSetVista('corona')" title="Avance de la corona Nv. 4413 → 4416 por dique" style="padding:.3rem .8rem;font-size:.7rem;border:none;border-left:1px solid var(--border);background:transparent;color:#a78bfa;cursor:pointer">👑 Corona 4416</button>
-        ${typeof _rtaElementos==='function'?`<button onclick="_recSetVista('talud')" title="Capeo completo del talud, del pie a la corona" style="padding:.3rem .8rem;font-size:.7rem;border:none;border-left:1px solid var(--border);background:transparent;color:#a78bfa;cursor:pointer">🪜 Capeo talud</button>`:''}
-      </div>
-      <button onclick="rRecrecimiento()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #10b98140;background:rgba(16,185,129,.1);color:#10b981;font-size:.7rem;cursor:pointer">🔄 Actualizar</button>
-    </div>
+    ${_recCabecera({vista:_recVista,titulo:esSec?'Sección del dique':'Planta del dique',dique:{k:dq.key,label:dq.label},diques:_REC_DIQUES,set:'_recSetDique',
+      sub:'Avance por capa · '+new Date().toLocaleDateString('es-PE',{weekday:'short',day:'2-digit',month:'short',year:'numeric'}),
+      acciones:(pl=>pl?`<a class="rd-btn" href="${pl.pdfUrl}" target="_blank" rel="noopener" title="${(pl.pdfName||'').replace(/"/g,'&quot;')}"><svg viewBox="0 0 24 24" aria-hidden="true">${_REC_ICO.doc}</svg>Ver plano</a>`+_recBtn('sub','Cambiar plano','_recSubirPlano()','','Reemplazar el plano PDF')
+        :_recBtn('sub','Subir plano PDF','_recSubirPlano()'))(_recPlanoActivo())+_recBtn('act','Actualizar','rRecrecimiento()')})}
 
     <!-- KPIs -->
     <div style="display:flex;gap:.5rem">

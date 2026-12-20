@@ -59,7 +59,7 @@ es('progresivas con coma',ev("_rilProg('0+101,00')+' '+_rilProg('0+048.050')+' '
 console.log('\n== Vista Sección ==');
 ev("_recDique='DA';_recVista='seccion';rRecrecimiento()");await espera();
 const T=()=>limpio(pg.innerHTML);
-es('Sección del DA abre las secciones nuevas',T().includes('📐 Sección · Recrecimiento R3')&&T().includes('SECCIÓN A'),true);
+es('Sección del DA abre las secciones nuevas',T().includes('Recrecimiento R3 · Dique Auxiliar Sección del dique')&&T().includes('SECCIÓN A'),true);
 es('  con los cuatro diques y las cuatro secciones',(pg.innerHTML.match(/_recSetDique\('/g)||[]).length+' '+(pg.innerHTML.match(/_rtaSetSec\('/g)||[]).length,'4 4');
 es('  y el botón de importar',T().includes('Importar liberaciones'),true);
 es('ya no está el botón del plano anterior',T().includes('Plano anterior'),false);

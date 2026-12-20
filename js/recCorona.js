@@ -321,7 +321,6 @@ function _rcoRender(pg){
   const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique);
   const editar=_rcoPuedeEditar();
   const vAct=N?'seccion':T?'talud':'corona';
-  const btnVista=(v,l)=>`<button onclick="_recSetVista('${v}')" style="padding:.3rem .8rem;font-size:.7rem;border:none;${v!=='seccion'?'border-left:1px solid var(--border);':''}background:${v===vAct?'#a78bfa33':'transparent'};color:${v===vAct?'#a78bfa':'var(--muted2)'};cursor:pointer;font-weight:${v===vAct?700:400}">${l}</button>`;
 
   const rg=_rcoRangoPer(), progs=_rcoProgramados(rg);
   const tarjetas=T?_RCO_DIQUES.filter(d=>_RTA_PLANOS[d.key]).map(d=>_rtaTarjeta(d,d.key===_rcoDique,progs)).join(''):_RCO_DIQUES.map(d=>{
@@ -354,28 +353,20 @@ function _rcoRender(pg){
     </span>`;
 
   pg.innerHTML=`
-  <div style="padding:.8rem 1rem;display:flex;flex-direction:column;gap:.7rem">
-    <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap">
-      <div>
-        <div style="font-size:1.1rem;font-weight:800;color:#a78bfa">${N?'📐 Sección':T?'🪜 Capeo del talud':'👑 Corona 4416'} · Recrecimiento R3</div>
-        <div style="font-size:.68rem;color:var(--muted2)">${T?`Nv. ${_rcoF(_rtaRango(_rcoDique)[0])} → ${_rcoF(_rtaRango(_rcoDique)[1])} · plano ${_rcoH(_RTA_PLANOS[_rcoDique].plano)} · clic en una capa para ver o cambiar su estado y programarla`:'Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · clic en un elemento para ver o cambiar su estado y programarlo'}</div>
-      </div>
-      ${N?`<div style="display:flex;gap:.3rem;margin-left:auto">${_REC_DIQUES.map(d=>`<button onclick="_recSetDique('${d.key}')" style="padding:.3rem .9rem;border-radius:8px;border:1px solid ${_recDique===d.key?d.color:'var(--border)'};background:${_recDique===d.key?d.color+'22':'transparent'};color:${_recDique===d.key?d.color:'var(--muted2)'};font-size:.72rem;font-weight:${_recDique===d.key?700:500};cursor:pointer">${d.label}</button>`).join('')}</div>`:''}
-      <div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;${N?'':'margin-left:auto'}">
-        ${btnVista('seccion','📐 Sección')}${btnVista('planta','🗺️ Planta')}${btnVista('corona','👑 Corona 4416')}${typeof _rtaElementos==='function'?btnVista('talud','🪜 Capeo talud'):''}
-      </div>
-      ${editar&&typeof _rilAbrir==='function'&&typeof _RTA_PLANOS!=='undefined'&&(_RTA_PLANOS[_rcoDique]||{}).importar?`<button onclick="_rilAbrir()" title="Lee el registro de calidad (Excel o CSV) y llena las capas" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #f59e0b;background:rgba(245,158,11,.12);color:#f59e0b;font-size:.7rem;cursor:pointer;font-weight:700">📥 Importar liberaciones</button>`:''}
-      <button onclick="_rcoActualizar()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #10b98140;background:rgba(16,185,129,.1);color:#10b981;font-size:.7rem;cursor:pointer">🔄 Actualizar</button>
-      <button onclick="_rcoImprimir()" style="padding:.3rem .7rem;border-radius:7px;border:1px solid #3b82f640;background:rgba(59,130,246,.1);color:#3b82f6;font-size:.7rem;cursor:pointer;font-weight:700">🖨️ Imprimir A3</button>
-    </div>
+  <div style="padding:1rem 1.1rem;display:flex;flex-direction:column;gap:.8rem">
+    ${_recCabecera({vista:vAct,titulo:N?'Sección del dique':T?'Capeo del talud':'Corona 4416',
+      dique:N?{k:_recDique,label:_REC_DIQUES.find(d=>d.key===_recDique).label}:{k:dq.key,label:dq.label},diques:N?_REC_DIQUES:_REC_DIQUES.filter(d=>_RCO_DIQUES.some(x=>x.key===d.key)&&(!T||_RTA_PLANOS[d.key])),set:N?'_recSetDique':'_rcoSetDique',
+      sub:T?`Nv. ${_rcoF(_rtaRango(_rcoDique)[0])} → ${_rcoF(_rtaRango(_rcoDique)[1])} · ${/^SKT/.test(_RTA_PLANOS[_rcoDique].plano)?'plano ':''}${_rcoH(_RTA_PLANOS[_rcoDique].plano).replace(/ · (\d\d\/\d\d\/\d{4})$/,' · actualizado $1')}`:'Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001',
+      acciones:_recBtn('act','Actualizar','_rcoActualizar()')+_recBtn('imp','Imprimir A3','_rcoImprimir()')
+        +(editar&&typeof _rilAbrir==='function'&&typeof _RTA_PLANOS!=='undefined'&&(_RTA_PLANOS[_rcoDique]||{}).importar?_recBtn('baj','Importar liberaciones','_rilAbrir()','rd-prin','Lee el registro de calidad (Excel o CSV) y llena las capas'):'')})}
     ${T&&_rtaRevisar(_rcoDique).length?`<div style="padding:.6rem .8rem;border:2px solid #f59e0b;border-radius:8px;background:rgba(245,158,11,.08);color:#fcd34d;font-size:.75rem">⚠ Revise la lista de capas en js/recTalud.js: ${_rcoH(_rtaRevisar(_rcoDique).join(' · '))}</div>`:''}
     ${_rcoError?`<div style="padding:.6rem .8rem;border:2px solid #ef4444;border-radius:8px;background:rgba(239,68,68,.08);color:#fca5a5;font-size:.75rem">⚠ ${_rcoH(_rcoError)}</div>`:''}
     ${N?'':`<div style="display:flex;gap:.6rem;flex-wrap:wrap">${tarjetas}</div>`}
     ${T?_rtaBarraSecs(_rcoDique):''}
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:.7rem;align-items:start">
-      <div style="border:2px solid ${dq.color};border-radius:9px;overflow:hidden;background:#f8fafc">
+    <div class="rd-cuerpo">
+      <div style="border:1.5px solid ${dq.color}99;border-radius:12px;overflow:hidden;background:#f8fafc">
         <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:.45rem .7rem;background:var(--panel2);border-bottom:1px solid var(--border)">
-          <b style="font-size:.75rem;color:${dq.color}">${dq.label} (${dq.key})</b>
+          <span style="font-size:.68rem;color:var(--muted2)">Clic en ${T?'una capa':'un elemento'} para ver o cambiar su estado</span>
           ${barraPer}
           <span style="display:flex;gap:.8rem;flex-wrap:wrap;margin-left:auto">${_rcoLeyenda()}</span>
         </div>
@@ -389,7 +380,7 @@ function _rcoRender(pg){
 // Panel derecho: el elemento elegido, o la lista de capas del dique
 function _rcoPanel(editar){
   const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique);
-  const card=(t,body)=>`<div style="border:2px solid ${dq.color};border-radius:9px;background:var(--panel2);padding:.65rem .75rem">
+  const card=(t,body)=>`<div style="border:1.5px solid ${dq.color}99;border-radius:12px;background:var(--panel2);padding:.7rem .8rem">
     <div style="font-size:.65rem;font-weight:800;color:${dq.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:.45rem">${t}</div>${body}</div>`;
   const inpP='width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.3rem .45rem;color:var(--text);font-size:.74rem;color-scheme:dark';
   const fechasProg=(r,dis)=>`<div style="display:grid;grid-template-columns:1fr 1fr;gap:.35rem;margin-bottom:.45rem">

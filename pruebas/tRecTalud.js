@@ -24,6 +24,8 @@ const ctx=vm.createContext({console,supa,CU:{codigo:'X',nombre:'Prueba'},today:(
   _recDique:'DP',_recVista:'talud',rRecrecimiento:()=>ctx._rcoRender(pg),
   window:{open:()=>({document:{open(){},write(h){ventana=h;},close(){}}})},
   document:{getElementById:id=>id==='page-recrecimiento'?pg:(nodos[id]||null)}});
+// La cabecera común vive en recrecimiento.js: se carga solo ese trozo
+vm.runInContext((s=>s.match(/const _REC_DIQUES=\[[\s\S]*?\];/)[0]+'\n'+s.match(/const _REC_ICO=[\s\S]*?(?=\r?\nfunction rRecrecimiento)/)[0])(fs.readFileSync(path.join(__dirname,'..','js','recrecimiento.js'),'utf8')),ctx);
 vm.runInContext(lee('recCorona.js'),ctx,{filename:'recCorona.js'});
 vm.runInContext(lee('recTalud.js'),ctx,{filename:'recTalud.js'});
 const ev=x=>vm.runInContext(x,ctx);
@@ -79,14 +81,14 @@ es('las capas se angostan hacia el pie',ev("(e=>e.pts[1][0]-e.pts[0][0])(_rtaEle
 console.log('\n== Pantalla (vista talud) ==');
 ev('rRecrecimiento()');await espera();
 es('entra al dique elegido (DP)',ev('_rcoDique'),'DP');
-es('tres tarjetas (DA, DI y DP)',(pg.innerHTML.match(/_rcoSetDique\('/g)||[]).length,3);
+es('tres tarjetas (DA, DI y DP)',(pg.innerHTML.match(/<div onclick="_rcoSetDique\('/g)||[]).length,3);
 es('DA: sección A con 62 capas',(ev("_rtaSvg('DA')").match(/onclick="_rcoElegir\('CAP:/g)||[]).length,62);
 es('DA: cotas de la plataforma',ev("_rtaSvg('DA',{sec:'C'})").replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').includes('4388.25 · CC-03'),true);
 ev("_rcoSetDique('DI')");
 es('cambia al DI',ev('_rcoDique'),'DI');
 es('título Capeo del talud',txt().includes('Capeo del talud'),true);
 es('muestra el plano y el rango',txt().includes('SKT-UR-2026-DI-PC-001')&&txt().includes('Nv. 4381.50 → 4416.00'),true);
-es('botón activo 🪜 Capeo talud',/_recSetVista\('talud'\)[^>]*#a78bfa33/.test(pg.innerHTML),true);
+es('vista activa: Capeo talud',/aria-pressed="true" onclick="_recSetVista\('talud'\)"/.test(pg.innerHTML),true);
 es('dibuja las 49 capas',(ev("_rtaSvg('DI')").match(/onclick="_rcoElegir\('CAP:/g)||[]).length,49);
 es('cota alcanzada 4383.75 (CN-08 … CN-06 seguidas)',ev("_rtaResumen('DI').cota"),4383.75);
 es('liberadas 5/49',ev("_rtaResumen('DI').lib+'/'+_rtaResumen('DI').total"),'5/49');
@@ -127,7 +129,7 @@ es('con sus cuatro secciones',['A','B','C','D'].every(s=>ventana.includes('SECCI
 
 console.log('\n== La vista Corona no cambia ==');
 ctx._recVista='corona';ev('rRecrecimiento()');
-es('vuelve a la corona',txt().includes('Corona 4416 · Recrecimiento R3'),true);
+es('vuelve a la corona',pg.innerHTML.includes('rd-tit">Corona 4416<'),true);
 es('corona DI: C-08 … C-13 + CMS + muro',ev("_rcoElementos('DI').length"),ev("(()=>{const v=_rcoElementos('DI');return v.length})()"));
 es('corona DI sigue con 6 capas',ev("_rcoElementos('DI').filter(e=>e.tipo==='CAP').length"),6);
 es('C-08 Liberada también en la corona',ev("_rcoEstado('DI','CAP:C-08')"),'lib');

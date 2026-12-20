@@ -18,6 +18,8 @@ const ctx=vm.createContext({console,supa,CU:{codigo:'X',nombre:'Prueba'},today:(
   toast:(m,e)=>toasts.push((e?'ERR ':'')+m),isModuleReadOnly:k=>ro&&k==='recrecimiento',
   _recDique:'DP',rRecrecimiento:()=>ctx._rcoRender(pg),
   document:{getElementById:id=>id==='page-recrecimiento'?pg:(nodos[id]||null)}});
+// La cabecera común vive en recrecimiento.js: se carga solo ese trozo
+vm.runInContext((s=>s.match(/const _REC_DIQUES=\[[\s\S]*?\];/)[0]+'\n'+s.match(/const _REC_ICO=[\s\S]*?(?=\r?\nfunction rRecrecimiento)/)[0])(fs.readFileSync(path.join(__dirname,'..','js','recrecimiento.js'),'utf8')),ctx);
 vm.runInContext(SRC,ctx,{filename:'recCorona.js'});
 const ev=x=>vm.runInContext(x,ctx);
 const espera=()=>new Promise(r=>setTimeout(r,20));

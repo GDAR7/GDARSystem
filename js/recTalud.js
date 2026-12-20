@@ -408,18 +408,17 @@ function _rtaTarjeta(d,act,progs){
 function _rtaBarraSecs(dq){
   const R=_rtaResumen(dq);if(!R.secs)return'';
   const col=_RCO_DIQUES.find(d=>d.key===dq).color, act=_rtaSecDe(dq,_rtaSecAct).id, T=_rtaTotales(dq);
-  const kpi=(l,v,c,sub)=>`<div style="flex:1;min-width:150px;border:2px solid ${c};border-radius:9px;background:var(--panel2);padding:.4rem .65rem">
-    <div style="font-size:.6rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.05em">${l}</div>
-    <div style="font-size:1.05rem;font-weight:900;color:${c};font-family:monospace">${v}</div><div style="font-size:.6rem;color:var(--muted2)">${sub}</div></div>`;
-  return`<div style="display:flex;gap:.6rem;flex-wrap:wrap">
-      ${kpi('Volumen liberado',_rcoM2(T.vol)+' m³','#10b981','área × espesor de cada tramo')}
-      ${kpi('Área liberada',_rcoM2(T.area)+' m²','#06b6d4',T.n+' tramo'+(T.n===1?'':'s'))}
-      ${kpi('En revisión',_rcoM2(T.revVol)+' m³','#ea580c',T.revN+' tramo'+(T.revN===1?'':'s')+' · no suma a lo liberado')}
+  const kpi=(l,v,u,c,sub)=>`<div class="rd-kpi" style="border-color:${c}"><div class="rd-lbl">${l}</div><div class="rd-num" style="color:${c}">${v} <small>${u}</small></div><div class="rd-nota">${sub}</div></div>`;
+  return`<div class="rd-fila">
+      ${kpi('Volumen liberado',_rcoM2(T.vol),'m³','#4ade80','área × espesor de cada tramo')}
+      ${kpi('Área liberada',_rcoM2(T.area),'m²','#7dd3fc',T.n+' tramo'+(T.n===1?'':'s'))}
+      ${kpi('En revisión',_rcoM2(T.revVol),'m³','#fb923c',T.revN+' tramo'+(T.revN===1?'':'s')+' · no suma a lo liberado')}
     </div>
-    <div style="display:flex;gap:.6rem;flex-wrap:wrap">${R.secs.map(({s,r})=>{const on=s.id===act;
-      return`<button onclick="_rtaSetSec('${s.id}')" style="flex:1;min-width:190px;text-align:left;cursor:pointer;border:2px solid ${on?col:'var(--border)'};border-radius:9px;background:${on?col+'22':'var(--panel2)'};padding:.4rem .65rem;color:var(--text)">
-        <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:.78rem;color:${on?col:'var(--text)'}">Sección ${s.id} <span style="font-weight:400;color:var(--muted2);font-family:monospace;font-size:.62rem">${_rcoProgFmt(s.prog)}</span></b><b style="font-family:monospace;font-size:.85rem">${r.pct}%</b></div>
-        <div style="font-size:.62rem;color:var(--muted2)">Cota <b style="color:var(--text);font-family:monospace">${_rcoF(r.cota)}</b> · ${r.faltan.length?'faltan '+r.faltan.length+': '+_rcoH(_rtaRangos(r.faltan)):'completa'}</div></button>`;}).join('')}</div>`;
+    <div class="rd-fila">${R.secs.map(({s,r})=>{const on=s.id===act;
+      return`<button type="button" class="rd-sec" aria-pressed="${on}" onclick="_rtaSetSec('${s.id}')"${on?` style="border-color:${col};background:${col}1c"`:''}>
+        <div class="rd-sec-t"><b${on?` style="color:${col}"`:''}>Sección ${s.id}</b><span${on?` style="color:${col}"`:''}>${r.pct}%</span></div>
+        <div class="rd-sub">${_rcoProgFmt(s.prog)} · cota ${_rcoF(r.cota)}</div>
+        <div class="rd-nota">${r.faltan.length?'faltan '+r.faltan.length+': '+_rcoH(_rtaRangos(r.faltan)):'completa'}</div></button>`;}).join('')}</div>`;
 }
 
 // ── Impresión A3 ─────────────────────────────────────────────────────────────

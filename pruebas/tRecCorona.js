@@ -13,6 +13,8 @@ const ctx=vm.createContext({console,supa,CU:{codigo:'X',nombre:'Prueba'},today:(
   toast:(m,e)=>toasts.push((e?'ERR ':'')+m),isModuleReadOnly:k=>ro&&k==='recrecimiento',
   _recDique:'CA',rRecrecimiento:()=>{renders++;ctx._rcoRender(pg);},
   document:{getElementById:id=>id==='page-recrecimiento'?pg:(nodos[id]||null)}});
+// La cabecera común vive en recrecimiento.js: se carga solo ese trozo
+vm.runInContext((s=>s.match(/const _REC_DIQUES=\[[\s\S]*?\];/)[0]+'\n'+s.match(/const _REC_ICO=[\s\S]*?(?=\r?\nfunction rRecrecimiento)/)[0])(fs.readFileSync(path.join(__dirname,'..','js','recrecimiento.js'),'utf8')),ctx);
 vm.runInContext(SRC,ctx,{filename:'recCorona.js'});
 const ev=x=>vm.runInContext(x,ctx);
 
@@ -56,7 +58,7 @@ console.log('\n== Pantalla ==');
 ev("_rcoDatos=null");ev("_rcoRender(page=document.getElementById('page-recrecimiento'))".replace('page=',''));
 es('primero carga desde la tabla',/Cargando la corona/.test(pg.innerHTML),true);
 setTimeout(async()=>{
-  es('y luego dibuja',/Corona 4416 · Recrecimiento R3/.test(pg.innerHTML),true);
+  es('y luego dibuja',pg.innerHTML.includes('rd-tit">Corona 4416<'),true);
   es('el dique CA no tiene corona: abre en DA',ev('_rcoDique'),'DA');
   es('tarjetas de los 3 diques con borde de color',(pg.innerHTML.match(/border:2px solid #(06b6d4|f59e0b|10b981);border-radius:9px;padding/g)||[]).length,3);
   ev("_rcoSetDique('DP')");
