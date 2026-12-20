@@ -62,9 +62,8 @@ const T=()=>limpio(pg.innerHTML);
 es('Sección del DA abre las secciones nuevas',T().includes('📐 Sección · Recrecimiento R3')&&T().includes('SECCIÓN A'),true);
 es('  con los cuatro diques y las cuatro secciones',(pg.innerHTML.match(/_recSetDique\('/g)||[]).length+' '+(pg.innerHTML.match(/_rtaSetSec\('/g)||[]).length,'4 4');
 es('  y el botón de importar',T().includes('Importar liberaciones'),true);
-ev("_recVerPlanoAnt(true)");
-es('el plano anterior sigue disponible',T().includes('Total Capas')&&T().includes('Ver secciones nuevas'),true);
-ev("_recVerPlanoAnt(false);_recSetDique('CA')");
+es('ya no está el botón del plano anterior',T().includes('Plano anterior'),false);
+ev("_recSetDique('CA')");
 es('Contrafuerte DA abre en la sección B',ev('_recSecNueva()')&&T().includes('SECCIÓN B'),true);
 ev("_recSetDique('DI')");
 es('Dique Intermedio abre sus cuatro secciones',/SECCIÓN [ABCD] · 0\+/.test(T())&&(pg.innerHTML.match(/_rtaSetSec\('/g)||[]).length===4&&T().includes('Importar liberaciones'),true);
@@ -79,17 +78,12 @@ es('C-01 … C-08 de 0.75 m',ev("_rtaCapas('DP').slice(0,8).every(c=>c.esp===0.7
 es('C-09 … C-14 con las cotas de la corona',ev("JSON.stringify(_rtaCapas('DP').slice(8).map(c=>[c.nombre,c.z0,c.esp]))===JSON.stringify(_RCO_CAPAS.map(c=>[_rcoNombreCapa('DP',c.i),c.z0,c.esp]))"),true);
 es('abre con sus dos secciones',T().includes('SECCIÓN A · 0+761.50')&&(pg.innerHTML.match(/_rtaSetSec\('/g)||[]).length===2,true);
 es('con el botón de importar',T().includes('Importar liberaciones'),true);
-es('avance anterior: C-01 en ejecución con su %',dp('A','C-01')+' '+T().includes('C-01 · 86 %'),'ejec true');
-es('  Liberada a mano manda sobre ese %',dp('A','C-02'),'lib');
-es('  C-12 anterior tiene otra cota: no se usa',ev("_rtaAvanceAnt('DP',_rtaCapas('DP')[11])"),null);
-es('  su volumen va aparte, sin sumar',ev("_rtaConAvanceAnt('DP').map(x=>x.a.vol).join()+' '+_rtaTotales('DP').vol"),'1720 0');
+es('sin tramos: pendiente, aunque la vista anterior tenga 86 %',dp('A','C-01')+' '+T().includes('86 %'),'pend false');
+es('  Liberada a mano: liberada en la sección',dp('A','C-02'),'lib');
 ev("_rcoLib.push({id:99,dique:'DP',elem:'CAP:C-12',prog_ini:700,prog_fin:797,area:1000,cota:4415.1,fecha:'2026-12-18'})");
 es('C-12 liberada de 0+700 a 0+797: A sí, B no',dp('A','C-12')+' '+dp('B','C-12'),'lib pend');
 ev("_rcoElegir('CAP:C-01')");
-es('panel: avance del plano anterior',T().includes('86 % · 2,494.00 m² · registrado en el plano anterior'),true);
-ev("_rcoElegir(null);_recVerPlanoAnt(true)");
-es('el plano anterior conserva sus capas',T().includes('Total Capas'),true);
-ev("_recVerPlanoAnt(false);_rcoImprimir()");
+ev("_rcoElegir(null);_rcoImprimir()");
 es('impresión con 14 capas y sin NaN',(ctx.hoja.match(/<tr><td><b>/g)||[]).length+' '+/NaN|undefined/.test(ctx.hoja),'14 false');
 const regDP=[CAB.replace('Recrecimiento DA','Recrecimiento DP'),
   F(1,'1/11/2026','Capa N° 03','0.75','0+605','0+700','4409.250','1000'),F(2,'2/11/2026','Capa N° 03','0.75','0+700','0+805','4409.250','1000'),

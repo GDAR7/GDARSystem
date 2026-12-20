@@ -30,8 +30,6 @@
 //             sección va por otra progresiva (la A se quiebra hacia el estribo);
 //             "capas" = qué capas aparecen en ella. Una capa sale verde en la
 //             sección si un tramo liberado pasa por su progresiva.
-//  · avanceAnt : la vista anterior ("Plano anterior") tiene avance en % de área
-//             para estas capas, sin progresivas: se muestra como "En ejecución".
 //  · limites : progresivas donde empieza y termina el dique en el eje. Al importar,
 //             una capa solo se propone Liberada si sus tramos llegan a los dos.
 //  · importar : el registro de calidad de este dique se puede importar.
@@ -87,7 +85,6 @@ const _RTA_PLANOS={
       {id:'B',prog:677,capas:{C:[1,14]}},
     ],
     espNormal:0.75,
-    avanceAnt:true,
     importar:true,
     limites:[613,818.72],
     geo:{ancho:12,previas:4404.50},
@@ -177,18 +174,7 @@ function _rtaEstadoSec(dq,s,c){
   const key=c.key||'CAP:'+c.nombre, st=_rcoEstado(dq,key);
   if(!s||st==='lib')return st;
   const L=_rcoLibDe(dq,key);
-  return L.length?_rtaCubre(s,c,L)||'pend':st==='pend'&&_rtaAvanceAnt(dq,c)?'ejec':st;
-}
-// Avance de la capa en la vista anterior (tabla capas): {pct, area, vol} o null.
-// Solo si es la misma capa: mismo nombre y misma cota superior.
-function _rtaAvanceAnt(dq,c){
-  if(!(_RTA_PLANOS[dq]||{}).avanceAnt||typeof DB==='undefined')return null;
-  const x=(DB.capas||[]).find(k=>k.dique===dq&&k.nombre===c.nombre&&Math.abs(+k.cota-c.z1)<0.01), p=x?+x.pctAvance||0:0;
-  return p>0?{pct:p,area:(+x.areaM2||0)*p/100,vol:(+x.volM3||0)*p/100}:null;
-}
-// Capas que todavía se siguen solo por ese avance (sin tramos ni marcadas Liberadas)
-function _rtaConAvanceAnt(dq){
-  return _rtaCapas(dq).map(c=>({c,a:_rcoEstado(dq,'CAP:'+c.nombre)==='lib'||_rcoLibDe(dq,'CAP:'+c.nombre).length?null:_rtaAvanceAnt(dq,c)})).filter(x=>x.a);
+  return L.length?_rtaCubre(s,c,L)||'pend':st;
 }
 const _RTA_REV={label:'En revisión',fill:'#fed7aa',stroke:'#ea580c',txt:'#7c2d12',icon:'◔'};
 const _rtaEst=k=>k==='rev'?_RTA_REV:_RCO_EST[k];
@@ -349,13 +335,12 @@ function _rtaSvg(dq,opts){
     const cz=(e.z0+e.z1)/2, cx=(e.xa(cz)+e.xr(cz))/2;
     const L=_rcoLibDe(dq,e.key), pz=_rcoParcial(dq,e.key)?_rcoLibSum(L,e.esp):null;
     // Con secciones el color ya dice si ese corte está liberado: no se raya
-    const par=s?null:pz, ant=s&&ke==='ejec'&&!L.length?_rtaAvanceAnt(dq,e):null, ojo=s&&ke==='lib'&&L.some(_rcoAbierto);
+    const par=s?null:pz, ojo=s&&ke==='lib'&&L.some(_rcoAbierto);
     const fino=e.esp<0.45;
     const tip=e.nombre+' · '+_rcoF(e.z0)+' → '+_rcoF(e.z1)+' · esp. '+e.esp+' m · '+e.mat+' · '+st.label
       +(e.confirmar?' · cotas repartidas entre hitos: confirmar con topografía':'')
       +(s?' · sección '+s.id+' en '+_rcoProgFmt(_rtaProgSec(s,e)):'')
       +(pz?' · liberado parcial '+_rcoM2(pz.area)+' m² en '+pz.n+' tramo'+(pz.n>1?'s':''):'')
-      +(ant?' · '+ant.pct+' % del área en el registro anterior, sin progresivas':'')
       +(L.some(_rcoAbierto)?' · tiene un tramo en revisión':'')
       +(r&&r.prog_ini?' · programado '+_rcoProgTxt(r)+(_rcoAtrasado(r)?' (atrasado)':''):'');
     return`<g ${opts.imprimir?'':`onclick="_rcoElegir('${e.key}')" style="cursor:pointer"`}>
@@ -364,7 +349,7 @@ function _rtaSvg(dq,opts){
       ${par?`<polygon points="${p}" fill="url(#rcoRayas)" stroke="#16a34a" stroke-width="1.4" style="pointer-events:none"/>`:''}
       ${mp?`<polygon points="${p}" fill="${mp===_RCO_ATR?'rgba(220,38,38,.10)':_RCO_PROG.fill}" stroke="${mp}" stroke-width="2" stroke-dasharray="6 3" style="pointer-events:none"/>`:''}
       ${sel&&_rcoMulti?`<polygon points="${p}" fill="rgba(2,132,199,.28)" stroke="#0284c7" stroke-width="2.4" style="pointer-events:none"/>`:''}
-      <text x="${_rtaX(cx)}" y="${Y(cz)}" text-anchor="middle" dominant-baseline="central" font-size="${fino?6.5:10.5}" font-weight="800" fill="${st.txt}" ${par?'stroke="#fff" stroke-width="3" paint-order="stroke" ':''}style="pointer-events:none;font-family:Arial,sans-serif">${par?'◑ ':''}${_rcoH(e.nombre)}${e.confirmar&&!fino?' *':''}${ojo?' ⚠':''}${ant?' · '+ant.pct+' %':''}</text>
+      <text x="${_rtaX(cx)}" y="${Y(cz)}" text-anchor="middle" dominant-baseline="central" font-size="${fino?6.5:10.5}" font-weight="800" fill="${st.txt}" ${par?'stroke="#fff" stroke-width="3" paint-order="stroke" ':''}style="pointer-events:none;font-family:Arial,sans-serif">${par?'◑ ':''}${_rcoH(e.nombre)}${e.confirmar&&!fino?' *':''}${ojo?' ⚠':''}</text>
     </g>`;
   }).join('');
 
@@ -422,7 +407,7 @@ function _rtaTarjeta(d,act,progs){
 // Pestañas de sección y totales (solo diques con secciones)
 function _rtaBarraSecs(dq){
   const R=_rtaResumen(dq);if(!R.secs)return'';
-  const col=_RCO_DIQUES.find(d=>d.key===dq).color, act=_rtaSecDe(dq,_rtaSecAct).id, T=_rtaTotales(dq), ant=_rtaConAvanceAnt(dq);
+  const col=_RCO_DIQUES.find(d=>d.key===dq).color, act=_rtaSecDe(dq,_rtaSecAct).id, T=_rtaTotales(dq);
   const kpi=(l,v,c,sub)=>`<div style="flex:1;min-width:150px;border:2px solid ${c};border-radius:9px;background:var(--panel2);padding:.4rem .65rem">
     <div style="font-size:.6rem;color:var(--muted2);font-weight:700;text-transform:uppercase;letter-spacing:.05em">${l}</div>
     <div style="font-size:1.05rem;font-weight:900;color:${c};font-family:monospace">${v}</div><div style="font-size:.6rem;color:var(--muted2)">${sub}</div></div>`;
@@ -430,7 +415,6 @@ function _rtaBarraSecs(dq){
       ${kpi('Volumen liberado',_rcoM2(T.vol)+' m³','#10b981','área × espesor de cada tramo')}
       ${kpi('Área liberada',_rcoM2(T.area)+' m²','#06b6d4',T.n+' tramo'+(T.n===1?'':'s'))}
       ${kpi('En revisión',_rcoM2(T.revVol)+' m³','#ea580c',T.revN+' tramo'+(T.revN===1?'':'s')+' · no suma a lo liberado')}
-      ${ant.length?kpi('Avance sin progresivas',_rcoM2(ant.reduce((t,x)=>t+x.a.vol,0))+' m³','#d97706',_rtaRangos(ant.map(x=>x.c.nombre))+' · % de área del plano anterior, no suma'):''}
     </div>
     <div style="display:flex;gap:.6rem;flex-wrap:wrap">${R.secs.map(({s,r})=>{const on=s.id===act;
       return`<button onclick="_rtaSetSec('${s.id}')" style="flex:1;min-width:190px;text-align:left;cursor:pointer;border:2px solid ${on?col:'var(--border)'};border-radius:9px;background:${on?col+'22':'var(--panel2)'};padding:.4rem .65rem;color:var(--text)">
@@ -482,7 +466,7 @@ function _rtaImprimirSecs(dk,dq,r,perI,rgI){
     const cel=S.map(s=>{if(!e.secs.includes(s.id))return'<td class="c">—</td>';
       const x=_rtaEst(_rtaEstadoSec(dk,s,e));return`<td class="c" style="background:${x.fill};color:${x.txt}">${x.label}</td>`;}).join('');
     return`<tr><td><b>${_rcoH(e.nombre)}</b></td><td class="n">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</td>${cel}
-      <td class="n">${L.map(x=>_rcoProgFmt(x.prog_ini)+'–'+_rcoProgFmt(x.prog_fin)+' ('+_rcoDMY(x.fecha)+')'+(_rcoAbierto(x)?' en revisión':'')).join('<br>')||(a=>a?a.pct+' % del área, sin progresivas':'')(_rcoEstado(dk,e.key)==='lib'?null:_rtaAvanceAnt(dk,e))}</td>
+      <td class="n">${L.map(x=>_rcoProgFmt(x.prog_ini)+'–'+_rcoProgFmt(x.prog_fin)+' ('+_rcoDMY(x.fecha)+')'+(_rcoAbierto(x)?' en revisión':'')).join('<br>')}</td>
       <td class="n d">${q.n?_rcoM2(q.area):''}</td><td class="n d">${q.n?_rcoM2(q.vol):''}</td><td class="n d">${q.revN?_rcoM2(q.revVol):''}</td>
       <td class="n">${_rcoProgTxt(g)}${_rcoAtrasado(g)?' atrasado':''}</td><td>${_rcoH(g&&g.notas||'')}</td></tr>`;
   }).join('');

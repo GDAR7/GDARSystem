@@ -360,8 +360,7 @@ function _rcoRender(pg){
         <div style="font-size:1.1rem;font-weight:800;color:#a78bfa">${N?'📐 Sección':T?'🪜 Capeo del talud':'👑 Corona 4416'} · Recrecimiento R3</div>
         <div style="font-size:.68rem;color:var(--muted2)">${T?`Nv. ${_rcoF(_rtaRango(_rcoDique)[0])} → ${_rcoF(_rtaRango(_rcoDique)[1])} · plano ${_rcoH(_RTA_PLANOS[_rcoDique].plano)} · clic en una capa para ver o cambiar su estado y programarla`:'Nv. 4413.00 → 4416.00 · plano SKT-UR-2026-PR-PCC-001 · clic en un elemento para ver o cambiar su estado y programarlo'}</div>
       </div>
-      ${N?`<div style="display:flex;gap:.3rem;margin-left:auto">${_REC_DIQUES.map(d=>`<button onclick="_recSetDique('${d.key}')" style="padding:.3rem .9rem;border-radius:8px;border:1px solid ${_recDique===d.key?d.color:'var(--border)'};background:${_recDique===d.key?d.color+'22':'transparent'};color:${_recDique===d.key?d.color:'var(--muted2)'};font-size:.72rem;font-weight:${_recDique===d.key?700:500};cursor:pointer">${d.label}</button>`).join('')}</div>
-      <button onclick="_recVerPlanoAnt(true)" title="Vista anterior, con las capas y áreas dibujadas sobre la imagen" style="padding:.3rem .7rem;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--muted2);font-size:.7rem;cursor:pointer">Plano anterior</button>`:''}
+      ${N?`<div style="display:flex;gap:.3rem;margin-left:auto">${_REC_DIQUES.map(d=>`<button onclick="_recSetDique('${d.key}')" style="padding:.3rem .9rem;border-radius:8px;border:1px solid ${_recDique===d.key?d.color:'var(--border)'};background:${_recDique===d.key?d.color+'22':'transparent'};color:${_recDique===d.key?d.color:'var(--muted2)'};font-size:.72rem;font-weight:${_recDique===d.key?700:500};cursor:pointer">${d.label}</button>`).join('')}</div>`:''}
       <div style="display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;${N?'':'margin-left:auto'}">
         ${btnVista('seccion','📐 Sección')}${btnVista('planta','🗺️ Planta')}${btnVista('corona','👑 Corona 4416')}${typeof _rtaElementos==='function'?btnVista('talud','🪜 Capeo talud'):''}
       </div>
@@ -430,12 +429,12 @@ function _rcoPanel(editar){
       +`<div style="font-size:.6rem;color:var(--muted2);margin-top:.35rem">Para programar: clic en un elemento del dibujo, o <b>☑ Programar varios</b>. Los atrasados aparecen aunque sean de otro período.</div>`);
     const filas=_rcoElementos(_rcoDique).filter(x=>x.tipo==='CAP'||x.tipo==='CMS'||x.tipo==='PT').sort((a,b)=>b.z0-a.z0||(a.tipo==='CAP'?-1:1)).map(x=>{
       const r=_rcoReg(_rcoDique,x.key), k0=_rcoEstado(_rcoDique,x.key);
-      const ant=x.secs&&k0==='pend'&&!_rcoLibDe(_rcoDique,x.key).length?_rtaAvanceAnt(_rcoDique,x):null, s=_RCO_EST[ant?'ejec':k0];
+      const s=_RCO_EST[k0];
       return`<div onclick="_rcoElegir('${x.key}')" style="cursor:pointer;display:flex;align-items:center;gap:.45rem;padding:.3rem .4rem;border:1px solid var(--border);border-left:4px solid ${s.stroke};border-radius:6px;margin-bottom:.25rem;font-size:.7rem">
         <b style="color:var(--text);min-width:58px">${_rcoH(x.nombre)}</b>
         <span style="color:var(--muted2);font-family:monospace;font-size:.62rem">${_rcoF(x.z0)}–${_rcoF(x.z1)}</span>
         ${_rcoParcial(_rcoDique,x.key)?`<span title="Liberación parcial" style="color:#4ade80;font-size:.6rem;font-weight:700;white-space:nowrap">◑ ${_rcoM2(_rcoLibSum(_rcoLibDe(_rcoDique,x.key)).area)} m²</span>`:''}
-        <span style="margin-left:auto;color:${s.stroke};font-weight:700">${x.secs&&s===_RCO_EST.pend&&_rcoParcial(_rcoDique,x.key)?'<span style="color:#4ade80">Parcial</span>':s.icon+' '+(ant?ant.pct+' % del área':s.label)}${r&&r.fecha&&r.estado==='lib'?' '+_rcoDMY(r.fecha).slice(0,5):''}</span></div>`;
+        <span style="margin-left:auto;color:${s.stroke};font-weight:700">${x.secs&&s===_RCO_EST.pend&&_rcoParcial(_rcoDique,x.key)?'<span style="color:#4ade80">Parcial</span>':s.icon+' '+s.label}${r&&r.fecha&&r.estado==='lib'?' '+_rcoDMY(r.fecha).slice(0,5):''}</span></div>`;
     }).join('');
     if(_rcoEsTalud())return plan+'<div style="height:.6rem"></div>'+card('Capas · '+dq.key,`<div style="max-height:52vh;overflow:auto">${filas}</div><div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">El muro reforzado, las CMS y la zanja de anclaje están en la vista 👑 Corona 4416.</div>`);
     return plan+'<div style="height:.6rem"></div>'+card('Capas · '+dq.key,filas+`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Las franjas del muro reforzado (C-1A … C-9) y las ZA se marcan haciendo clic en el dibujo.</div>`);
@@ -448,7 +447,6 @@ function _rcoPanel(editar){
       ${e.confirmar?`<span style="color:#fbbf24">⚠</span><span style="color:#fbbf24;font-size:.64rem">Cotas repartidas entre las etiquetas del plano: confirmar con topografía</span>`:''}
       ${e.linea?'':`<span style="color:var(--muted2)">Espesor</span><b style="font-family:monospace;color:var(--text)">${e.esp.toFixed(3).replace(/0$/,'')} m</b>`}
       ${e.secs?`<span style="color:var(--muted2)">Secciones</span><span style="display:flex;gap:.25rem;flex-wrap:wrap">${e.secs.map(id=>{const x=_rtaEst(_rtaEstadoSec(_rcoDique,_rtaSecDe(_rcoDique,id),e));return`<b title="${x.label}" style="font-size:.64rem;padding:.05rem .4rem;border-radius:4px;border:1px solid ${x.stroke};background:${x.fill};color:${x.txt}">${id} ${x.icon}</b>`;}).join('')}</span>`:''}
-      ${(a=>a?`<span style="color:var(--muted2)">Avance</span><span style="color:#f59e0b"><b>${a.pct} %</b> · ${_rcoM2(a.area)} m² · registrado en el plano anterior, sin progresivas</span>`:'')(e.secs?_rtaAvanceAnt(_rcoDique,e):null)}
       ${r&&r.por?`<span style="color:var(--muted2)">Marcado por</span><span style="color:var(--text)">${_rcoH(r.por)}${r.en?' · '+_rcoDMY(String(r.en).slice(0,10)):''}</span>`:''}
     </div>`;
   const botones=Object.entries(_RCO_EST).map(([k,s])=>`<button ${editar?`onclick="_rcoElegirEstado('${k}')"`:'disabled'} style="flex:1;padding:.35rem .2rem;border-radius:6px;font-size:.66rem;font-weight:700;cursor:${editar?'pointer':'default'};border:1.5px solid ${s.stroke};background:${est===k?s.fill:'transparent'};color:${est===k?s.txt:s.stroke}">${s.icon} ${s.label}</button>`).join('');
