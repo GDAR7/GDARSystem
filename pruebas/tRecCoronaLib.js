@@ -48,14 +48,14 @@ es('lista de capas',/◑ 1,329\.86 m²/.test(txt()),true);
 
 console.log('\n== Panel del elemento ==');
 ev("_rcoElegir('CAP:C-12')");
-es('lista el tramo',/0\+672\.00 → 0\+797\.00/.test(txt())&&/1,329\.86 m² · Cota 4415\.10/.test(txt()),true);
-es('total y largo',/Total liberado 1,329\.86 m² · 1 tramo · 125\.00 m de progresiva/.test(txt()),true);
+es('lista el tramo',/0\+672\.00 → 0\+797\.00/.test(txt())&&/Cota 4415\.10 · .*1,329\.86 m²/.test(txt()),true);
+es('total y largo',/1 tramo .*Área 1,329\.86 m² .*Progresiva 125\.00 m/.test(txt()),true);
 es('cota propuesta = tope de la capa',/id="rcoLibCota"[^>]*value="4415\.10"/.test(pg.innerHTML),true);
 
 console.log('\n== Agregar ==');
 llenar('0+797.00','0+900.00','1100.5','4415.10');toasts=[];ev('_rcoLibAgregar()');await espera();
 es('guarda progresivas, área y cota',JSON.stringify([insertado.prog_ini,insertado.prog_fin,insertado.area,insertado.cota,insertado.fecha,insertado.elem]),'[797,900,1100.5,4415.1,"2026-12-18","CAP:C-12"]');
-es('  suma al total',/Total liberado 2,430\.36 m² · 2 tramos · 228\.00 m/.test(txt()),true);
+es('  suma al total',/2 tramos .*Área 2,430\.36 m² .*Progresiva 228\.00 m/.test(txt()),true);
 es('  el panel sigue abierto',ev('_rcoSel'),'CAP:C-12');
 insertado=null;llenar('0+900','0+850','10','4415.1');ev('_rcoLibAgregar()');await espera();
 es('hasta menor que desde: no guarda',insertado,null);

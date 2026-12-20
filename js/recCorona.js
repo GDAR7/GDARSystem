@@ -382,10 +382,9 @@ function _rcoPanel(editar){
   const dq=_RCO_DIQUES.find(d=>d.key===_rcoDique);
   const card=(t,body)=>`<div style="border:1.5px solid ${dq.color}99;border-radius:12px;background:var(--panel2);padding:.7rem .8rem">
     <div style="font-size:.65rem;font-weight:800;color:${dq.color};text-transform:uppercase;letter-spacing:.07em;margin-bottom:.45rem">${t}</div>${body}</div>`;
-  const inpP='width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.3rem .45rem;color:var(--text);font-size:.74rem;color-scheme:dark';
-  const fechasProg=(r,dis)=>`<div style="display:grid;grid-template-columns:1fr 1fr;gap:.35rem;margin-bottom:.45rem">
-      <label style="font-size:.62rem;color:var(--muted2)">Programado desde<input id="rcoProgIni" type="date" ${dis?'disabled':''} value="${_rcoH(r&&r.prog_ini||'')}" onchange="_rcoProgIniCambia(this.value)" style="${inpP}"></label>
-      <label style="font-size:.62rem;color:var(--muted2)">hasta<input id="rcoProgFin" type="date" ${dis?'disabled':''} value="${_rcoH(r&&(r.prog_fin||r.prog_ini)||'')}" style="${inpP}"></label>
+  const fechasProg=(r,dis)=>`<div class="rd-dos rd-nota" style="margin-bottom:.3rem">
+      <label>Programado desde<input id="rcoProgIni" type="date" ${dis?'disabled':''} value="${_rcoH(r&&r.prog_ini||'')}" onchange="_rcoProgIniCambia(this.value)" class="rd-inp"></label>
+      <label>hasta<input id="rcoProgFin" type="date" ${dis?'disabled':''} value="${_rcoH(r&&(r.prog_fin||r.prog_ini)||'')}" class="rd-inp"></label>
     </div>`;
   // ── Programar varios: lista de lo marcado y un solo rango para todos
   if(_rcoMulti){
@@ -431,54 +430,60 @@ function _rcoPanel(editar){
     return plan+'<div style="height:.6rem"></div>'+card('Capas · '+dq.key,filas+`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Las franjas del muro reforzado (C-1A … C-9) y las ZA se marcan haciendo clic en el dibujo.</div>`);
   }
   const r=_rcoReg(_rcoDique,e.key), est=_rcoEstadoForm||_rcoEstado(_rcoDique,e.key);
-  const titulo=e.linea?e.nombre+' · '+_rcoDique:_RCO_TIPOS[e.tipo]+' '+e.nombre+(e.tipo==='CAP'?' '+_rcoDique:'');
-  const datos=`<div style="display:grid;grid-template-columns:auto 1fr;gap:.2rem .6rem;font-size:.7rem;margin-bottom:.55rem">
-      <span style="color:var(--muted2)">Cotas</span><b style="font-family:monospace;color:var(--text)">${_rcoF(e.z0)} → ${_rcoF(e.z1)}</b>
-      <span style="color:var(--muted2)">Material</span><span style="color:var(--text)">${_rcoH(e.mat||_RCO_MAT[e.tipo])}</span>
-      ${e.confirmar?`<span style="color:#fbbf24">⚠</span><span style="color:#fbbf24;font-size:.64rem">Cotas repartidas entre las etiquetas del plano: confirmar con topografía</span>`:''}
-      ${e.linea?'':`<span style="color:var(--muted2)">Espesor</span><b style="font-family:monospace;color:var(--text)">${e.esp.toFixed(3).replace(/0$/,'')} m</b>`}
-      ${e.secs?`<span style="color:var(--muted2)">Secciones</span><span style="display:flex;gap:.25rem;flex-wrap:wrap">${e.secs.map(id=>{const x=_rtaEst(_rtaEstadoSec(_rcoDique,_rtaSecDe(_rcoDique,id),e));return`<b title="${x.label}" style="font-size:.64rem;padding:.05rem .4rem;border-radius:4px;border:1px solid ${x.stroke};background:${x.fill};color:${x.txt}">${id} ${x.icon}</b>`;}).join('')}</span>`:''}
-      ${r&&r.por?`<span style="color:var(--muted2)">Marcado por</span><span style="color:var(--text)">${_rcoH(r.por)}${r.en?' · '+_rcoDMY(String(r.en).slice(0,10)):''}</span>`:''}
-    </div>`;
-  const botones=Object.entries(_RCO_EST).map(([k,s])=>`<button ${editar?`onclick="_rcoElegirEstado('${k}')"`:'disabled'} style="flex:1;padding:.35rem .2rem;border-radius:6px;font-size:.66rem;font-weight:700;cursor:${editar?'pointer':'default'};border:1.5px solid ${s.stroke};background:${est===k?s.fill:'transparent'};color:${est===k?s.txt:s.stroke}">${s.icon} ${s.label}</button>`).join('');
-  const inp='width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.3rem .45rem;color:var(--text);font-size:.74rem';
-  const form=`<div style="display:flex;gap:.3rem;margin-bottom:.5rem">${botones}</div>
-    <label style="font-size:.62rem;color:var(--muted2)">${est==='ejec'?'Fecha de inicio':'Fecha de liberación'}</label>
-    <input id="rcoFecha" type="date" ${editar&&est!=='pend'?'':'disabled'} value="${_rcoH(est==='pend'?'':(r&&r.fecha)||(est==='lib'||est==='ejec'?_rcoHoy():''))}" style="${inp};margin-bottom:.4rem">
-    <div style="border-top:1px dashed var(--border);margin:.2rem 0 .35rem;padding-top:.35rem;font-size:.62rem;font-weight:800;color:#60a5fa;text-transform:uppercase;letter-spacing:.06em">📅 Programación${_rcoAtrasado(r)?' <span style="color:#f87171">· atrasado</span>':''}</div>
-    ${fechasProg(r,!editar)}
-    ${r&&r.prog_por?`<div style="font-size:.6rem;color:var(--muted2);margin:-.2rem 0 .4rem">Programado por ${_rcoH(r.prog_por)}</div>`:''}
-    <label style="font-size:.62rem;color:var(--muted2)">Notas (protocolo, observaciones)</label>
-    <textarea id="rcoNotas" ${editar?'':'disabled'} rows="3" style="${inp};resize:vertical;margin-bottom:.5rem">${_rcoH(r&&r.notas||'')}</textarea>
-    <div style="display:flex;gap:.4rem">
-      ${editar?`<button onclick="_rcoGuardar()" style="flex:1;background:#10b981;border:none;border-radius:7px;color:#fff;padding:.4rem;font-size:.74rem;font-weight:700;cursor:pointer">💾 Guardar</button>`:''}
-      <button onclick="_rcoElegir(null)" style="padding:.4rem .8rem;background:transparent;border:1px solid var(--border);border-radius:7px;color:var(--muted2);font-size:.74rem;cursor:pointer">${editar?'Cancelar':'Cerrar'}</button>
-    </div>
-    ${editar?'':`<div style="font-size:.62rem;color:var(--muted2);margin-top:.4rem">Solo lectura: su usuario puede ver pero no cambiar el estado.</div>`}`;
-  return card(_rcoH(titulo),datos+form)+'<div style="height:.6rem"></div>'+_rcoLibCard(e,editar,card);
+  const k0=_rcoEstado(_rcoDique,e.key), dato=(l,v)=>`<div class="rd-dato"><div class="rd-lbl">${l}</div><b>${v}</b></div>`;
+  const tipo=e.linea?'Elemento':_RCO_TIPOS[e.tipo];
+  const cab=`<div class="rd-pcab"><div style="min-width:0">
+      <div class="rd-lbl" style="color:${dq.color}">${_rcoH(tipo)} ${/a$|^capa/i.test(tipo)?'seleccionada':'seleccionado'}</div>
+      <div class="rd-ptit">${_rcoH(e.nombre)} ${_rcoDique}</div></div>
+      <span class="rd-chip" style="color:${_RCO_TONO[k0]};border-color:${_RCO_TONO[k0]};background:${_RCO_TONO[k0]}26">● ${_RCO_EST[k0].label}</span></div>
+    <div class="rd-nota">${_rcoH(e.mat||_RCO_MAT[e.tipo]||'')}${r&&r.por?' · marcado por '+_rcoH(r.por)+(r.en?' · '+_rcoDMY(String(r.en).slice(0,10)):''):''}</div>
+    ${e.confirmar?'<div class="rd-nota" style="color:#fbbf24">⚠ Cotas repartidas entre las etiquetas del plano: confirmar con topografía</div>':''}
+    <div class="rd-datos">${dato('Cotas',`<span>${_rcoF(e.z0)} →</span> <span>${_rcoF(e.z1)}</span>`)}${e.linea?'':dato('Espesor',e.esp.toFixed(3).replace(/0$/,'')+' m')}
+      ${e.secs?dato('Secciones',e.secs.map(id=>{const x=_rtaEstadoSec(_rcoDique,_rtaSecDe(_rcoDique,id),e);return`<span title="Sección ${id}: ${_rtaEst(x).label}" style="color:${_RCO_TONO[x]}">${id}</span>`;}).join(' ')):''}</div>`;
+  const botones=Object.entries(_RCO_EST).map(([k,s])=>`<button type="button" aria-pressed="${est===k}" ${editar?`onclick="_rcoElegirEstado('${k}')"`:'disabled'} style="color:${_RCO_TONO[k]}${est===k?`;border-color:${_RCO_TONO[k]};background:${_RCO_TONO[k]}33`:''}">${s.label}</button>`).join('');
+  const form=`<div class="rd-lbl">Estado</div><div class="rd-est">${botones}</div>
+    <div class="rd-bloque"><label class="rd-lbl" for="rcoFecha">${est==='ejec'?'Fecha de inicio':'Fecha de liberación'}</label>
+      <input id="rcoFecha" class="rd-inp" type="date" ${editar&&est!=='pend'?'':'disabled'} value="${_rcoH(est==='pend'?'':(r&&r.fecha)||(est==='lib'||est==='ejec'?_rcoHoy():''))}"></div>
+    <div class="rd-bloque"><div class="rd-lbl" style="color:#60a5fa">Programación${_rcoAtrasado(r)?' <span style="color:#f87171">· atrasado</span>':''}</div>
+      ${fechasProg(r,!editar)}
+      ${r&&r.prog_ini&&r.prog_por?`<div class="rd-nota">Programado por ${_rcoH(r.prog_por)}</div>`:''}</div>
+    <div class="rd-bloque"><label class="rd-lbl" for="rcoNotas">Notas (protocolo, observaciones)</label>
+      <textarea id="rcoNotas" class="rd-inp" ${editar?'':'disabled'} rows="2" style="resize:vertical">${_rcoH(r&&r.notas||'')}</textarea></div>
+    <div style="display:flex;gap:.4rem;margin-top:.6rem">
+      ${editar?'<button type="button" class="rd-ok" onclick="_rcoGuardar()">Guardar cambios</button>':''}
+      <button type="button" class="rd-btn" onclick="_rcoElegir(null)">${editar?'Cancelar':'Cerrar'}</button></div>
+    ${editar?'':'<div class="rd-nota" style="margin-top:.4rem">Solo lectura: su usuario puede ver pero no cambiar el estado.</div>'}`;
+  return`<div class="rd-panel" style="border-color:${dq.color}99">${cab}${form}${_rcoLibCard(e,editar,dq.color)}</div>`;
 }
+// Colores de estado legibles sobre fondo oscuro
+const _RCO_TONO={pend:'#f87171',ejec:'#fbbf24',lib:'#4ade80',rev:'#fb923c'};
 
-// Tarjeta de tramos liberados del elemento elegido, con su formulario
-function _rcoLibCard(e,editar,card){
-  const L=_rcoLibDe(_rcoDique,e.key), S=_rcoLibSum(L,e.esp), vol=v=>e.linea?'':' · <b style="color:#4ade80;font-family:monospace">'+_rcoM2(v)+' m³</b>';
-  const inp='width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:.3rem .45rem;color:var(--text);font-size:.74rem;font-family:monospace';
-  const filas=L.map(x=>`<div style="display:flex;gap:.35rem;align-items:center;padding:.28rem .4rem;border:1px solid var(--border);border-left:4px solid ${_rcoAbierto(x)?'#ea580c':'#16a34a'};border-radius:6px;margin-bottom:.22rem">
-      <div style="flex:1;min-width:0"><b style="font-family:monospace;font-size:.7rem;color:var(--text)">${_rcoProgFmt(x.prog_ini)} → ${_rcoProgFmt(x.prog_fin)}</b>
-        <div style="font-size:.62rem;color:var(--muted2)"><b style="color:#4ade80">${_rcoM2(x.area)} m²</b> · Cota ${_rcoF(x.cota)} · ${_rcoDMY(x.fecha)}${vol(_rcoVol(x,e.esp))}${x.por?' · '+_rcoH(x.por):''}${x.codigo?'<br>'+_rcoH(x.codigo)+(x.turno?' · '+_rcoH(x.turno):''):''}${_rcoAbierto(x)?` · <b style="color:#fb923c">${_rcoH(x.condicion||'En revisión')}</b>`:''}</div></div>
-      ${editar?`<button onclick="_rcoLibBorrar(${+x.id})" title="Borrar este tramo" style="background:transparent;border:1px solid #ef444466;border-radius:5px;color:#f87171;cursor:pointer;font-size:.7rem;padding:.1rem .35rem">🗑</button>`:''}
-    </div>`).join('');
-  const total=L.length?`<div style="font-size:.68rem;color:var(--text);margin:.15rem 0 .45rem">Total liberado <b style="color:#4ade80;font-family:monospace">${_rcoM2(S.area)} m²</b> · ${S.n} tramo${S.n>1?'s':''} · ${S.largo.toFixed(2)} m de progresiva${vol(S.vol)}${S.revN?`<br><span style="color:#fb923c">En revisión: ${_rcoM2(S.revArea)} m²${e.linea?'':' · '+_rcoM2(S.revVol)+' m³'}, no suma a lo liberado</span>`:''}</div>`
-    :`<div style="font-size:.66rem;color:var(--muted2);margin-bottom:.45rem">Sin tramos liberados todavía.</div>`;
-  const form=_rcoLibFalta?`<div style="font-size:.66rem;color:#fca5a5;border:1px solid #ef4444;border-radius:6px;padding:.35rem .45rem">⚠ Falta ejecutar sql/rec_corona_lib.sql en Supabase para registrar tramos.</div>`
-    :!editar?'':`<div style="display:grid;grid-template-columns:1fr 1fr;gap:.35rem;margin-bottom:.4rem">
-      <label style="font-size:.62rem;color:var(--muted2)">Progresiva desde<input id="rcoLibIni" placeholder="0+672.00" style="${inp}"></label>
-      <label style="font-size:.62rem;color:var(--muted2)">hasta<input id="rcoLibFin" placeholder="0+797.00" style="${inp}"></label>
-      <label style="font-size:.62rem;color:var(--muted2)">Área (m²)<input id="rcoLibArea" type="number" min="0" step="0.001" placeholder="1329.861" style="${inp}"></label>
-      <label style="font-size:.62rem;color:var(--muted2)">Cota<input id="rcoLibCota" type="number" step="0.01" value="${_rcoF(e.z1)}" style="${inp}"></label>
+// Tramos liberados del elemento elegido, con su total y su formulario
+function _rcoLibCard(e,editar,color){
+  const L=_rcoLibDe(_rcoDique,e.key), S=_rcoLibSum(L,e.esp);
+  const filas=L.map(x=>{const ab=_rcoAbierto(x);return`<div class="rd-tramo" style="border-left-color:${ab?_RCO_TONO.rev:'#16a34a'}">
+      <div style="flex:1;min-width:0"><b class="rd-mono">${_rcoProgFmt(x.prog_ini)} → ${_rcoProgFmt(x.prog_fin)}</b>
+        <div>Cota ${_rcoF(x.cota)} · ${_rcoDMY(x.fecha)}${x.por?' · '+_rcoH(x.por):''}</div>
+        <div class="rd-tnum"><b style="color:#7dd3fc">${_rcoM2(x.area)} m²</b>${e.linea?'':`<b style="color:#4ade80">${_rcoM2(_rcoVol(x,e.esp))} m³</b>`}</div>
+        ${x.codigo?`<div class="rd-nota">${_rcoH(x.codigo)}${x.turno?' · '+_rcoH(x.turno):''}</div>`:''}
+        ${ab?`<b style="color:${_RCO_TONO.rev}">${_rcoH(x.condicion||'En revisión')}</b>`:''}</div>
+      ${editar?`<button type="button" class="rd-del" onclick="_rcoLibBorrar(${+x.id})" title="Borrar este tramo" aria-label="Borrar este tramo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>`:''}
+    </div>`;}).join('');
+  const tot=(l,v,c)=>`<div><div class="rd-lbl">${l}</div><b class="rd-mono" style="color:${c}">${v}</b></div>`;
+  const total=L.length?`<div class="rd-total">${tot('Área',_rcoM2(S.area)+' m²','#7dd3fc')}${e.linea?'':tot('Volumen',_rcoM2(S.vol)+' m³','#4ade80')}${tot('Progresiva',S.largo.toFixed(2)+' m','var(--text)')}</div>
+      ${S.revN?`<div class="rd-nota" style="color:${_RCO_TONO.rev}">En revisión: ${_rcoM2(S.revArea)} m²${e.linea?'':' · '+_rcoM2(S.revVol)+' m³'}, no suma a lo liberado</div>`:''}`
+    :'<div class="rd-nota">Sin tramos liberados todavía.</div>';
+  const form=_rcoLibFalta?'<div style="font-size:.66rem;color:#fca5a5;border:1px solid #ef4444;border-radius:6px;padding:.35rem .45rem;margin-top:.5rem">⚠ Falta ejecutar sql/rec_corona_lib.sql en Supabase para registrar tramos.</div>'
+    :!editar?'':`<div class="rd-bloque"><div class="rd-lbl">Agregar tramo liberado</div>
+    <div class="rd-dos rd-nota">
+      <label>Progresiva desde<input id="rcoLibIni" placeholder="0+672.00" class="rd-inp rd-mono"></label>
+      <label>hasta<input id="rcoLibFin" placeholder="0+797.00" class="rd-inp rd-mono"></label>
+      <label>Área (m²)<input id="rcoLibArea" type="number" min="0" step="0.001" placeholder="1329.861" class="rd-inp rd-mono"></label>
+      <label>Cota<input id="rcoLibCota" type="number" step="0.01" value="${_rcoF(e.z1)}" class="rd-inp rd-mono"></label>
     </div>
-    <button onclick="_rcoLibAgregar()" style="width:100%;background:#16a34a;border:none;border-radius:7px;color:#fff;padding:.4rem;font-size:.72rem;font-weight:700;cursor:pointer">＋ Agregar tramo liberado</button>
-    <div style="font-size:.6rem;color:var(--muted2);margin-top:.35rem">Cuando se libere todo el elemento, márquelo <b>● Liberada</b> arriba.</div>`;
-  return card('◑ Liberaciones parciales',filas+total+form);
+    <button type="button" class="rd-btn rd-mas" onclick="_rcoLibAgregar()">＋ Agregar tramo</button>
+    <div class="rd-nota" style="margin-top:.35rem">Cuando se libere todo el elemento, márquelo <b>Liberada</b> arriba.</div></div>`;
+  return`<div class="rd-lib" style="border-top-color:${color}"><div style="display:flex;justify-content:space-between;align-items:baseline"><span class="rd-lbl" style="color:${color}">Liberaciones parciales</span><span class="rd-nota">${L.length} tramo${L.length===1?'':'s'}</span></div>${filas}${total}${form}</div>`;
 }
 // Al registrar o borrar un tramo se redibuja todo: conserva lo escrito arriba
 function _rcoRedibujarConForm(){

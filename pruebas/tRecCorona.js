@@ -69,7 +69,7 @@ setTimeout(async()=>{
 
   console.log('\n== Guardar ==');
   ev("_rcoElegir('CAP:C-12')");
-  es('abre el panel de la capa',/Capa C-12 DP/.test(pg.innerHTML),true);
+  es('abre el panel de la capa',pg.innerHTML.includes('rd-ptit">C-12 DP<'),true);
   es('  con su material',/Material común/.test(pg.innerHTML),true);
   ev("_rcoElegirEstado('lib')");
   nodos.rcoFecha={value:''};nodos.rcoNotas={value:' Protocolo 123 '};

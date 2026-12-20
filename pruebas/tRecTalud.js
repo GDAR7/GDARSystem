@@ -106,7 +106,7 @@ es('sin aviso de errores en la lista',txt().includes('Revise la lista de capas')
 
 console.log('\n== Panel de una capa ==');
 ev("_rcoElegir('CAP:C-02')");
-es('abre la capa C-02 DI',txt().includes('Capa C-02 DI'),true);
+es('abre la capa C-02 DI',txt().includes('Capa seleccionada C-02 DI'),true);
 es('material relleno común',txt().includes('Relleno común'),true);
 es('avisa que sus cotas son por confirmar',txt().includes('confirmar con topografía'),true);
 es('tiene liberaciones parciales',txt().includes('Liberaciones parciales'),true);
