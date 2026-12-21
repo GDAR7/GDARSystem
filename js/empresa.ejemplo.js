@@ -11,7 +11,6 @@ const EMPRESA={
   nombre:'NOMBRE DE LA EMPRESA',
   sede:'PROYECTO - UNIDAD',   // sale junto al nombre en el Informe de Personal
   // Texto del Resumen del Informe de Personal
-  razon:'RAZÓN SOCIAL S.A.C.',
   proyecto:'Proyecto N° 01: Nombre del proyecto',
   unidad:'U.M. Nombre',
   ruc:'00000000000',

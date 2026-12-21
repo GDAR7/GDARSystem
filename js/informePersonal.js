@@ -81,7 +81,7 @@ function _ifpLargo(d,h){
 }
 function _ifpIntro(c,a){
   const E=_ipEsc,mes=_ifpModo==='mes',en=[EMPRESA.proyecto?'en el <b>'+E(EMPRESA.proyecto)+'</b>':'',EMPRESA.unidad?'ejecutado en la '+E(EMPRESA.unidad):''].filter(Boolean).join(', ');
-  return`El presente informe ${mes?'mensual':'semanal'} muestra la asistencia del personal de <b>${E(EMPRESA.razon||EMPRESA.nombre||'')}</b>${en?' '+en:''}, del ${_ifpLargo(c.desde,c.hasta)}${mes?'':` (semana ${_ifpSemana(c.desde)} del año)`}. Reúne la información del tareaje y los indicadores principales de personal, como trabajadores registrados, jornadas en obra y horas hombre${a?`, y los compara con ${mes?'el mes':'la semana'} anterior (${_ifpPeriodo(a.desde,a.fin)})`:''}. Su objetivo es que la administración y la jefatura del proyecto revisen la información y confirmen si los registros están conformes o si hay casos que regularizar.`;
+  return`El presente informe ${mes?'mensual':'semanal'} muestra la asistencia del personal de <b>${E(EMPRESA.nombre||'')}</b>${en?' '+en:''}, del ${_ifpLargo(c.desde,c.hasta)}${mes?'':` (semana ${_ifpSemana(c.desde)} del año)`}. Reúne la información del tareaje y los indicadores principales de personal, como trabajadores registrados, jornadas en obra y horas hombre${a?`, y los compara con ${mes?'el mes':'la semana'} anterior (${_ifpPeriodo(a.desde,a.fin)})`:''}. Su objetivo es que la administración y la jefatura del proyecto revisen la información y confirmen si los registros están conformes o si hay casos que regularizar.`;
 }
 function _ifpLapso(d,h){
   if(_ifpModo!=='mes')return'Semana '+_ifpDM(d)+' – '+_ifpDM(h);
@@ -315,7 +315,7 @@ function _ifpDoc(D){
   const{c,a}=D,E=_ipEsc,mes=_ifpModo==='mes',t=c.tot,emp=E(EMPRESA.nombre||''),F=_ifpFrase;
   const tipo=mes?'mensual':'semanal',C=_IFP_C;
   let ns=0;
-  const sec=(x,der,corte)=>`<div class="ifp-sec${corte?' ifp-pag':''}"><h2><span>${String(++ns).padStart(2,'0')}</span>${x}</h2>${der?`<p>${der}</p>`:''}</div>`;
+  const sec=(x,der,corte)=>`<div class="ifp-sec${corte?' ifp-pag':''}"><h2><span>${String(++ns).padStart(2,'0')}.-</span>${x}</h2>${der?`<p>${der}</p>`:''}</div>`;
   const sub=(x,der)=>`<div class="ifp-sub"><h3>${x}</h3>${der||''}</div>`,nota=x=>`<p class="ifp-nota">${x}</p>`;
   const eje=_ifpEje(c),v=f=>c.fechas.map(x=>f(c.dia.get(x)));
   const num=['#',(x,i)=>i+1,'l n'],trab=['Trabajador',x=>E(x.nom),'l b'],cargo=['Cargo',x=>E(x.cargo),'l'],guar=['Guardia',x=>E(x.guardia),'c'];
