@@ -418,7 +418,7 @@ const _IFP_CSS=`
   .ifp-nota{font-size:9.5px;color:#5b6b7f}.ifp-doc .ifp-nota{margin:7px 0 0}
   .ifp-sec{display:flex;justify-content:space-between;align-items:baseline;gap:18px;margin:20px 0 10px;break-after:avoid;page-break-after:avoid}
   .ifp-doc h2{font-size:16px;font-weight:700;line-height:1.25;letter-spacing:-.01em}
-  .ifp-doc h2 span{font-size:10.5px;color:#0b5cad;letter-spacing:.05em;margin-right:9px}
+  .ifp-doc h2,.ifp-doc h2 span{color:#0284c7}.ifp-doc h2 span{margin-right:9px}
   .ifp-sec p,.ifp-sub p{font-size:9.5px;color:#5b6b7f;text-align:right;flex:none}
   .ifp-sub{display:flex;justify-content:space-between;align-items:center;gap:18px;margin:14px 0 6px;break-after:avoid;page-break-after:avoid}
   .ifp-doc h3{font-size:11.5px;font-weight:700}
