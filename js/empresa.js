@@ -60,8 +60,6 @@ const EMPRESA_USERS=A=>[
   {codigo:'PIE_SA',nombre:'Piero Sanchez',cargo:'Control de equipos - 02',areas:['administracion','controlEquipos','seguridad','operaciones'],areaModules:{administracion:['asistencia','resumenTareaje','tareaje'],operaciones:['parteTurno']},readOnlyModules:['tareaje']},
   // Lo mismo que Piero Sanchez y, además, registra el Parte de Turno (con edición)
   {codigo:'IVA_VE',nombre:'Ivan G. Vera Saenz',cargo:'Controlador de equipos',areas:['administracion','controlEquipos','seguridad','operaciones'],areaModules:{administracion:['asistencia','resumenTareaje','tareaje'],operaciones:['parteTurno']},readOnlyModules:['tareaje']},
-  // Remuneraciones ve todo; de Administración, solo el tareaje y sus vistas.
-  {codigo:'JOR_JA',nombre:'Jorge Jala',cargo:'Jefe de Recursos Humanos',areas:['administracion','remuneraciones'],areaModules:{administracion:['tareaje','resumenTareaje','roster']}},
   // Supervisión externa (BISA): solo consulta. Del Panel de Horas ve los tres
   {codigo:'CP.BISA_',nombre:'Juan Guerreo',cargo:'Control de Proy. Senior Bisa.',areas:['controlEquipos','controlProyecto'],areaModules:{controlEquipos:['panelHoras'],controlProyecto:['avanceMT']},panelHorasTabs:[1,2,3,4]},
   // Registro de campo: solo ven el formulario de Parte de Turno, nada más del sistema

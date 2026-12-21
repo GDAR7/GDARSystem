@@ -26,7 +26,7 @@ const LIB_COL={RES:'#ef4444',PRO:'#f59e0b',LIB:'#10b981',NA:'#6b7280'};
 const LIB_FIRMANTES={
   MAT:['YONMEL'],
   EQU:['CA-R-ZE','ECOMEC','JAYOJA'],
-  PER:['JOR_JA'],
+  PER:[],
   CAL:[],
   OFT:['ANT_CER'],
   SSO:['FLOBEN'],

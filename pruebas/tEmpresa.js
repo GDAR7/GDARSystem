@@ -35,12 +35,12 @@ es('Supabase se creó con la URL de empresa.js',creado.u,SUPA_URL);
 es('  y con su llave',creado.k.startsWith('sb_publishable_'),true);
 
 console.log('\n== Los usuarios siguen intactos ==');
-es('cantidad',USERS.length,22);   // Bella Cruz (BELCRU) salió el 17/11/2026; entró Wendy Velasquez (WEN_VE7)
+es('cantidad',USERS.length,21);   // Jorge Jala (JOR_JA) salió el 21/12/2026; Bella Cruz (BELCRU) salió el 17/11/2026; entró Wendy Velasquez (WEN_VE7)
 const u=c=>USERS.find(x=>x.codigo===c);
 es('el suyo existe',!!u('EIBEL25'),true);
 es('  y ve todas las áreas',u('EIBEL25').areas.length,Object.keys(AREAS).length);
 es('  Object.keys(A) resolvió de verdad',u('EIBEL25').areas.includes('remuneraciones'),true);
-es('Jorge Jala sigue en Remuneraciones',u('JOR_JA').areas.includes('remuneraciones'),true);
+es('Jorge Jala ya no figura',!!u('JOR_JA'),false);
 es('Antony Cerquin conserva su recorte',!!u('ANT_CER').areaModules,true);
 es('Noelia entra a Remuneraciones',u('NOEPAL').areas.includes('remuneraciones'),true);
 es('la supervisión externa sigue limitada',u('CP.BISA_').areas.includes('remuneraciones'),false);
