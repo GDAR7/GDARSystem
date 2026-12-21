@@ -174,7 +174,9 @@ function _rtaEstadoSec(dq,s,c){
   const key=c.key||'CAP:'+c.nombre, st=_rcoEstado(dq,key);
   if(!s||st==='lib')return st;
   const L=_rcoLibDe(dq,key);
-  return L.length?_rtaCubre(s,c,L)||'pend':st;
+  if(!L.length)return st;
+  // Marcada En ejecución: amarilla en toda sección donde todavía no está liberada
+  const k=_rtaCubre(s,c,L);return k==='lib'?k:st==='ejec'?st:k||'pend';
 }
 const _RTA_REV={label:'En revisión',fill:'#fed7aa',stroke:'#ea580c',txt:'#7c2d12',icon:'◔'};
 const _rtaEst=k=>k==='rev'?_RTA_REV:_RCO_EST[k];
@@ -335,7 +337,7 @@ function _rtaSvg(dq,opts){
     const cz=(e.z0+e.z1)/2, cx=(e.xa(cz)+e.xr(cz))/2;
     const L=_rcoLibDe(dq,e.key), pz=_rcoParcial(dq,e.key)?_rcoLibSum(L,e.esp):null;
     // Con secciones el color ya dice si ese corte está liberado: no se raya
-    const par=s?null:pz, ojo=s&&ke==='lib'&&L.some(_rcoAbierto);
+    const par=s?null:pz, ojo=s&&(ke==='lib'||ke==='ejec')&&L.some(_rcoAbierto);
     const fino=e.esp<0.45;
     const tip=e.nombre+' · '+_rcoF(e.z0)+' → '+_rcoF(e.z1)+' · esp. '+e.esp+' m · '+e.mat+' · '+st.label
       +(e.confirmar?' · cotas repartidas entre hitos: confirmar con topografía':'')
