@@ -334,7 +334,7 @@ function _ifpDoc(D){
     h+=`<div class="ifp-cua ifp-junto">${caja('Jornadas día',t.TD,`prom. ${_ifpN(c.mDia,1)} / día`,C.TD)}${caja('Jornadas noche',t.TN,`${_ifpN(t.TN/turnos*100,1)}% del total`,C.TN)}${caja('Día con más personal',mx.v,dia(mx.f),'#1a7f4b')}${caja('Día con menos',mn.v,dia(mn.f),'#b42318')}</div>
       <div class="ifp-junto">${sub('Personas en obra por día',_ifpLeyenda(S))}${_ifpCols(eje,S,{h:215,extremos:1,t:'Personas en obra por día y turno'})}</div>
       <div class="ifp-junto">${sub('Por guardia (jornadas)','<p>Asistencia: <b style="color:#1a7f4b">≥95%</b> · <b style="color:#c47700">90–95%</b> · <b style="color:#b42318">&lt;90%</b></p>')}${_ifpTabla([['Guardia',r=>r.k==='SIN GUARDIA'?'Sin guardia':`<b>${E(r.k)}</b>`,'l'],...cols],c.guardias,['Total',c.n,t.TD,t.TN,t.A5,...(t.DLT?[t.DLT]:[]),t.F,t.DM,t.P,_ifpAsis(t)])}</div>
-      <div class="ifp-junto">${sub('Por cargo (jornadas)',c.cargos.length>nC?`<p>Los ${nC} con más personal, de ${c.cargos.length} cargos</p>`:'')}${_ifpTabla([['Cargo',r=>baja(r)?`<b>${E(r.k)}</b>`:E(r.k),'l'],...cols],c.cargos.slice(0,nC))}</div>`;
+      <div class="ifp-junto">${sub('Por cargo (jornadas)',c.cargos.length>nC?`<p>Los ${nC} con más personal, de ${c.cargos.length} cargos</p>`:'')}${_ifpTabla([['Cargo',r=>baja(r)?`<span style="color:#b42318">${E(r.k)}</span>`:E(r.k),'l'],...cols],c.cargos.slice(0,nC))}</div>`;
   }
 
   // 3 · Inasistencias
