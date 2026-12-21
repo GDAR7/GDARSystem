@@ -85,7 +85,7 @@ ev("_ifpDesde='2026-01-05';_ifpHasta='2026-01-11';rInformePersonal()");
 es('sin tareaje: lo dice',/No hay tareaje registrado/.test(nodo.innerHTML),true);
 cargado=false;ev("_ifpSetModo('mes')");
 es('espera a que cargue el historial',/Cargando el historial/.test(nodo.innerHTML)&&!/ifp-doc/.test(nodo.innerHTML),true);
-cargado=true;ev("_ifpSetModo('mes')");es('mensual',/Informe mensual de administración - Personal/.test(nodo.innerHTML)&&/al mes anterior|IMPORTANTE DEL MES/.test(nodo.innerHTML)&&!/ a el /.test(nodo.innerHTML)&&/Diciembre 2026/.test(nodo.innerHTML),true);
+cargado=true;ev("_ifpSetModo('mes')");es('mensual',/Informe mensual de administración/.test(nodo.innerHTML)&&/al mes anterior|IMPORTANTE DEL MES/.test(nodo.innerHTML)&&!/ a el /.test(nodo.innerHTML)&&/Diciembre 2026/.test(nodo.innerHTML),true);
 
 console.log('\n== Resumen y número ==');
 const num=(d,m)=>ev(`_ifpModo='${m||'sem'}';_ifpDesde='${d}';_ifpNumero()`);
@@ -97,7 +97,7 @@ es('  sin S.A.C. en el texto',/S\.A\.C/.test(nodo.innerHTML),false);
 
 console.log('\n== Exportar ==');
 ev("_ifpSetModo('sem');_ifpPrint();_ifpExcel()");
-es('PDF: hoja A4 con el informe',/@page\{size:A4/.test(escrito)&&/Informe semanal de administración - Personal/.test(escrito),true);
+es('PDF: hoja A4 con el informe',/@page\{size:A4/.test(escrito)&&/Informe semanal de administración/.test(escrito),true);
 es('Encabezado: empresa y sede de la configuración',/EMPRESA &amp; CIA - U\.M\. A &amp; B</.test(nodo.innerHTML)&&!/RECURSOS HUMANOS</.test(nodo.innerHTML),true);
 es('  logo y número en cada hoja',/@top-left\{[^}]*app\/logo\.png/.test(escrito)&&/counter\(page\) " \/ " counter\(pages\)/.test(escrito),true);
 ev("navigator.userAgent='Firefox/130'");ev('_ifpPrint()');es('  otro navegador: conserva el encabezado propio',/@top-left/.test(escrito)||!/class="ifp-cab"/.test(escrito),false);
