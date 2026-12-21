@@ -1,7 +1,7 @@
 ﻿// ══ AREAS CONFIG ══
 const AREAS={
   administracion:{label:'Administración',icon:'🏢',color:'#3b82f6',prefix:'ECOADM',
-    modules:[{key:'personal',label:'Personal / RR.HH.',icon:'👷'},{key:'asistencia',label:'Asistencia del día',icon:'✅'},{key:'tareaje',label:'Tareaje Mensual',icon:'📋'},{key:'resumenTareaje',label:'Resumen Diario Tareaje',icon:'📊'},{key:'roster',label:'Roster de Guardias',icon:'🗓️'}]},
+    modules:[{key:'personal',label:'Personal / RR.HH.',icon:'👷'},{key:'asistencia',label:'Asistencia del día',icon:'✅'},{key:'tareaje',label:'Tareaje Mensual',icon:'📋'},{key:'resumenTareaje',label:'Resumen Diario Tareaje',icon:'📊'},{key:'roster',label:'Roster de Guardias',icon:'🗓️'},{key:'informePersonal',label:'Informe de Personal',icon:'📑'}]},
   // Área aparte: los sueldos no deben verse por tener acceso a Administración
   remuneraciones:{label:'Remuneraciones',icon:'💵',color:'#ca8a04',prefix:'ECOREM',
     modules:[{key:'planilla',label:'Planilla de Sueldos',icon:'💵'},{key:'renta5ta',label:'Renta 5ta Categoría',icon:'📑'},{key:'afpTasas',label:'Tasas de Pensiones',icon:'🏦'}]},
