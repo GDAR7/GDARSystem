@@ -3,7 +3,7 @@
 //  Ingresos (Anexo 5), asistencia de día y de noche, faltas, descansos médicos,
 //  permisos, retiros y documentos por vencer, con gráficos y texto automático.
 //  Todo sale del tareaje; es de solo lectura, no crea ni modifica registros.
-//  Usa de informePeriodo.js: _ipEsc, _ipDMY, _IP_CSS, _IP_HH_DIA, _IP_MESES.
+//  Usa de informePeriodo.js: _ipEsc, _ipDMY, _IP_HH_DIA, _IP_MESES.
 //
 //  Reglas:
 //    · Ingreso  = primer día de Anexo 5 de la persona (o de un Anexo 5 nuevo tras
@@ -18,7 +18,8 @@
 
 let _ifpModo='sem',_ifpDesde='',_ifpHasta='',_ifpPidioDocs=false;
 const _IFP_LIC=['LP','LM','LF'];
-const _IFP_C={TD:'#f2a600',TN:'#257de0',A5:'#00b894',F:'#d03b3b',DM:'#6a4ce2',P:'#ee7fac',R:'#7f1d1d',HH:'#475569',PER:'#0070C0'};
+const _IFP_C={TD:'#e8a317',TN:'#1f4e99',A5:'#12a08a',F:'#c8352d',DM:'#7455d4',P:'#e07aa8'};
+const _IFP_LETRA='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap';
 const _IFP_AUS=[['F','Faltas','falta','faltas'],['DM','Descansos médicos','descanso médico','descansos médicos'],['P','Permisos','permiso','permisos']];
 const _IFP_DIAS=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
 
@@ -186,34 +187,28 @@ const _ifpN=(n,d)=>Number(n||0).toLocaleString('es-PE',{minimumFractionDigits:d|
 const _ifpPl=(n,s,p)=>_ifpN(n)+' '+(n===1?s:p);
 function _ifpLeyenda(S){return`<div class="ifp-ley">${S.map(s=>`<span><i style="background:${s.c}"></i>${s.l}</span>`).join('')}</div>`;}
 // Columnas apiladas. et=[{t,a,b}] rótulo del eje en dos líneas; S=[{l,c,v:[…]}]
+// op: w, h, dec, suf, t · extremos: marca el máximo y el mínimo · foco: resalta la última
 function _ifpCols(et,S,op){
-  const W=op.w||720,H=op.h||190,x0=30,yB=H-28,yT=16,n=et.length||1,dec=op.dec||0;
-  const tot=et.map((_,i)=>S.reduce((s,k)=>s+k.v[i],0)),mx=Math.max(...tot,0);
-  const paso=[1,2,5,10,20,25,50,100,200,500,1000].find(p=>mx/p<=4)||2000,tope=Math.max(paso,Math.ceil(mx/paso)*paso);
-  const y=v=>yB-(yB-yT)*v/tope,aw=(W-x0-4)/n,bw=Math.min(aw*.72,46);
-  let g='';
-  for(let v=0;v<=tope;v+=paso)g+=`<line x1="${x0}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${v?'#e8edf3':'#94a3b8'}"/><text x="${x0-5}" y="${y(v)+3}" text-anchor="end" class="ifp-e">${v}</text>`;
+  const W=op.w||700,H=op.h||190,yB=H-30,yT=op.extremos?28:16,n=et.length||1,dec=op.dec||0;
+  const tot=et.map((_,i)=>S.reduce((s,k)=>s+k.v[i],0)),mx=Math.max(...tot,1),mn=Math.min(...tot);
+  const alto=v=>(yB-yT)*v/mx,aw=W/n,bw=Math.min(aw*(n>10?.76:.58),op.foco?34:62),finos=n>10;
+  let g=`<line x1="0" x2="${W}" y1="${yB}" y2="${yB}" stroke="#cbd5e1"/>`;
   et.forEach((e,i)=>{
-    const x=x0+aw*i+(aw-bw)/2,cx=x+bw/2,L=S.filter(s=>s.v[i]>0);let base=0;
+    const x=aw*i+(aw-bw)/2,cx=x+bw/2,L=S.filter(s=>s.v[i]>0),ult=!op.foco||i===n-1;let base=0;
     L.forEach((s,j)=>{
-      const v=s.v[i],y1=y(base+v),hh=Math.max(1,y(base)-y1-(j?2:0)),r=j===L.length-1?Math.min(3,hh,bw/2):0;
-      g+=`<path d="M${x} ${y1+hh}V${y1+r}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}V${y1+hh}z" fill="${s.c}"><title>${e.t} · ${s.l}: ${_ifpN(v,dec)}</title></path>`;
-      if(S.length>1&&hh>=12&&bw>=15)g+=`<text x="${cx}" y="${y1+hh/2+3}" text-anchor="middle" class="ifp-v" fill="${/f2a600|00b894|ee7fac/.test(s.c)?'#111':'#fff'}">${_ifpN(v,dec)}</text>`;
+      const v=s.v[i],y1=yB-alto(base+v),hh=Math.max(1.5,alto(v)-(j?1:0)),r=j===L.length-1?Math.min(3,hh,bw/2):0;
+      g+=`<path d="M${x} ${y1+hh}V${y1+r}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}V${y1+hh}z" fill="${ult?s.c:'#b8c5d1'}"><title>${e.t} · ${s.l}: ${_ifpN(v,dec)}${op.suf||''}</title></path>`;
+      if(S.length>1&&hh>=12&&bw>=13)g+=`<text x="${cx}" y="${y1+hh/2+3.5}" text-anchor="middle" class="ifp-v${finos?' f':''}" fill="${s.osc?'#0f1f33':'#fff'}">${_ifpN(v,dec)}</text>`;
       base+=v;
     });
-    if(tot[i])g+=`<text x="${cx}" y="${y(tot[i])-4}" text-anchor="middle" class="ifp-tt">${_ifpN(tot[i],dec)}${op.suf||''}</text>`;
-    g+=`<text x="${cx}" y="${yB+11}" text-anchor="middle" class="ifp-e">${e.a}</text>`+(e.b?`<text x="${cx}" y="${yB+21}" text-anchor="middle" class="ifp-e">${e.b}</text>`:'');
+    const yt=yB-alto(tot[i])-5;
+    if(tot[i])g+=`<text x="${cx}" y="${yt}" text-anchor="middle" class="ifp-tt${finos?' f':''}"${ult?'':' style="font-weight:400;fill:#5b6b7f"'}>${_ifpN(tot[i],dec)}${op.suf||''}</text>`;
+    if(op.extremos&&n>2&&mx>mn&&(i===tot.indexOf(mx)||i===tot.indexOf(mn)))
+      g+=`<text x="${cx}" y="${yt-11}" text-anchor="middle" class="ifp-ex" fill="${tot[i]===mx?'#1a7f4b':'#b42318'}">${tot[i]===mx?'MÁX':'MÍN'}</text>`;
+    g+=`<text x="${cx}" y="${yB+13}" text-anchor="middle" class="ifp-e"${e.b&&!finos?' style="font-weight:600;fill:#0f1f33"':''}>${e.a}</text>`+(e.b?`<text x="${cx}" y="${yB+25}" text-anchor="middle" class="ifp-e">${e.b}</text>`:'');
   });
   return`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${_ipEsc(op.t)}">${g}</svg>`;
 }
-// Barras horizontales: [{l,s,v}]
-function _ifpBarras(R,color){
-  const mx=Math.max(...R.map(r=>r.v),1);
-  return`<div>${R.map(r=>`<div class="ifp-b" title="${_ipEsc(r.l+(r.s?' · '+r.s:'')+': '+r.v)}">
-    <div class="ifp-bl"><b>${_ipEsc(r.l)}</b>${r.s?`<span>${_ipEsc(r.s)}</span>`:''}</div>
-    <div class="ifp-bp"><i style="width:${(r.v/mx*100).toFixed(1)}%;background:${color}"></i></div><strong>${_ifpN(r.v)}</strong></div>`).join('')}</div>`;
-}
-const _ifpFig=(t,x,cl)=>`<div class="ifp-fig ${cl||''}"><p class="ip-sub">${t}</p>${x}</div>`;
 function _ifpEje(c){
   const muchos=c.fechas.length>10;
   return c.fechas.map((f,i)=>({t:_ipDMY(f),a:muchos?f.slice(8):_IFP_DIAS[_ifpD(f).getDay()],
@@ -227,48 +222,37 @@ const _ifpAusentes=c=>c.gente.filter(x=>x.o.F+x.o.DM+x.o.P).sort((a,b)=>b.o.F-a.
 
 // ── Textos ────────────────────────────────────────────────────────────────
 const _ifpLista=(L,sep)=>L.length<2?L.join(''):L.slice(0,-1).join(sep||', ')+(sep?sep+'y ':' y ')+L[L.length-1];
-function _ifpTextos(D){
-  const{c,a}=D,B=x=>`<strong>${x}</strong>`,E=_ipEsc,ant=_ifpModo==='mes'?'el mes anterior':'la semana anterior',den=ant.replace(/^el /,'del ').replace(/^la /,'de la ');
-  const vs=(x,y,s,p)=>!a?'':x===y?` (igual que ${ant})`:` (${_ifpPl(Math.abs(x-y),s,p)} ${x>y?'más':'menos'} que ${ant})`;
-  const dia=f=>_IFP_DIAS[_ifpD(f).getDay()].toLowerCase()+' '+_ifpDM(f);
-  const porObra=c.fechas.map(f=>({f,v:_ifpObra(c.dia.get(f))})).sort((x,y)=>y.v-x.v),alto=porObra[0],bajo=porObra[porObra.length-1];
-  const T={},ingC=_ifpCuenta(c.ingresos,'cargo'),nRe=c.ingresos.filter(x=>x.re).length;
-  T.intro=`El presente informe resume la situación del personal de ${E(EMPRESA.nombre||'la empresa')} del ${B(_ipDMY(c.desde))} al ${B(_ipDMY(c.hasta))}`
-    +(c.parcial?`, con información registrada hasta el ${B(_ipDMY(c.fin))}`:'')+`. En ese lapso figuraron ${B(_ifpPl(c.n,'trabajador','trabajadores'))} en el tareaje, con ${B(_ifpN(c.obra))} jornadas en obra, equivalentes a ${B(_ifpN(c.hh))} horas hombre (${_IP_HH_DIA} h por jornada).`;
-  T.ing=(!c.ingresos.length?`No hubo nuevos ingresos: nadie inició su Anexo 5 en este período.`:
-    `${c.ingresos.length===1?'Ingresó':'Ingresaron'} ${B(_ifpPl(c.ingresos.length,'persona','personas'))} con Anexo 5${a?vs(c.ingresos.length,a.ingresos.length,'ingreso','ingresos'):''}. `
-    +`Por cargo: ${_ifpLista(ingC.slice(0,6).map(x=>E(x.l)+' ('+x.v+')'))}${ingC.length>6?', entre otros':''}.`
-    +(nRe?` ${nRe===1?'Uno es un reingreso':_ifpN(nRe)+' son reingresos'}.`:''))
-    +(c.sigueA5?` Además, ${_ifpPl(c.sigueA5,'persona cumplió','personas cumplieron')} días de un Anexo 5 iniciado antes del corte.`:'');
-  T.asis=!c.obra?'No hay jornadas en obra registradas en el período.':
-    `En promedio trabajaron ${B(_ifpN(c.mDia,1))} personas de día y ${B(_ifpN(c.mNoche,1))} de noche. `
-    +`Se acumularon ${B(_ifpN(c.tot.TD))} jornadas de día y ${B(_ifpN(c.tot.TN))} de noche; el turno noche es el ${_ifpN(c.tot.TN/((c.tot.TD+c.tot.TN)||1)*100,1)}% de ambas. `
-    +(c.fechas.length>1&&alto.v!==bajo.v?`El día con más personal en obra fue el ${dia(alto.f)}, con ${B(alto.v)} personas, y el de menos, el ${dia(bajo.f)}, con ${B(bajo.v)}. `:'')
-    +(c.pct!=null?`La asistencia fue de ${B(_ifpN(c.pct,1)+'%')}${a&&a.pct!=null?`, frente a ${_ifpN(a.pct,1)}% ${den}`:''}.`:'');
-  const suma=x=>x.tot.F+x.tot.DM+x.tot.P,tA=suma(c);
-  const quien=t=>{
-    const R=_ifpRank(c,t),m=R[0].o[t],top=R.filter(x=>x.o[t]===m);
-    return top.length>3||m===1&&top.length>1?` (hasta ${_ifpPl(m,'día','días')} por persona)`:`, con más días en ${_ifpLista(top.map(x=>E(x.nom)),top.length>1?'; ':'')} (${m}${top.length>1?' cada uno':''})`;
-  };
-  T.aus=(!tA?'No se registraron faltas, descansos médicos ni permisos en el período.':
-    `Se registraron ${B(_ifpPl(tA,'día','días')+' de inasistencia')}${a?vs(tA,suma(a),'día','días'):''}: `
-    +_IFP_AUS.filter(([k])=>c.tot[k]).map(([k,,s,p])=>`${B(_ifpPl(c.tot[k],s,p))} de ${_ifpPl(_ifpRank(c,k).length,'persona','personas')}${quien(k)}`).join('; ')+'.')
-    +(c.tot.S+c.tot.LIC+c.tot.V?` También hubo ${_ifpLista([[c.tot.S,'día de suspensión','días de suspensión'],[c.tot.LIC,'día de licencia','días de licencia'],[c.tot.V,'día de vacaciones','días de vacaciones']].filter(x=>x[0]).map(x=>_ifpPl(...x)))}.`:'');
-  const saldo=c.ingresos.length-c.retiros.length;
-  T.ret=!c.retiros.length?'No se registraron retiros en el período.':
-    `${c.retiros.length===1?'Se retiró':'Se retiraron'} ${B(_ifpPl(c.retiros.length,'persona','personas'))}. Con ${_ifpPl(c.ingresos.length,'ingreso','ingresos')}, el saldo del período es de ${B((saldo>0?'+':'')+saldo)}.`;
-  // Conclusiones: solo lo que los datos muestran
-  const K=T.con=[],peor=c.guardias.filter(g=>g.k!=='SIN GUARDIA'&&_ifpPct(g.o)!=null).sort((x,y)=>_ifpPct(x.o)-_ifpPct(y.o))[0];
+// 'PEREZ QUISPE, ANA' → 'Perez Quispe, Ana' · 'OP. VOLQUETE' → 'Op. volquete'
+const _ifpTit=s=>String(s).toLowerCase().replace(/(^|[\s,.\-(])(\p{L})/gu,(_,a,b)=>a+b.toUpperCase());
+const _ifpFrase=s=>{s=String(s).toLowerCase();return s.charAt(0).toUpperCase()+s.slice(1);};
+// '14 – 20 dic 2026' · '21 nov – 20 dic 2026'
+function _ifpPeriodo(a,b){
+  const m=f=>_IP_MESES[+f.slice(5,7)-1].slice(0,3).toLowerCase(),d=f=>String(+f.slice(8)).padStart(2,'0'),y=f=>f.slice(0,4);
+  if(a===b)return`${d(a)} ${m(a)} ${y(a)}`;
+  return d(a)+(y(a)!==y(b)?` ${m(a)} ${y(a)}`:m(a)!==m(b)?' '+m(a):'')+` – ${d(b)} ${m(b)} ${y(b)}`;
+}
+const _ifpAnt=()=>_ifpModo==='mes'?'el mes anterior':'la semana anterior';
+// '2 más que la semana anterior'
+const _ifpVs=(x,y)=>x===y?'igual que '+_ifpAnt():`${_ifpN(Math.abs(x-y))} ${x>y?'más':'menos'} que ${_ifpAnt()}`;
+// Lo más importante: solo lo que los datos muestran. [tono, título, texto]
+function _ifpClaves(D){
+  const{c,a}=D,E=_ipEsc,K=[];
   if(c.pct!=null){
     const df=a&&a.pct!=null?+(c.pct-a.pct).toFixed(1):null;
-    K.push(`Asistencia de ${_ifpN(c.pct,1)}%`+(df==null?'.':!df?`, sin variación respecto ${den.replace(/^del /,'al ').replace(/^de la /,'a la ')}.`:`, ${_ifpN(Math.abs(df),1)} puntos por ${df>0?'encima':'debajo'} ${den}.`));
+    K.push([!df?'n':df>0?'b':'m',df==null?'Asistencia.':!df?'Asistencia estable.':df>0?'Asistencia al alza.':'Asistencia a la baja.',
+      `${_ifpN(c.pct,1)}%`+(df==null?'.':!df?`, igual que ${_ifpAnt()}.`:`, ${df>0?'+':'−'}${_ifpN(Math.abs(df),1)} puntos frente ${_ifpModo==='mes'?'al mes anterior':'a la semana anterior'} (${_ifpN(a.pct,1)}%).`)]);
   }
-  if(c.guardias.length>1&&peor&&_ifpPct(peor.o)<100)K.push(`La guardia ${E(peor.k)} tuvo la asistencia más baja (${_ifpN(_ifpPct(peor.o),1)}%), con ${_ifpLista(_IFP_AUS.map(([k,,s,p])=>_ifpPl(peor.o[k],s,p)))}.`);
-  if(c.ingresos.length||c.retiros.length)K.push(`Movimiento de personal: ${_ifpPl(c.ingresos.length,'ingreso','ingresos')} y ${_ifpPl(c.retiros.length,'retiro','retiros')}.`);
-  if(D.alertas.length)K.push(`${_ifpPl(D.alertas.length,'trabajador tiene','trabajadores tienen')} faltas reiteradas que conviene revisar con Recursos Humanos: ${D.alertas.slice(0,5).map(x=>E(x.nom)).join('; ')}${D.alertas.length>5?'; entre otros':''}.`);
-  if(D.docs&&D.docs.length){const v=D.docs.filter(x=>x.d<0).length;K.push(`Documentos del personal: ${_ifpPl(v,'vencido','vencidos')} y ${_ifpN(D.docs.length-v)} por vencer en los próximos ${_PD_AVISO} días.`);}
-  return T;
+  const G=c.guardias.filter(g=>g.k!=='SIN GUARDIA'&&_ifpPct(g.o)!=null).sort((x,y)=>_ifpPct(x.o)-_ifpPct(y.o)),g=G[0];
+  if(G.length>1&&_ifpPct(g.o)<_ifpPct(G[1].o))K.push(['m',`Guardia ${E(g.k)}, la más baja.`,
+    `${_ifpN(_ifpPct(g.o),1)}% de asistencia: ${_ifpLista(_IFP_AUS.filter(([k])=>g.o[k]).sort((x,y)=>g.o[y[0]]-g.o[x[0]]).map(([k,,s,p])=>_ifpPl(g.o[k],s,p)))||'sin faltas, descansos médicos ni permisos'}.`]);
+  const n=D.alertas.length;
+  if(n)K.push(['m',`${_ifpPl(n,'trabajador','trabajadores')} con faltas reiteradas.`,`${n>4?D.alertas.slice(0,3).map(x=>E(_ifpTit(x.nom))).join('; ')+' y '+(n-3)+' más':_ifpLista(D.alertas.map(x=>E(_ifpTit(x.nom))),n>1?'; ':'')}: revisar con RR. HH.`]);
+  const i=c.ingresos.length,r=c.retiros.length;
+  K.push(['n','Movimiento de personal.',!i&&!r?'Sin ingresos ni retiros en el período.':`${_ifpPl(i,'ingreso','ingresos')} con Anexo 5 y ${_ifpPl(r,'retiro','retiros')}: saldo de ${_ifpSigno(i-r)}.`]);
+  if(D.docs&&D.docs.length){const v=D.docs.filter(x=>x.d<0).length;K.push([v?'m':'n','Documentos del personal.',`${_ifpPl(v,'vencido','vencidos')} y ${_ifpN(D.docs.length-v)} por vencer en los próximos ${_PD_AVISO} días.`]);}
+  return K;
 }
+const _ifpSigno=n=>(n>0?'+':n<0?'−':'')+_ifpN(Math.abs(n));
 
 // ── Observaciones: se guardan en este equipo, por corte ────────────────────
 const _ifpClave=()=>'_ifpNotas_'+_ifpDesde+'_'+_ifpHasta;
@@ -277,115 +261,195 @@ function _ifpSetNotas(v){
   try{if(v.trim())localStorage.setItem(_ifpClave(),v);else localStorage.removeItem(_ifpClave());}catch(e){}
   const n=document.getElementById('ifpNotasDoc');if(n)n.innerHTML=_ifpNotasHtml();
 }
-function _ifpNotasHtml(){const v=_ifpNotas().trim();return v?_ipEsc(v):'<span style="color:#94a3b8;font-style:italic">Sin observaciones registradas para este período.</span>';}
+function _ifpNotasHtml(){const v=_ifpNotas().trim();return v?`<div class="ifp-obs"><b>Observaciones</b>${_ipEsc(v)}</div>`:'<p class="ifp-nota">Sin observaciones registradas para este período.</p>';}
 
 // ── Documento ─────────────────────────────────────────────────────────────
-// cols: [título, función(fila,i), 'l' izquierda | 'b' negrita | '' centrado]
+// cols: [título, función(fila,i), clases: 'l' izquierda, 'c' centro, 'b' negrita]. Sin clase: número a la derecha.
 function _ifpTabla(cols,filas,pie){
-  return`<div class="ifp-ov${filas.length<=14?' ifp-junto':''}"><table class="ip-t ifp-t"><thead><tr>${cols.map(c=>`<th${c[2]==='l'?' class="l"':''}>${c[0]}</th>`).join('')}</tr></thead>
-    <tbody>${filas.map((r,i)=>`<tr>${cols.map(c=>{const v=c[1](r,i);return`<td class="${c[2]||''}">${v===0?'<span class="z">–</span>':typeof v==='number'?_ifpN(v):v}</td>`;}).join('')}</tr>`).join('')}</tbody>
-    ${pie?`<tfoot><tr>${pie.map((v,i)=>`<td class="${cols[i][2]||''}">${typeof v==='number'?_ifpN(v):v}</td>`).join('')}</tr></tfoot>`:''}</table></div>`;
+  const td=(v,c)=>`<td class="${c||''}">${v===0?'<span class="z">–</span>':typeof v==='number'?_ifpN(v):v}</td>`;
+  return`<div class="ifp-ov${filas.length<=14?' ifp-junto':''}"><table class="ifp-t"><thead><tr>${cols.map(c=>`<th class="${c[2]||''}">${c[0]}</th>`).join('')}</tr></thead>
+    <tbody>${filas.map((r,i)=>`<tr>${cols.map(c=>td(c[1](r,i),c[2])).join('')}</tr>`).join('')}</tbody>
+    ${pie?`<tfoot><tr>${pie.map((v,i)=>td(v,cols[i][2])).join('')}</tr></tfoot>`:''}</table></div>`;
 }
-function _ifpKpis(D){
+// Barra de asistencia con su semáforo
+const _ifpTono=p=>p>=95?'#1a7f4b':p>=90?'#c47700':'#b42318';
+function _ifpAsis(o){
+  const p=_ifpPct(o);if(p==null)return'<span class="z">–</span>';
+  return`<div class="ifp-as"><i><u style="width:${p.toFixed(1)}%;background:${_ifpTono(p)}"></u></i><b>${_ifpN(p,1)}%</b></div>`;
+}
+function _ifpResumen(D){
   const{c,a}=D;
-  // [título, función, decimales, color, subir es bueno (1), malo (-1) o neutro (0), sufijo]
-  const K=[['Trabajadores',x=>x.n,0,_IFP_C.PER,0],['Nuevos ingresos',x=>x.ingresos.length,0,_IFP_C.A5,0],['Retiros',x=>x.retiros.length,0,_IFP_C.R,0],
-    ['Promedio de día',x=>x.mDia,1,_IFP_C.TD,0],['Promedio de noche',x=>x.mNoche,1,_IFP_C.TN,0],['Asistencia',x=>x.pct,1,'#008a17',1,'%'],
-    ['Faltas',x=>x.tot.F,0,_IFP_C.F,-1],['Descansos médicos',x=>x.tot.DM,0,_IFP_C.DM,-1],['Permisos',x=>x.tot.P,0,_IFP_C.P,-1],['Horas hombre',x=>x.hh,0,_IFP_C.HH,0]];
-  return`<div class="ifp-ks">${K.map(([t,f,d,col,s,suf])=>{
-    const v=f(c),p=a?f(a):null;let e='&nbsp;';
+  // [título, función, decimales, subir es bueno (1), malo (-1) o neutro (0), sufijo]
+  const dato=([t,f,d,s,suf])=>{
+    const v=f(c),p=a?f(a):null;let e='';
     if(p!=null&&v!=null){
-      const x=+(v-p).toFixed(d);
-      e=!x?'sin cambio':`<em style="color:${!s?'#475569':x*s>0?'#15803d':'#b91c1c'}">${x>0?'▲ +':'▼ −'}${_ifpN(Math.abs(x),d)}${suf?' pts':''}</em>`;
+      const x=+(v-p).toFixed(d),q=x*s;
+      e=!x?'<em>sin cambio</em>':`<em style="color:${!s?'#5b6b7f':q>0?'#1a7f4b':'#b42318'}">${x>0?'▲ +':'▼ −'}${_ifpN(Math.abs(x),d)}${suf?' pts':''}${s?q>0?' · mejor':' · peor':''}</em>`;
     }
-    return`<div class="ifp-k" style="border-color:${col}"><span>${t}</span><strong>${v==null?'—':_ifpN(v,d)+(suf||'')}</strong><small>${e}</small></div>`;
-  }).join('')}</div>${a?`<p class="ip-nota">Variación respecto al período del ${_ipDMY(a.desde)} al ${_ipDMY(a.fin)}.</p>`:''}`;
+    return`<div class="ifp-d"><span>${t}</span><strong>${v==null?'—':_ifpN(v,d)+(suf||'')}</strong>${e}</div>`;
+  };
+  const saldo=c.ingresos.length-c.retiros.length,dias=c.tot.F+c.tot.DM+c.tot.P;
+  const G=[['Dotación','#0b5cad',[dato(['Trabajadores',x=>x.n,0,0]),`<div class="ifp-d"><span>Saldo</span><strong>${_ifpSigno(saldo)}</strong><em>neto del período</em></div>`,dato(['Ingresos',x=>x.ingresos.length,0,0]),dato(['Retiros',x=>x.retiros.length,0,0])]],
+    ['Asistencia','#1a7f4b',[dato(['Asistencia',x=>x.pct,1,1,'%']),dato(['Horas hombre',x=>x.hh,0,0]),dato(['Prom. día',x=>x.mDia,1,0]),dato(['Prom. noche',x=>x.mNoche,1,0])]],
+    [`Inasistencias · ${_ifpPl(dias,'día','días')}`,'#c8352d',[dato(['Faltas',x=>x.tot.F,0,-1]),dato(['Desc. médicos',x=>x.tot.DM,0,-1]),dato(['Permisos',x=>x.tot.P,0,-1]),dato(['Vacaciones',x=>x.tot.V,0,0])]]];
+  return`<div class="ifp-tres ifp-junto">${G.map(([t,col,L])=>`<div class="ifp-k" style="border-color:${col}"><h4>${t}</h4><div class="ifp-ds">${L.join('')}</div></div>`).join('')}</div>`
+    +(a?`<p class="ifp-nota">Verde = mejora · Rojo = empeora · Gris = variación neutra. Variaciones respecto al período del ${_ifpDM(a.desde)} al ${_ipDMY(a.fin)}.</p>`:'');
 }
 function _ifpDoc(D){
-  const{c}=D,T=_ifpTextos(D),E=_ipEsc,mes=_ifpModo==='mes',t=c.tot;
-  const logo=window.location.href.split(/[?#]/)[0].replace(/[^\/\\]+$/,'')+EMPRESA.logo;
-  let ns=0;const sec=x=>`<div class="ip-sec">${++ns}. ${x}</div>`,par=x=>`<p class="ip-p">${x}</p>`,sub=x=>`<p class="ip-sub">${x}</p>`;
+  const{c,a}=D,E=_ipEsc,mes=_ifpModo==='mes',t=c.tot,emp=E(EMPRESA.nombre||''),F=_ifpFrase;
+  const tipo=mes?'mensual':'semanal',C=_IFP_C;
+  let ns=0;
+  const sec=(x,der,corte)=>`<div class="ifp-sec${corte?' ifp-pag':''}"><h2><span>${String(++ns).padStart(2,'0')}</span>${x}</h2>${der?`<p>${der}</p>`:''}</div>`;
+  const sub=(x,der)=>`<div class="ifp-sub"><h3>${x}</h3>${der||''}</div>`,nota=x=>`<p class="ifp-nota">${x}</p>`;
   const eje=_ifpEje(c),v=f=>c.fechas.map(x=>f(c.dia.get(x)));
-  const sAs=[{l:'Día',c:_IFP_C.TD,v:v(o=>o.TD)},{l:'Noche',c:_IFP_C.TN,v:v(o=>o.TN)},{l:'Anexo 5 y día libre trabajado',c:_IFP_C.A5,v:v(o=>o.A5+o.DLT)}];
-  const sAu=_IFP_AUS.map(([k,l])=>({l,c:_IFP_C[k],v:v(o=>o[k])}));
-  const pct=o=>{const p=_ifpPct(o);return p==null?'—':_ifpN(p,1)+'%';};
-  const res=[['Trab.',r=>r.n,'b'],['Día',r=>r.o.TD],['Noche',r=>r.o.TN],['Anexo 5',r=>r.o.A5],['DL trab.',r=>r.o.DLT],['Faltas',r=>r.o.F],['Desc. méd.',r=>r.o.DM],['Permisos',r=>r.o.P],['Asist.',r=>pct(r.o),'b']];
-  const TOP=8,nC=12,nD=mes?20:25,aus=_ifpAusentes(c),ing=_ifpCuenta(c.ingresos,'cargo');
-  const num=['#',(x,i)=>i+1],trab=['Trabajador',x=>E(x.nom),'l'],cargo=['Cargo',x=>E(x.cargo),'l'],guar=['Guardia',x=>E(x.guardia)];
+  const num=['#',(x,i)=>i+1,'l n'],trab=['Trabajador',x=>E(x.nom),'l b'],cargo=['Cargo',x=>E(x.cargo),'l'],guar=['Guardia',x=>E(x.guardia),'c'];
+  // En la semana cada bloque abre hoja; con listas largas el corte dejaría hojas a medias
+  const corta=c.ingresos.length<=10;
 
-  let h=`<div class="ip-hdr"><img src="${logo}" alt="">
-    <div class="ip-t1"><h1>INFORME ${_ifpTitulo()} DE PERSONAL</h1><p>${E(EMPRESA.nombre||'')} · Del ${_ipDMY(c.desde)} al ${_ipDMY(c.hasta)}${c.parcial?' · en curso, datos al '+_ipDMY(c.fin):''}</p></div>
-    <div class="ip-r">Emitido<br><strong>${_ipDMY(today())}</strong></div></div>
-  ${par(T.intro)}${_ifpKpis(D)}`;
+  let h=`<div class="ifp-cab"><img src="${_ifpLogo()}" alt="${emp}"><span>INFORME ${_ifpTitulo()} DE PERSONAL · ${_ifpDM(c.desde)} – ${_ipDMY(c.hasta)}</span></div>
+  <div class="ifp-tit"><div><p class="ifp-emp">${emp} · RECURSOS HUMANOS</p><h1>Informe ${tipo} de personal</h1></div>
+    <div class="ifp-per"><span>PERÍODO</span><strong>${_ifpPeriodo(c.desde,c.hasta)}</strong>${c.parcial?`<em>En curso, datos al ${_ipDMY(c.fin)}</em>`:''}${a?`<em>Comparado con ${_ifpPeriodo(a.desde,a.fin)}</em>`:''}</div></div>
+  <p class="ifp-p">En el período figuraron <b>${_ifpPl(c.n,'trabajador','trabajadores')}</b> en el tareaje, con <b>${_ifpPl(c.obra,'jornada','jornadas')}</b> en obra, equivalentes a <b>${_ifpN(c.hh)} horas hombre</b> (${_IP_HH_DIA} h por jornada).</p>
+  <div class="ifp-imp ifp-junto"><h4>LO MÁS IMPORTANTE ${mes?'DEL MES':'DE LA SEMANA'}</h4><ul>${_ifpClaves(D).map(([k,b,x])=>`<li class="${k}"><b>${b}</b> ${x}</li>`).join('')}</ul></div>
+  ${_ifpResumen(D)}`;
 
-  h+=sec('NUEVOS INGRESOS (ANEXO 5)')+par(T.ing);
-  if(c.ingresos.length)h+=_ifpFig('Ingresos por cargo',_ifpBarras(ing.slice(0,12),_IFP_C.A5),'ifp-med')
-    +_ifpTabla([num,trab,cargo,guar,['Procedencia',x=>E(x.proc),'l'],['Inicio Anexo 5',x=>_ipDMY(x.f),'b'],['Condición',x=>x.re?'Reingreso':'Nuevo']],c.ingresos);
+  // 1 · Ingresos
+  const nRe=c.ingresos.filter(x=>x.re).length,sigue=c.sigueA5?` Además, ${_ifpPl(c.sigueA5,'persona cumplió','personas cumplieron')} días de un Anexo 5 iniciado antes del corte.`:'';
+  h+=sec('Nuevos ingresos (Anexo 5)',_ifpPl(c.ingresos.length,'persona','personas')+(a?' · '+_ifpVs(c.ingresos.length,a.ingresos.length):''));
+  h+=c.ingresos.length?`<div class="ifp-chs">${_ifpCuenta(c.ingresos,'cargo').map(x=>`<span><b>${x.v}</b> ${E(F(x.l))}</span>`).join('')}</div>`
+    +_ifpTabla([num,['Trabajador',x=>E(x.nom)+(x.re?' <span class="ifp-tag g">REINGRESO</span>':''),'l b'],cargo,guar,['Procedencia',x=>E(x.proc),'l'],['Inicio Anexo 5',x=>_ipDMY(x.f)]],c.ingresos)
+    +nota((nRe?`${_ifpPl(nRe,'es reingreso','son reingresos')}; los demás son nuevos.`:'Todos con condición <b>Nuevo</b>.')+sigue)
+    :nota('Nadie inició su Anexo 5 en este período.'+sigue);
 
-  h+=sec('ASISTENCIA DE DÍA Y DE NOCHE')+par(T.asis);
-  if(c.obra)h+=_ifpFig('Personas en obra por día',_ifpLeyenda(sAs)+_ifpCols(eje,sAs,{t:'Personas en obra por día y turno'}))
-    +sub('Por guardia (jornadas)')+_ifpTabla([['Guardia',r=>E(r.k),'l'],...res],c.guardias,['TOTAL',c.n,t.TD,t.TN,t.A5,t.DLT,t.F,t.DM,t.P,pct(t)])
-    +sub(`Por cargo (jornadas)${c.cargos.length>nC?` · los ${nC} con más personal, de ${c.cargos.length}`:''}`)+_ifpTabla([['Cargo',r=>E(r.k),'l'],...res],c.cargos.slice(0,nC));
-
-  h+=sec('FALTAS, DESCANSOS MÉDICOS Y PERMISOS')+par(T.aus);
-  if(aus.length)h+=_ifpFig('Inasistencias por día',_ifpLeyenda(sAu)+_ifpCols(eje,sAu,{h:160,t:'Faltas, descansos médicos y permisos por día'}))
-    +`<div class="ifp-tres">${_IFP_AUS.map(([k,l])=>{const R=_ifpRank(c,k);
-      return _ifpFig(`Quiénes tienen más ${l.toLowerCase()} (días)`,R.length?_ifpBarras(R.slice(0,TOP).map(x=>({l:x.nom,s:x.cargo,v:x.o[k]})),_IFP_C[k])+(R.length>TOP?`<p class="ip-nota">y ${_ifpPl(R.length-TOP,'persona','personas')} más</p>`:''):'<p class="ip-vacio">Nadie en este período.</p>');}).join('')}</div>`
-    +sub(`Detalle por trabajador${aus.length>nD?` · los primeros ${nD} de ${aus.length}; la lista completa está en el Excel`:''}`)
-    +_ifpTabla([num,trab,cargo,guar,['Faltas',x=>x.o.F,'b'],['Desc. méd.',x=>x.o.DM,'b'],['Permisos',x=>x.o.P,'b'],
-      ['Fechas',x=>[['F','Falta'],['DM','D. médico'],['P','Permiso']].filter(([k])=>x.dd[k].length).map(([k,l])=>`<span class="ifp-nw">${l}:</span> ${_ifpRangos(x.dd[k])}`).join(' · '),'l']],aus.slice(0,nD));
-  if(D.alertas.length)h+=`<div class="ifp-al"><strong>⚠ Faltas por revisar</strong> (3 o más días seguidos, o más de 5 en los últimos 30 días)
-    <ul>${D.alertas.map(x=>`<li>${E(x.nom)} · ${E(x.cargo)}: ${x.racha>=3?x.racha+' días seguidos; ':''}${_ifpPl(x.n30,'falta','faltas')} en 30 días</li>`).join('')}</ul></div>`;
-
-  h+=sec('RETIROS')+par(T.ret);
-  if(c.retiros.length)h+=_ifpTabla([num,trab,cargo,guar,['Fecha de retiro',x=>_ipDMY(x.f),'b']],c.retiros);
-
-  if(D.serie.length>1){
-    const et=D.serie.map(x=>({t:_ipDMY(x.desde)+' – '+_ipDMY(x.fin),a:mes?_IP_MESES[+x.hasta.slice(5,7)-1].slice(0,3):_ifpDM(x.fin),b:mes?x.hasta.slice(0,4):''}));
-    h+=sec(`EVOLUCIÓN DE ${mes?'LOS ÚLTIMOS '+D.serie.length+' MESES':'LAS ÚLTIMAS '+D.serie.length+' SEMANAS'}`)+`<div class="ifp-dos">`
-      +_ifpFig('Personas en obra por día, en promedio',_ifpCols(et,[{l:'Promedio',c:_IFP_C.PER,v:D.serie.map(x=>x.mObra)}],{w:350,h:150,t:'Promedio de personas en obra'}))
-      +_ifpFig('Inasistencia (% de los días que debían trabajarse)',_ifpCols(et,[{l:'Inasistencia',c:_IFP_C.F,v:D.serie.map(x=>x.pct==null?0:100-x.pct)}],{w:350,h:150,dec:1,suf:'%',t:'Porcentaje de inasistencia'}))+`</div>`
-      +(mes?'':'<p class="ip-nota">Cada columna lleva la fecha de cierre de la semana.</p>');
+  // 2 · Asistencia
+  h+=sec('Asistencia de día y de noche',c.pct==null?'':`${_ifpN(c.pct,1)}% de asistencia${a&&a.pct!=null?` · ${_ifpN(a.pct,1)}% ${_ifpAnt()}`:''}`,corta);
+  if(!c.obra)h+=nota('No hay jornadas en obra registradas en el período.');
+  else{
+    const S=[{l:'Día',c:C.TD,osc:1,v:v(o=>o.TD)},{l:'Noche',c:C.TN,v:v(o=>o.TN)},{l:'Anexo 5 y día libre trabajado',c:C.A5,v:v(o=>o.A5+o.DLT)}];
+    const O=c.fechas.map(f=>({f,v:_ifpObra(c.dia.get(f))})),mx=O.reduce((p,x)=>x.v>p.v?x:p),mn=O.reduce((p,x)=>x.v<p.v?x:p);
+    const dia=f=>_IFP_DIAS[_ifpD(f).getDay()].toLowerCase()+' '+_ifpDM(f),turnos=t.TD+t.TN||1;
+    const caja=(l,n,x,col)=>`<div class="ifp-m" style="border-color:${col}"><span>${l}</span><strong>${_ifpN(n)}</strong><em>${x}</em></div>`;
+    const cols=[['Trab.',r=>r.n],['Día',r=>r.o.TD],['Noche',r=>r.o.TN],['Anexo 5',r=>r.o.A5],...(t.DLT?[['DL trab.',r=>r.o.DLT]]:[]),['Faltas',r=>r.o.F],['D. méd.',r=>r.o.DM],['Perm.',r=>r.o.P],['Asistencia',r=>_ifpAsis(r.o),'as']];
+    const baja=r=>{const p=_ifpPct(r.o);return p!=null&&p<90;},nC=12;
+    h+=`<div class="ifp-cua ifp-junto">${caja('Jornadas día',t.TD,`prom. ${_ifpN(c.mDia,1)} / día`,C.TD)}${caja('Jornadas noche',t.TN,`${_ifpN(t.TN/turnos*100,1)}% del total`,C.TN)}${caja('Día con más personal',mx.v,dia(mx.f),'#1a7f4b')}${caja('Día con menos',mn.v,dia(mn.f),'#b42318')}</div>
+      <div class="ifp-junto">${sub('Personas en obra por día',_ifpLeyenda(S))}${_ifpCols(eje,S,{h:215,extremos:1,t:'Personas en obra por día y turno'})}</div>
+      <div class="ifp-junto">${sub('Por guardia (jornadas)','<p>Asistencia: <b style="color:#1a7f4b">≥95%</b> · <b style="color:#c47700">90–95%</b> · <b style="color:#b42318">&lt;90%</b></p>')}${_ifpTabla([['Guardia',r=>r.k==='SIN GUARDIA'?'Sin guardia':`<b>${E(r.k)}</b>`,'l'],...cols],c.guardias,['Total',c.n,t.TD,t.TN,t.A5,...(t.DLT?[t.DLT]:[]),t.F,t.DM,t.P,_ifpAsis(t)])}</div>
+      <div class="ifp-junto">${sub('Por cargo (jornadas)',c.cargos.length>nC?`<p>Los ${nC} con más personal, de ${c.cargos.length} cargos</p>`:'')}${_ifpTabla([['Cargo',r=>baja(r)?`<b>${E(r.k)}</b>`:E(r.k),'l'],...cols],c.cargos.slice(0,nC))}</div>`;
   }
-  if(D.docs&&D.docs.length)h+=sec('DOCUMENTOS VENCIDOS O POR VENCER')+par('Licencia interna, EMO e ISEM del personal activo, a la fecha de emisión de este informe.')
-    +_ifpTabla([trab,cargo,['Documento',x=>E(x.doc),'l'],['Caduca',x=>_ipDMY(x.f),'b'],['Situación',x=>x.d<0?`Vencido hace ${-x.d} d`:x.d?`Vence en ${x.d} d`:'Vence hoy']],D.docs.slice(0,25))
-    +(D.docs.length>25?`<p class="ip-nota">y ${D.docs.length-25} más, en el Excel.</p>`:'');
 
-  h+='<div class="ifp-junto">'+sec('CONCLUSIONES Y OBSERVACIONES')+(T.con.length?`<ul class="ifp-con">${T.con.map(x=>`<li>${x}</li>`).join('')}</ul>`:'')
-    +`<div class="ip-notas" id="ifpNotasDoc">${_ifpNotasHtml()}</div>
-  <p class="ip-nota" style="margin-top:7px">Asistencia = días en obra ÷ (días en obra + faltas + permisos + descansos médicos + suspensiones + licencias). No entran días libres, vacaciones ni retirados.${
+  // 3 · Inasistencias
+  const suma=x=>x.tot.F+x.tot.DM+x.tot.P,dias=suma(c),aus=_ifpAusentes(c),TOP=mes?5:4;
+  h+=sec('Faltas, descansos médicos y permisos',_ifpPl(dias,'día','días')+' de inasistencia'+(a?' · '+_ifpVs(dias,suma(a)):''),corta);
+  if(!aus.length)h+=nota('No se registraron faltas, descansos médicos ni permisos en el período.');
+  else{
+    const S=_IFP_AUS.map(([k,l])=>({l,c:C[k],osc:k==='P',v:v(o=>o[k])}));
+    h+=`<div class="ifp-junto">${sub('Inasistencias por día',_ifpLeyenda(S))}${_ifpCols(eje,S,{h:165,t:'Faltas, descansos médicos y permisos por día'})}</div>
+      <div class="ifp-tres ifp-junto" style="margin-top:12px">${_IFP_AUS.map(([k,l])=>{
+        const R=_ifpRank(c,k),mx=R.length?R[0].o[k]:1;
+        return`<div class="ifp-rk"><h4><i style="background:${C[k]}"></i>${k==='DM'?'Desc. médicos':l}${R.length?` · ${_ifpPl(t[k],'día','días')}, ${_ifpPl(R.length,'persona','personas')}`:''}</h4>${R.slice(0,TOP).map(x=>`<div><p><b>${E(_ifpTit(x.nom))}</b><strong>${x.o[k]}</strong></p><u style="width:${(x.o[k]/mx*100).toFixed(1)}%;background:${C[k]}"></u><span>${E(F(x.cargo))}</span></div>`).join('')||'<span>Nadie en este período.</span>'}${R.length>TOP?`<span class="mas">y ${_ifpPl(R.length-TOP,'persona','personas')} más</span>`:''}</div>`;}).join('')}</div>`;
+  }
+  const otros=[[t.S,'día de suspensión','días de suspensión'],[t.LIC,'día de licencia','días de licencia']].filter(x=>x[0]);
+  if(otros.length)h+=nota(`También hubo ${_ifpLista(otros.map(x=>_ifpPl(...x)))}.`);
+  if(D.alertas.length)h+=`<div class="ifp-al${D.alertas.length<=8?' ifp-junto':''}"><div class="ifp-sub"><h3>⚠ Faltas por revisar con Recursos Humanos</h3><p>Criterio: 3+ días seguidos, o más de 5 en 30 días</p></div>
+    <div class="ifp-dos">${D.alertas.map(x=>`<div class="ifp-junto"><b>${E(x.nom)}</b><span>${E(F(x.cargo))} · Guardia ${E(x.guardia==='SIN GUARDIA'?'—':x.guardia)}</span><p>${x.racha>=3?_ifpN(x.racha)+' días seguidos · ':''}Falta: ${_ifpRangos(x.dd.F)} · <strong>${_ifpPl(x.n30,'falta','faltas')} en 30 días</strong></p></div>`).join('')}</div></div>`;
+
+  // 4 · Retiros
+  h+='<div class="ifp-junto">'+sec('Retiros',c.retiros.length?`${_ifpPl(c.retiros.length,'retiro','retiros')} · saldo del período ${_ifpSigno(c.ingresos.length-c.retiros.length)}`:'');
+  h+=(c.retiros.length?_ifpTabla([num,trab,cargo,guar,['Fecha de retiro',x=>_ipDMY(x.f)]],c.retiros):nota('No se registraron retiros en el período.'))+'</div>';
+
+  // 5 · Evolución
+  if(D.serie.length>1){
+    const et=D.serie.map(x=>({t:_ipDMY(x.desde)+' – '+_ipDMY(x.fin),a:mes?_IP_MESES[+x.hasta.slice(5,7)-1].slice(0,3)+' '+x.hasta.slice(2,4):_ifpDM(x.fin)}));
+    h+='<div class="ifp-junto">'+sec(mes?`Evolución de los últimos ${D.serie.length} meses`:`Evolución de las últimas ${D.serie.length} semanas`,mes?'':'Cada columna lleva la fecha de cierre de la semana')
+      +`<div class="ifp-dos"><div>${sub('Personas en obra por día, en promedio')}${_ifpCols(et,[{l:'Promedio',c:'#0b5cad',v:D.serie.map(x=>x.mObra)}],{w:340,h:125,foco:1,t:'Promedio de personas en obra'})}</div>
+      <div>${sub('Inasistencia (% de los días que debían trabajarse)')}${_ifpCols(et,[{l:'Inasistencia',c:C.F,v:D.serie.map(x=>x.pct==null?0:100-x.pct)}],{w:340,h:125,dec:1,suf:'%',foco:1,t:'Porcentaje de inasistencia'})}</div></div></div>`;
+  }
+  if(D.docs&&D.docs.length)h+=sec('Documentos vencidos o por vencer','Licencia interna, EMO e ISEM del personal activo')
+    +_ifpTabla([trab,cargo,['Documento',x=>E(x.doc),'l'],['Caduca',x=>_ipDMY(x.f)],['Situación',x=>x.d<0?`<b style="color:#b42318">Vencido hace ${-x.d} d</b>`:x.d?`Vence en ${x.d} d`:'Vence hoy']],D.docs.slice(0,25))
+    +(D.docs.length>25?nota(`y ${D.docs.length-25} más, en el Excel.`):'');
+
+  // Detalle
+  if(aus.length){
+    const nD=corta?25:20,rev=new Set(D.alertas.map(x=>x.id)),n=(k,cl)=>x=>x.o[k]?`<b style="color:${cl}">${x.o[k]}</b>`:0;
+    h+=`<div class="ifp-sub${corta?' ifp-pag':''}"><h3>Detalle de inasistencias por trabajador</h3><p>${aus.length>nD?`Primeros ${nD} de ${aus.length} · lista completa en el Excel`:_ifpPl(aus.length,'persona','personas')}</p></div>`
+      +_ifpTabla([num,['Trabajador',x=>rev.has(x.id)?`<b>${E(x.nom)}</b> <span class="ifp-tag">REVISAR</span>`:E(x.nom),'l'],cargo,['Gdia.',x=>E(x.guardia==='SIN GUARDIA'?'—':x.guardia),'c'],['Faltas',n('F','#c8352d')],['D. méd.',n('DM','#6a4ac9')],['Perm.',n('P','#b03a74')],
+        ['Fechas',x=>[['F','Falta'],['DM','D. médico'],['P','Permiso']].filter(([k])=>x.dd[k].length).map(([k,l])=>`${l}: ${_ifpRangos(x.dd[k])}`).join(' · '),'l f']],aus.slice(0,nD));
+  }
+
+  // Cierre
+  return h+`<div class="ifp-junto"><div id="ifpNotasDoc">${_ifpNotasHtml()}</div>
+  <p class="ifp-nota">Asistencia = días en obra ÷ (días en obra + faltas + permisos + descansos médicos + suspensiones + licencias). No entran días libres, vacaciones ni retirados.${
     c.dobles?` ${_ifpPl(c.dobles,'día tiene','días tienen')} dos marcas distintas para la misma persona; se contó la que muestra el Tareaje.`:''}${
     c.sueltas?` No se ${c.sueltas===1?'contó':'contaron'} ${_ifpPl(c.sueltas,'marca','marcas')} de personas que ya no están en Personal.`:''}</p>
-  <div class="ip-firmas">${[['ELABORADO POR','Administración'],['REVISADO POR','Recursos Humanos'],['APROBADO POR','Residente de Proyecto']].map(([a,b])=>`<div><div class="sp"></div><div class="ln"></div><strong>${a}</strong><br>${b}</div>`).join('')}</div>
-  <div class="ip-pie"><span>${E(EMPRESA.nombre||'')} · Informe generado por el sistema GDAR</span><span>${_ipDMY(c.desde)} — ${_ipDMY(c.hasta)}</span></div></div>`;
-  return h;
+  <div class="ifp-fir">${[['ELABORADO POR','Administración'],['REVISADO POR','Recursos Humanos'],['APROBADO POR','Residente de Proyecto']].map(([x,y])=>`<div><span>${x}</span><b>${y}</b></div>`).join('')}</div></div>
+  <div class="ifp-pie"><span>Generado por el sistema GDAR</span><span>Emitido ${_ipDMY(today())}</span></div>`;
 }
+const _ifpLogo=()=>window.location.href.split(/[?#]/)[0].replace(/[^\/\\]+$/,'')+EMPRESA.logo;
 
 const _IFP_CSS=`
-  .ifp-ks{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:4px}
-  .ifp-k{border:1.6px solid;border-radius:6px;padding:6px 8px;text-align:center;background:#fff}
-  .ifp-k span{display:block;font-size:8px;color:#475569;text-transform:uppercase;letter-spacing:.05em}
-  .ifp-k strong{display:block;font-size:18px;line-height:1.25;color:#0f172a}
-  .ifp-k small{display:block;font-size:8.5px;color:#64748b}.ifp-k em{font-style:normal;font-weight:700}
-  .ifp-fig{break-inside:avoid;page-break-inside:avoid;margin:0 0 9px;min-width:0}
-  .ifp-fig svg{display:block;width:100%;height:auto}
-  .ifp-med{max-width:460px}
-  .ifp-e{font:8.5px Arial,sans-serif;fill:#64748b}.ifp-tt{font:700 9px Arial,sans-serif;fill:#0f172a}.ifp-v{font:8px Arial,sans-serif}
-  .ifp-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:9px;color:#334155;margin:0 0 3px 30px}
-  .ifp-ley i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
-  .ifp-tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 18px}
-  .ifp-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
-  .ifp-b{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 20px;gap:6px;align-items:center;padding:2px 0;font-size:9px}
-  .ifp-bl b{display:block;font-weight:600;color:#0f172a;line-height:1.2}.ifp-bl span{display:block;font-size:7.5px;color:#64748b;line-height:1.2}
-  .ifp-bp i{display:block;height:10px;border-radius:0 3px 3px 0;min-width:2px}.ifp-b strong{text-align:right;color:#0f172a}
-  .ifp-ov{overflow-x:auto;padding:0 1px 1px 0}.ifp-junto{break-inside:avoid;page-break-inside:avoid}
-  .ifp-t th{background:#0070C0;color:#fff;padding:4px 5px;font-size:8.5px;text-transform:uppercase;border:1px solid #fff;font-weight:700;text-align:center}
-  .ifp-t td{border:1px solid #cbd5e1;padding:3px 5px;font-size:9px;color:#111;text-align:center;font-variant-numeric:tabular-nums}
-  .ifp-t tr:last-child td{border-bottom:1px solid #cbd5e1}
-  .ifp-t .l{text-align:left}.ifp-t .b,.ifp-t tfoot td{font-weight:700}.ifp-t tfoot td{background:#e2e8f0}.ifp-t .z{color:#94a3b8}
-  .ifp-nw{white-space:nowrap;color:#64748b}
-  .ifp-al{border:1.5px solid #d03b3b;border-radius:5px;background:#fef2f2;padding:7px 10px;font-size:9.5px;margin:4px 0 8px;break-inside:avoid;color:#111}
-  .ifp-al ul,.ifp-con{margin:4px 0 0;padding-left:17px}.ifp-con{font-size:10.5px;margin-bottom:8px;color:#1e293b}.ifp-con li{margin-bottom:2px}`;
+  .ifp-doc{font-family:Inter,'Segoe UI',Arial,sans-serif;font-size:11px;line-height:1.45;color:#2b3b50;background:#fff}
+  .ifp-doc h1,.ifp-doc h2,.ifp-doc h3,.ifp-doc h4,.ifp-doc p,.ifp-doc ul{margin:0;padding:0}
+  .ifp-doc h1,.ifp-doc h2,.ifp-doc h3,.ifp-doc h4,.ifp-doc b,.ifp-doc strong{color:#0f1f33}
+  .ifp-doc em{font-style:normal}.ifp-doc u{text-decoration:none}
+  .ifp-junto{break-inside:avoid;page-break-inside:avoid}
+  .ifp-cab{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #d5dde6;padding-bottom:8px;margin-bottom:20px;font-size:9.5px;letter-spacing:.06em;color:#5b6b7f}
+  .ifp-cab img{height:30px}
+  .ifp-tit{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:12px}
+  .ifp-emp{font-size:10px;font-weight:700;letter-spacing:.1em;color:#0b5cad;text-transform:uppercase}
+  .ifp-doc h1{font-size:27px;line-height:1.15;font-weight:800;letter-spacing:-.02em;margin-top:4px}
+  .ifp-per{text-align:right;flex:none}.ifp-per span{display:block;font-size:9px;font-weight:600;letter-spacing:.1em;color:#5b6b7f}
+  .ifp-per strong{display:block;font-size:15px}.ifp-per em{display:block;font-size:9.5px;color:#5b6b7f}
+  .ifp-p{font-size:11.5px}.ifp-doc .ifp-p{margin-bottom:12px}
+  .ifp-imp{background:#f1f5f9;border-radius:9px;padding:12px 16px}
+  .ifp-imp h4{font-size:9.5px;letter-spacing:.09em;color:#0b5cad;margin-bottom:7px}
+  .ifp-imp ul{list-style:none;columns:2;column-gap:26px}
+  .ifp-imp li{position:relative;padding:0 0 8px 16px;break-inside:avoid}
+  .ifp-imp li::before{content:'';position:absolute;left:0;top:4px;width:7px;height:7px;border-radius:50%;background:#5b6b7f}
+  .ifp-imp li.b::before{background:#1a7f4b}.ifp-imp li.m::before{background:#b42318}
+  .ifp-tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .ifp-dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px}
+  .ifp-imp+.ifp-tres{margin-top:12px}
+  .ifp-k{border:1.5px solid;border-radius:9px;padding:11px 13px}
+  .ifp-k h4{font-size:10.5px;margin-bottom:7px}
+  .ifp-ds{display:grid;grid-template-columns:1fr 1fr;gap:9px 8px}
+  .ifp-d span,.ifp-m span{display:block;font-size:8.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#5b6b7f;white-space:nowrap}
+  .ifp-d strong{display:block;font-size:21px;line-height:1.2;letter-spacing:-.01em}
+  .ifp-d em{display:block;font-size:9px;font-weight:600;color:#5b6b7f;white-space:nowrap}
+  .ifp-nota{font-size:9.5px;color:#5b6b7f}.ifp-doc .ifp-nota{margin:7px 0 0}
+  .ifp-sec{display:flex;justify-content:space-between;align-items:baseline;gap:18px;margin:20px 0 10px;break-after:avoid;page-break-after:avoid}
+  .ifp-doc h2{font-size:16px;font-weight:700;line-height:1.25;letter-spacing:-.01em}
+  .ifp-doc h2 span{font-size:10.5px;color:#0b5cad;letter-spacing:.05em;margin-right:9px}
+  .ifp-sec p,.ifp-sub p{font-size:9.5px;color:#5b6b7f;text-align:right;flex:none}
+  .ifp-sub{display:flex;justify-content:space-between;align-items:center;gap:18px;margin:14px 0 6px;break-after:avoid;page-break-after:avoid}
+  .ifp-doc h3{font-size:11.5px;font-weight:700}
+  .ifp-chs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .ifp-chs span{background:#f1f5f9;border-radius:99px;padding:3px 11px;font-size:10px;white-space:nowrap}
+  .ifp-cua{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .ifp-m{border:1.5px solid;border-radius:8px;padding:8px 11px}.ifp-m strong{display:block;font-size:18px;line-height:1.25}.ifp-m em{font-size:9.5px;color:#5b6b7f}
+  .ifp-ley{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:9.5px;color:#2b3b50}
+  .ifp-ley i,.ifp-rk h4 i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .ifp-doc svg{display:block;width:100%;height:auto}.ifp-doc svg text{font-family:inherit}
+  .ifp-e{font-size:9px;fill:#5b6b7f}.ifp-tt{font-size:10.5px;font-weight:700;fill:#0f1f33}.ifp-v{font-size:9.5px;font-weight:600}.ifp-ex{font-size:8px;font-weight:700}
+  .ifp-tt.f{font-size:9px}.ifp-v.f{font-size:8px}
+  .ifp-ov{overflow-x:auto}
+  .ifp-t{width:100%;border-collapse:collapse;font-size:10px}
+  .ifp-t th{font:600 8.5px Inter,'Segoe UI',Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#5b6b7f;padding:5px 6px;border:0;border-bottom:1.4px solid #0f1f33;text-align:right;vertical-align:bottom;background:none;white-space:nowrap}
+  .ifp-t td{padding:4.5px 6px;border:0;border-bottom:1px solid #d9e1ea;color:#1b2b40;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;background:none}
+  .ifp-t tr:last-child td{border-bottom:1px solid #d9e1ea}
+  .ifp-t .l{text-align:left}.ifp-t .c{text-align:center}.ifp-t .n{width:22px}.ifp-t td.b{font-weight:600;color:#0f1f33}.ifp-t .f{color:#5b6b7f;min-width:120px}
+  .ifp-t tfoot td{font-weight:700;border-top:1.4px solid #0f1f33;color:#0f1f33}.ifp-t .z{color:#94a3b8;font-weight:400}
+  .ifp-as{display:flex;align-items:center;justify-content:flex-end;gap:8px}.ifp-as i{width:66px;height:5px;border-radius:3px;background:#e8edf3;overflow:hidden}.ifp-as u{display:block;height:5px;border-radius:3px}.ifp-as b{width:38px}
+  .ifp-tag{display:inline-block;font-size:7.5px;font-weight:700;letter-spacing:.04em;color:#b42318;background:#fdecea;border-radius:4px;padding:1px 5px;vertical-align:1px}.ifp-tag.g{color:#0b5cad;background:#e8f1fb}
+  .ifp-doc .ifp-rk h4{font-size:10.5px;margin-bottom:7px;line-height:1.35}
+  .ifp-rk div{margin-bottom:7px}.ifp-rk p{display:flex;justify-content:space-between;gap:8px;font-size:10px;line-height:1.3}.ifp-rk p b{font-weight:600}
+  .ifp-rk u{display:block;height:5px;border-radius:3px;margin:2px 0}.ifp-rk span{display:block;font-size:9px;color:#5b6b7f}
+  .ifp-al{border:1.5px solid #d9847c;border-radius:9px;background:#fef4f3;padding:11px 14px;margin-top:14px}
+  .ifp-al .ifp-sub{margin:0 0 8px}.ifp-doc .ifp-al h3,.ifp-doc .ifp-al strong{color:#b42318}.ifp-al strong{white-space:nowrap}
+  .ifp-al .ifp-dos{gap:9px}.ifp-al .ifp-dos>div{background:#fff;border-radius:7px;padding:8px 11px}.ifp-al .ifp-dos b,.ifp-al .ifp-dos span{display:block}.ifp-al .ifp-dos span{font-size:9.5px;color:#5b6b7f}.ifp-al .ifp-dos p{font-size:10px}
+  .ifp-obs{border:1.5px solid #e8a317;border-radius:8px;background:#fffaf0;padding:9px 12px;margin-top:12px;white-space:pre-wrap}.ifp-obs b{display:block}
+  .ifp-fir{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:58px}
+  .ifp-fir div{border-top:1.3px solid #0f1f33;padding-top:6px}.ifp-fir span{display:block;font-size:9px;font-weight:600;letter-spacing:.07em;color:#5b6b7f}.ifp-fir b{font-size:11.5px}
+  .ifp-pie{display:flex;justify-content:space-between;margin-top:22px;font-size:9px;color:#5b6b7f}`;
 
 // ── Pantalla ──────────────────────────────────────────────────────────────
 function _ifpRefrescar(){if(typeof AP==='undefined'||AP==='informePersonal')rInformePersonal();}
@@ -409,6 +473,8 @@ function rInformePersonal(){
     cont.innerHTML=barra+vacio('⏳ Cargando el historial del tareaje para armar el informe…<br><button type="button" class="rd-btn" style="margin-top:.8rem" onclick="rInformePersonal()">Reintentar</button>');
     return;
   }
+  // La letra del informe se pide solo al entrar aquí
+  if(!document.getElementById('ifpLetra')){const l=document.createElement('link');l.id='ifpLetra';l.rel='stylesheet';l.href=_IFP_LETRA;document.head.appendChild(l);}
   if(!_ifpPidioDocs&&typeof _pdCargar==='function'){
     _ifpPidioDocs=true;
     _pdCargar().then(()=>{if(_pdDatos&&_pdDatos.length)_ifpRefrescar();});
@@ -416,8 +482,8 @@ function rInformePersonal(){
   const D=_ifpDatos();
   cont.innerHTML=barra+`<label class="rd-lbl" style="display:block;margin-bottom:.8rem">Observaciones del informe
       <textarea class="rd-inp" style="min-height:48px;resize:vertical;text-transform:none;letter-spacing:0;font-weight:400" placeholder="Comentarios o incidencias. Salen al final del informe y quedan guardados en este equipo para este corte." oninput="_ifpSetNotas(this.value)">${_ipEsc(_ifpNotas())}</textarea></label>
-    <style>${_IP_CSS}${_IFP_CSS}@media(max-width:700px){.ifp-ks{grid-template-columns:repeat(2,1fr)}.ifp-tres,.ifp-dos{grid-template-columns:1fr}}</style>`
-    +(D.c.n?`<div class="ip-doc" style="background:#fff;border-radius:8px;padding:1.4rem 1.6rem;max-width:1000px;margin:0 auto;box-shadow:0 4px 18px rgba(0,0,0,.45)">${_ifpDoc(D)}</div>`
+    <style>${_IFP_CSS}@media(max-width:700px){.ifp-tres,.ifp-dos{grid-template-columns:1fr}.ifp-cua{grid-template-columns:1fr 1fr}.ifp-imp ul{columns:1}.ifp-tit,.ifp-sec,.ifp-sub{flex-wrap:wrap}.ifp-per,.ifp-sec p,.ifp-sub p{text-align:left}}</style>`
+    +(D.c.n?`<div class="ifp-doc" style="border-radius:8px;padding:clamp(1rem,4vw,2.2rem);max-width:860px;margin:0 auto;box-shadow:0 4px 18px rgba(0,0,0,.45)">${_ifpDoc(D)}</div>`
       :vacio(`No hay tareaje registrado entre el ${_ipDMY(_ifpDesde)} y el ${_ipDMY(_ifpHasta)}. Elija otro corte.`));
 }
 
@@ -427,14 +493,24 @@ function _ifpPrint(){
   if(!D.c.n){toast('No hay tareaje en ese corte.',true);return;}
   const w=window.open('','_blank','width=1000,height=760');
   if(!w){toast('El navegador bloqueó la ventana. Permita las ventanas emergentes para este sitio.',true);return;}
-  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Informe ${_ifpModo==='mes'?'mensual':'semanal'} de personal ${_ifpDesde} al ${_ifpHasta}</title><style>
-    @page{size:A4 portrait;margin:1cm}
-    *{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
-    body{background:#fff;padding:0 2px}${_IP_CSS}${_IFP_CSS}
-    .ip-sec,.ip-sub{break-after:avoid;page-break-after:avoid}.ip-p{break-inside:avoid}
-    .ip-t tr,.ip-firmas,.ip-notas,.ifp-ks{break-inside:avoid;page-break-inside:avoid}.ifp-ov{overflow:visible}
-  </style></head><body><div class="ip-doc">${_ifpDoc(D)}</div>
-  <script>window.onload=()=>window.print();<\/script></body></html>`);
+  // Chrome y Edge (131 o más) ponen logo, título y número en cada hoja; en otros
+  // navegadores queda el encabezado propio del documento, solo en la primera.
+  const v=/Chrome\/(\d+)/.exec(navigator.userAgent),hojas=!!v&&+v[1]>=131,gris="font:500 8.5px Inter,'Segoe UI',Arial,sans-serif;color:#5b6b7f";
+  const raya='border-bottom:1px solid #d5dde6;margin-bottom:4mm',tit=`INFORME ${_ifpTitulo()} DE PERSONAL · ${_ifpDM(D.c.desde)} – ${_ipDMY(D.c.hasta)}`;
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Informe ${_ifpModo==='mes'?'mensual':'semanal'} de personal ${_ifpDesde} al ${_ifpHasta}</title>
+  <link href="${_IFP_LETRA}" rel="stylesheet"><style>
+    ${hojas?`@page{size:A4 portrait;margin:21mm 12mm 14mm;
+      @top-left{content:"";width:40%;background:url("${encodeURI(_ifpLogo())}") left 60%/auto 8mm no-repeat;${raya}}
+      @top-right{content:"${tit} · " counter(page) " / " counter(pages);width:60%;text-align:right;${gris};letter-spacing:.05em;${raya}}
+      @bottom-left{content:"Generado por el sistema GDAR";${gris}}
+      @bottom-right{content:"Emitido ${_ipDMY(today())}";${gris}}}
+    .ifp-cab,.ifp-pie{display:none!important}`:'@page{size:A4 portrait;margin:12mm}'}
+    *{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+    body{margin:0;padding:0 1px;background:#fff}${_IFP_CSS}
+    .ifp-pag{break-before:page;page-break-before:always;margin-top:0!important}
+    .ifp-t tr{break-inside:avoid;page-break-inside:avoid}.ifp-ov{overflow:visible}
+  </style></head><body><div class="ifp-doc">${_ifpDoc(D)}</div>
+  <script>window.onload=()=>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>window.print());<\/script></body></html>`);
   w.document.close();
 }
 function _ifpHojas(D){

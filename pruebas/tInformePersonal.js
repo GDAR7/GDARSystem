@@ -23,7 +23,8 @@ let nodo={innerHTML:''},aviso='',libro=[],escrito='',cargado=true;
 const store={};
 const ctx=vm.createContext({console,today:()=>'2026-12-21',toast:x=>{aviso=x;},EMPRESA:{nombre:'EMPRESA & CIA',logo:'logo.png'},
   window:{location:{href:'https://x.com/app/index.html#a'},open:()=>({document:{write:h=>{escrito=h;},close(){}}})},
-  document:{getElementById:id=>id==='ifpBody'?nodo:null},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;},removeItem:k=>{delete store[k];}},
+  navigator:{userAgent:'Mozilla/5.0 Chrome/140.0.0.0'},
+  document:{getElementById:id=>id==='ifpBody'?nodo:null,createElement:()=>({}),head:{appendChild(){}}},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;},removeItem:k=>{delete store[k];}},
   tarHistorial:()=>cargado,XLSX:{utils:{book_new:()=>({}),aoa_to_sheet:A=>({A}),book_append_sheet:(w,s,nom)=>libro.push([nom,s.A])},writeFile(){}},
   DB:{personal:P,tareaje:T}});
 vm.runInContext(lee('js/informePeriodo.js')+'\n'+lee('js/informePersonal.js'),ctx);
@@ -64,27 +65,33 @@ console.log('\n== Semana en curso ==');
 ev("_ifpNav(1);D=_ifpDatos()");
 es('no cuenta lo programado después de hoy',ev('D.c.fechas.length+" "+D.c.tot.TD+" "+D.c.tot.DL'),'1 1 0');
 es('  y compara el mismo número de días',ev('D.a.desde+" "+D.a.fin'),'2026-12-14 2026-12-14');
-es('  lo dice en el documento',/en curso, datos al 21\/12\/2026/.test(nodo.innerHTML),true);
+es('  lo dice en el documento',/En curso, datos al 21\/12\/2026/.test(nodo.innerHTML),true);
 
 console.log('\n== Documento ==');
 ev("_ifpSetModo('sem')");let h=nodo.innerHTML;
-es('secciones pedidas',['NUEVOS INGRESOS','ASISTENCIA DE DÍA Y DE NOCHE','FALTAS, DESCANSOS MÉDICOS Y PERMISOS','RETIROS','EVOLUCIÓN','CONCLUSIONES'].every(x=>h.includes(x)),true);
+es('secciones pedidas',['Lo más importante','Nuevos ingresos','Asistencia de día y de noche','Faltas, descansos médicos y permisos','Retiros','Evolución de las últimas','Detalle de inasistencias'].map(x=>x==='Lo más importante'?'LO MÁS IMPORTANTE DE LA SEMANA':x).every(x=>h.includes(x)),true);
 es('sin NaN, undefined ni null',/NaN|undefined|>null</.test(h),false);
 es('los nombres no meten HTML',/<b>X<\/b>/i.test(h),false);
-es('10 indicadores con borde de color',(h.match(/class="ifp-k" style="border-color:#/g)||[]).length,10);
+es('tarjetas con borde de color: 3 grupos y 4 de asistencia',(h.match(/class="ifp-[km]" style="border-color:#/g)||[]).length,7);
+es('  12 indicadores',(h.match(/class="ifp-d"/g)||[]).length,12);
+es('reingreso y falta reiterada llevan etiqueta',[/SOTO, EVA <span class="ifp-tag g">REINGRESO/,/RIOS, LUIS<\/b> <span class="ifp-tag">REVISAR/].every(x=>x.test(h)),true);
+es('  y se listan para revisar',/5 días seguidos · Falta: 16–20\/12/.test(h),true);
+es('máximo y mínimo en el gráfico',(h.match(/>MÁX</g)||[]).length+(h.match(/>MÍN</g)||[]).length,2);
 es('div abiertos = cerrados',(h.match(/<div\b/g)||[]).length,(h.match(/<\/div>/g)||[]).length);
 ev("_ifpSetNotas('Paro < 2 h')");ev('rInformePersonal()');
-es('observaciones guardadas por corte',/id="ifpNotasDoc">Paro &lt; 2 h/.test(nodo.innerHTML)&&Object.keys(store)[0],'_ifpNotas_2026-12-14_2026-12-20');
-ev('_ifpNav(-1)');es('  no pasan a otra semana',/id="ifpNotasDoc">Paro/.test(nodo.innerHTML),false);
+es('observaciones guardadas por corte',/id="ifpNotasDoc"><div class="ifp-obs"><b>Observaciones<\/b>Paro &lt; 2 h/.test(nodo.innerHTML)&&Object.keys(store)[0],'_ifpNotas_2026-12-14_2026-12-20');
+ev('_ifpNav(-1)');es('  no pasan a otra semana',/Paro &lt;/.test(nodo.innerHTML.split('ifpNotasDoc')[1]||''),false);
 ev("_ifpDesde='2026-01-05';_ifpHasta='2026-01-11';rInformePersonal()");
 es('sin tareaje: lo dice',/No hay tareaje registrado/.test(nodo.innerHTML),true);
 cargado=false;ev("_ifpSetModo('mes')");
-es('espera a que cargue el historial',/Cargando el historial/.test(nodo.innerHTML)&&!/ip-doc/.test(nodo.innerHTML),true);
-cargado=true;ev("_ifpSetModo('mes')");es('mensual',/INFORME MENSUAL DE PERSONAL/.test(nodo.innerHTML)&&/Diciembre 2026/.test(nodo.innerHTML),true);
+es('espera a que cargue el historial',/Cargando el historial/.test(nodo.innerHTML)&&!/ifp-doc/.test(nodo.innerHTML),true);
+cargado=true;ev("_ifpSetModo('mes')");es('mensual',/Informe mensual de personal/.test(nodo.innerHTML)&&/al mes anterior|IMPORTANTE DEL MES/.test(nodo.innerHTML)&&!/ a el /.test(nodo.innerHTML)&&/Diciembre 2026/.test(nodo.innerHTML),true);
 
 console.log('\n== Exportar ==');
 ev("_ifpSetModo('sem');_ifpPrint();_ifpExcel()");
-es('PDF: hoja A4 con el informe',/@page\{size:A4/.test(escrito)&&/INFORME SEMANAL/.test(escrito),true);
+es('PDF: hoja A4 con el informe',/@page\{size:A4/.test(escrito)&&/Informe semanal de personal/.test(escrito),true);
+es('  logo y número en cada hoja',/@top-left\{[^}]*app\/logo\.png/.test(escrito)&&/counter\(page\) " \/ " counter\(pages\)/.test(escrito),true);
+ev("navigator.userAgent='Firefox/130'");ev('_ifpPrint()');es('  otro navegador: conserva el encabezado propio',/@top-left/.test(escrito)||!/class="ifp-cab"/.test(escrito),false);
 es('Excel: hojas',libro.map(x=>x[0]).join('|'),'Resumen|Nuevos ingresos|Asistencia por día|Por guardia|Por cargo|Inasistencias|Retiros');
 es('  todas las filas del ancho del encabezado',libro.every(([,A])=>A.slice(3).every(r=>r.length===A[2].length)),true);
 
