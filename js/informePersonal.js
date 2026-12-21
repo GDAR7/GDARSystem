@@ -366,12 +366,12 @@ function _ifpDoc(D){
   }
   if(D.docs&&D.docs.length)h+=sec('Documentos vencidos o por vencer','Licencia interna, EMO e ISEM del personal activo')
     +_ifpTabla([trab,cargo,['Documento',x=>E(x.doc),'l'],['Caduca',x=>_ipDMY(x.f)],['Situación',x=>x.d<0?`<b style="color:#b42318">Vencido hace ${-x.d} d</b>`:x.d?`Vence en ${x.d} d`:'Vence hoy']],D.docs.slice(0,25))
-    +(D.docs.length>25?nota(`y ${D.docs.length-25} más, en el Excel.`):'');
+    +(D.docs.length>25?nota(`y ${D.docs.length-25} más, en GDAR.`):'');
 
   // Detalle
   if(aus.length){
     const nD=corta?25:20,rev=new Set(D.alertas.map(x=>x.id)),n=(k,cl)=>x=>x.o[k]?`<b style="color:${cl}">${x.o[k]}</b>`:0;
-    h+=`<div class="ifp-sub${corta?' ifp-pag':''}"><h3>Detalle de inasistencias por trabajador</h3><p>${aus.length>nD?`Primeros ${nD} de ${aus.length} · lista completa en el Excel`:_ifpPl(aus.length,'persona','personas')}</p></div>`
+    h+=`<div class="ifp-sub${corta?' ifp-pag':''}"><h3>Detalle de inasistencias por trabajador</h3><p>${aus.length>nD?`Primeros ${nD} de ${aus.length} · lista completa en GDAR`:_ifpPl(aus.length,'persona','personas')}</p></div>`
       +_ifpTabla([num,['Trabajador',x=>rev.has(x.id)?`<b>${E(x.nom)}</b> <span class="ifp-tag">REVISAR</span>`:E(x.nom),'l'],cargo,['Gdia.',x=>E(x.guardia==='SIN GUARDIA'?'—':x.guardia),'c'],['Faltas',n('F','#c8352d')],['D. méd.',n('DM','#6a4ac9')],['Perm.',n('P','#b03a74')],
         ['Fechas',x=>[['F','Falta'],['DM','D. médico'],['P','Permiso']].filter(([k])=>x.dd[k].length).map(([k,l])=>`${l}: ${_ifpRangos(x.dd[k])}`).join(' · '),'l f']],aus.slice(0,nD));
   }
@@ -382,7 +382,7 @@ function _ifpDoc(D){
     c.dobles?` ${_ifpPl(c.dobles,'día tiene','días tienen')} dos marcas distintas para la misma persona; se contó la que muestra el Tareaje.`:''}${
     c.sueltas?` No se ${c.sueltas===1?'contó':'contaron'} ${_ifpPl(c.sueltas,'marca','marcas')} de personas que ya no están en Personal.`:''}</p>
   <div class="ifp-fir">${[['ELABORADO POR','Administración'],['REVISADO POR','Recursos Humanos'],['APROBADO POR','Residente de Proyecto']].map(([x,y])=>`<div><span>${x}</span><b>${y}</b></div>`).join('')}</div></div>
-  <div class="ifp-pie"><span>Generado por el sistema GDAR</span><span>Emitido ${_ipDMY(today())}</span></div>`;
+  <div class="ifp-pie"><span>GDAR</span><span>Emitido ${_ipDMY(today())}</span></div>`;
 }
 const _ifpLogo=()=>window.location.href.split(/[?#]/)[0].replace(/[^\/\\]+$/,'')+EMPRESA.logo;
 
@@ -433,12 +433,12 @@ const _IFP_CSS=`
   .ifp-tt.f{font-size:9px}.ifp-v.f{font-size:8px}
   .ifp-ov{overflow-x:auto}
   .ifp-t{width:100%;border-collapse:collapse;font-size:10px}
-  .ifp-t th{font:600 8.5px Inter,'Segoe UI',Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#1f4e99;padding:5px 6px;border:0;border-top:1.4px solid #0f1f33;border-bottom:1.4px solid #0f1f33;text-align:right;vertical-align:bottom;background:none;white-space:nowrap}
+  .ifp-t th{font:600 8.5px Inter,'Segoe UI',Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#1f4e99;padding:5px 6px;border:0;border-top:1.4px solid #0f1f33;border-bottom:1.4px solid #0f1f33;text-align:right;vertical-align:bottom;background:#e9ecf0;white-space:nowrap}
   .ifp-t td{padding:4.5px 6px;border:0;border-bottom:1px solid #d9e1ea;color:#1b2b40;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;background:none}
   .ifp-t tr:last-child td{border-bottom:1px solid #d9e1ea}
   .ifp-t .l{text-align:left}.ifp-t .c{text-align:center}.ifp-t .n{width:22px}.ifp-t td.b{font-weight:600;color:#0f1f33}.ifp-t .f{min-width:120px}.ifp-t td.f{color:#5b6b7f}
-  .ifp-t tfoot td{font-weight:700;border-top:1.4px solid #0f1f33;color:#0f1f33}.ifp-t .z{color:#94a3b8;font-weight:400}
-  .ifp-as{display:flex;align-items:center;justify-content:flex-end;gap:8px}.ifp-as i{width:66px;height:5px;border-radius:3px;background:#e8edf3;overflow:hidden}.ifp-as u{display:block;height:5px;border-radius:3px}.ifp-as b{width:38px}
+  .ifp-t tbody:not(:last-child) tr:last-child td{border-bottom:1.4px solid #0f1f33}.ifp-t tfoot tr:last-child td{font-weight:700;border-top:1.4px solid #0f1f33;border-bottom:1.4px solid #0f1f33;color:#0f1f33;background:#e9ecf0}.ifp-t .z{color:#94a3b8;font-weight:400}
+  .ifp-as{display:flex;align-items:center;justify-content:flex-end;gap:8px}.ifp-as i{width:66px;height:5px;border-radius:3px;background:#e8edf3;overflow:hidden}.ifp-t tfoot .ifp-as i{background:#c9d1db}.ifp-as u{display:block;height:5px;border-radius:3px}.ifp-as b{width:38px}
   .ifp-tag{display:inline-block;font-size:7.5px;font-weight:700;letter-spacing:.04em;color:#b42318;background:#fdecea;border-radius:4px;padding:1px 5px;vertical-align:1px}.ifp-tag.g{color:#0b5cad;background:#e8f1fb}
   .ifp-doc .ifp-rk h4{font-size:10.5px;margin-bottom:7px;line-height:1.35}
   .ifp-rk div{margin-bottom:7px}.ifp-rk p{display:flex;justify-content:space-between;gap:8px;font-size:10px;line-height:1.3}.ifp-rk p b{font-weight:600}
@@ -502,7 +502,7 @@ function _ifpPrint(){
     ${hojas?`@page{size:A4 portrait;margin:21mm 12mm 14mm;
       @top-left{content:"";width:40%;background:url("${encodeURI(_ifpLogo())}") left 60%/auto 8mm no-repeat;${raya}}
       @top-right{content:"${tit} · " counter(page) " / " counter(pages);width:60%;text-align:right;${gris};letter-spacing:.05em;${raya}}
-      @bottom-left{content:"Generado por el sistema GDAR";${gris}}
+      @bottom-left{content:"GDAR";${gris}}
       @bottom-right{content:"Emitido ${_ipDMY(today())}";${gris}}}
     .ifp-cab,.ifp-pie{display:none!important}`:'@page{size:A4 portrait;margin:12mm}'}
     *{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
