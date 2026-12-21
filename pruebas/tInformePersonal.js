@@ -21,7 +21,7 @@ T.push({id:++n,personalId:4,fecha:'2026-06-01',tipo:'A5'});
 
 let nodo={innerHTML:''},aviso='',libro=[],escrito='',cargado=true;
 const store={};
-const ctx=vm.createContext({console,today:()=>'2026-12-21',toast:x=>{aviso=x;},EMPRESA:{nombre:'EMPRESA & CIA',sede:'U.M. A & B',logo:'logo.png'},
+const ctx=vm.createContext({console,today:()=>'2026-12-21',toast:x=>{aviso=x;},EMPRESA:{nombre:'EMPRESA & CIA',sede:'U.M. A & B',razon:'EMPRESA S.A.C.',proyecto:'Proyecto N° 04: Dique',unidad:'U.M. Prueba',logo:'logo.png'},
   window:{location:{href:'https://x.com/app/index.html#a'},open:()=>({document:{write:h=>{escrito=h;},close(){}}})},
   navigator:{userAgent:'Mozilla/5.0 Chrome/140.0.0.0'},
   document:{getElementById:id=>id==='ifpBody'?nodo:null,createElement:()=>({}),head:{appendChild(){}}},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;},removeItem:k=>{delete store[k];}},
@@ -86,6 +86,13 @@ es('sin tareaje: lo dice',/No hay tareaje registrado/.test(nodo.innerHTML),true)
 cargado=false;ev("_ifpSetModo('mes')");
 es('espera a que cargue el historial',/Cargando el historial/.test(nodo.innerHTML)&&!/ifp-doc/.test(nodo.innerHTML),true);
 cargado=true;ev("_ifpSetModo('mes')");es('mensual',/Informe mensual de administración - Personal/.test(nodo.innerHTML)&&/al mes anterior|IMPORTANTE DEL MES/.test(nodo.innerHTML)&&!/ a el /.test(nodo.innerHTML)&&/Diciembre 2026/.test(nodo.innerHTML),true);
+
+console.log('\n== Resumen y número ==');
+const num=(d,m)=>ev(`_ifpModo='${m||'sem'}';_ifpDesde='${d}';_ifpNumero()`);
+es('semana del año; reinicia en enero; mensual sin número',[num('2025-12-29'),num('2026-01-05'),num('2026-12-14'),num('2026-12-20'),num('2026-12-28'),num('2027-01-04'),num('2026-11-21','mes')].join('|'),'N° 01|N° 02|N° 51|N° 51|N° 53|N° 01|');
+es('fechas en texto',[ev("_ifpLargo('2026-12-14','2026-12-20')"),ev("_ifpLargo('2026-11-30','2026-12-06')"),ev("_ifpLargo('2026-12-28','2027-01-03')")].join('|'),'14 al 20 de diciembre de 2026|30 de noviembre al 6 de diciembre de 2026|28 de diciembre de 2026 al 3 de enero de 2027');
+ev("_ifpSetModo('sem')");
+es('resumen antes de lo importante',/RESUMEN<\/h4>.*informe semanal.*EMPRESA S\.A\.C\..*Proyecto N° 04: Dique.*U\.M\. Prueba, del 14 al 20 de diciembre de 2026 \(semana 51 del año\).*la semana anterior[\s\S]*LO MÁS IMPORTANTE/.test(nodo.innerHTML)&&/INFORME N° 51/.test(nodo.innerHTML),true);
 
 console.log('\n== Exportar ==');
 ev("_ifpSetModo('sem');_ifpPrint();_ifpExcel()");

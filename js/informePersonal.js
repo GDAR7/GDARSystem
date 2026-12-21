@@ -66,7 +66,23 @@ function _ifpSetFecha(k,v){
   else _ifpHasta=v;
   rInformePersonal();
 }
-function _ifpTitulo(){return _ifpModo==='mes'?'MENSUAL':'SEMANAL';}
+// Semana del año (ISO: de lunes a domingo; la 01 es la que contiene el primer jueves de enero)
+function _ifpSemana(f){
+  const d=new Date(f+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));
+  return Math.ceil(((d-Date.UTC(d.getUTCFullYear(),0,1))/864e5+1)/7);
+}
+// El informe semanal se numera con la semana del año de su primer día; el mensual no lleva número
+function _ifpNumero(){return _ifpModo==='mes'?'':'N° '+String(_ifpSemana(_ifpDesde)).padStart(2,'0');}
+function _ifpTitulo(){const n=_ifpNumero();return(_ifpModo==='mes'?'MENSUAL':'SEMANAL')+(n?' '+n:'');}
+// "14 al 20 de diciembre de 2026"; repite mes y año solo si cambian
+function _ifpLargo(d,h){
+  const m=x=>' de '+_IP_MESES[+x.slice(5,7)-1].toLowerCase(),y=x=>' de '+x.slice(0,4),mismo=d.slice(0,7)===h.slice(0,7);
+  return+d.slice(8)+(mismo?'':m(d)+(d.slice(0,4)===h.slice(0,4)?'':y(d)))+' al '+(+h.slice(8))+m(h)+y(h);
+}
+function _ifpIntro(c,a){
+  const E=_ipEsc,mes=_ifpModo==='mes',en=[EMPRESA.proyecto?'en el <b>'+E(EMPRESA.proyecto)+'</b>':'',EMPRESA.unidad?'ejecutado en la '+E(EMPRESA.unidad):''].filter(Boolean).join(', ');
+  return`El presente informe ${mes?'mensual':'semanal'} muestra la asistencia del personal de <b>${E(EMPRESA.razon||EMPRESA.nombre||'')}</b>${en?' '+en:''}, del ${_ifpLargo(c.desde,c.hasta)}${mes?'':` (semana ${_ifpSemana(c.desde)} del año)`}. Reúne la información del tareaje y los indicadores principales de personal, como trabajadores registrados, jornadas en obra y horas hombre${a?`, y los compara con ${mes?'el mes':'la semana'} anterior (${_ifpPeriodo(a.desde,a.fin)})`:''}. Su objetivo es que la administración y la jefatura del proyecto revisen la información y confirmen si los registros están conformes o si hay casos que regularizar.`;
+}
 function _ifpLapso(d,h){
   if(_ifpModo!=='mes')return'Semana '+_ifpDM(d)+' – '+_ifpDM(h);
   return _IP_MESES[+h.slice(5,7)-1]+' '+h.slice(0,4);
@@ -308,7 +324,8 @@ function _ifpDoc(D){
 
   let h=`<div class="ifp-cab"><img src="${_ifpLogo()}" alt="${emp}"><span>INFORME ${_ifpTitulo()} DE ADMINISTRACIÓN - PERSONAL · ${_ifpDM(c.desde)} – ${_ipDMY(c.hasta)}</span></div>
   <div class="ifp-tit"><div><p class="ifp-emp">${emp}${EMPRESA.sede?' - '+E(EMPRESA.sede):''}</p><h1>Informe ${tipo} de administración - Personal</h1></div>
-    <div class="ifp-per"><span>PERÍODO</span><strong>${_ifpPeriodo(c.desde,c.hasta)}</strong>${c.parcial?`<em>En curso, datos al ${_ipDMY(c.fin)}</em>`:''}${a?`<em>Comparado con ${_ifpPeriodo(a.desde,a.fin)}</em>`:''}</div></div>
+    <div class="ifp-per">${_ifpNumero()?`<span class="ifp-num">INFORME ${_ifpNumero()}</span>`:'<span>PERÍODO</span>'}<strong>${_ifpPeriodo(c.desde,c.hasta)}</strong>${c.parcial?`<em>En curso, datos al ${_ipDMY(c.fin)}</em>`:''}${a?`<em>Comparado con ${_ifpPeriodo(a.desde,a.fin)}</em>`:''}</div></div>
+  <h4 class="ifp-rh">RESUMEN</h4><p class="ifp-p ifp-rt">${_ifpIntro(c,a)}</p>
   <p class="ifp-p">En el período figuraron <b>${_ifpPl(c.n,'trabajador','trabajadores')}</b> en el tareaje, con <b>${_ifpPl(c.obra,'jornada','jornadas')}</b> en obra, equivalentes a <b>${_ifpN(c.hh)} horas hombre</b> (${_IP_HH_DIA} h por jornada).</p>
   <div class="ifp-imp ifp-junto"><h4>LO MÁS IMPORTANTE ${mes?'DEL MES':'DE LA SEMANA'}</h4><ul>${_ifpClaves(D).map(([k,b,x])=>`<li class="${k}"><b>${b}</b> ${x}</li>`).join('')}</ul></div>
   ${_ifpResumen(D)}`;
@@ -399,7 +416,8 @@ const _IFP_CSS=`
   .ifp-doc h1{font-size:27px;line-height:1.15;font-weight:800;letter-spacing:-.02em;margin-top:4px}
   .ifp-per{text-align:right;flex:none}.ifp-per span{display:block;font-size:9px;font-weight:600;letter-spacing:.1em;color:#5b6b7f}
   .ifp-per strong{display:block;font-size:15px}.ifp-per em{display:block;font-size:9.5px;color:#5b6b7f}
-  .ifp-p{font-size:11.5px}.ifp-doc .ifp-p{margin-bottom:12px}
+  .ifp-p{font-size:11.5px}.ifp-doc .ifp-p{margin-bottom:12px}.ifp-doc .ifp-rt{margin-bottom:7px;text-align:justify}
+  .ifp-doc .ifp-rh{font-size:9.5px;letter-spacing:.09em;color:#0b5cad;margin-bottom:4px}.ifp-per .ifp-num{font-size:11px;font-weight:700;color:#0b5cad}
   .ifp-imp{background:#f1f5f9;border-radius:9px;padding:12px 16px}
   .ifp-imp h4{font-size:9.5px;letter-spacing:.09em;color:#0b5cad;margin-bottom:7px}
   .ifp-imp ul{list-style:none;columns:2;column-gap:26px}

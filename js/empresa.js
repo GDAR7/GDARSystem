@@ -13,6 +13,10 @@
 const EMPRESA={
   nombre:'ECOSERMO',
   sede:'PROYECTOS - U.M. UCHUCCHACUA',   // sale junto al nombre en el Informe de Personal
+  // Texto del Resumen del Informe de Personal
+  razon:'ECOSERMO S.A.C.',
+  proyecto:'Proyecto N° 04: Recrecimiento Dique Relavera R3 – Cota 4416',
+  unidad:'U.M. Uchucchacua',
   ruc:'20571533180',
   logo:'09.-ERP/Imagenes/ECOSERMO-LOGO.png'   // relativa a index.html
 };
