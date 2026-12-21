@@ -9,6 +9,7 @@
 // ── Identidad, la que sale en pantalla y en la cabecera de los PDF ─────────
 const EMPRESA={
   nombre:'NOMBRE DE LA EMPRESA',
+  sede:'PROYECTO - UNIDAD',   // sale junto al nombre en el Informe de Personal
   ruc:'00000000000',
   // Ponga el archivo en 09.-ERP/Imagenes/ y apunte aquí. Un PNG con fondo
   // transparente, de unos 400 px de ancho, se ve bien tanto en la pantalla de

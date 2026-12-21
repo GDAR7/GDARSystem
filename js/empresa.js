@@ -12,6 +12,7 @@
 // ── Identidad, la que sale en pantalla y en los PDF ────────────────────────
 const EMPRESA={
   nombre:'ECOSERMO',
+  sede:'PROYECTOS - U.M. UCHUCCHACUA',   // sale junto al nombre en el Informe de Personal
   ruc:'20571533180',
   logo:'09.-ERP/Imagenes/ECOSERMO-LOGO.png'   // relativa a index.html
 };

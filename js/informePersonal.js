@@ -306,8 +306,8 @@ function _ifpDoc(D){
   // En la semana cada bloque abre hoja; con listas largas el corte dejaría hojas a medias
   const corta=c.ingresos.length<=10;
 
-  let h=`<div class="ifp-cab"><img src="${_ifpLogo()}" alt="${emp}"><span>INFORME ${_ifpTitulo()} DE PERSONAL · ${_ifpDM(c.desde)} – ${_ipDMY(c.hasta)}</span></div>
-  <div class="ifp-tit"><div><p class="ifp-emp">${emp} · RECURSOS HUMANOS</p><h1>Informe ${tipo} de personal</h1></div>
+  let h=`<div class="ifp-cab"><img src="${_ifpLogo()}" alt="${emp}"><span>INFORME ${_ifpTitulo()} DE ADMINISTRACIÓN - PERSONAL · ${_ifpDM(c.desde)} – ${_ipDMY(c.hasta)}</span></div>
+  <div class="ifp-tit"><div><p class="ifp-emp">${emp}${EMPRESA.sede?' - '+E(EMPRESA.sede):''}</p><h1>Informe ${tipo} de administración - Personal</h1></div>
     <div class="ifp-per"><span>PERÍODO</span><strong>${_ifpPeriodo(c.desde,c.hasta)}</strong>${c.parcial?`<em>En curso, datos al ${_ipDMY(c.fin)}</em>`:''}${a?`<em>Comparado con ${_ifpPeriodo(a.desde,a.fin)}</em>`:''}</div></div>
   <p class="ifp-p">En el período figuraron <b>${_ifpPl(c.n,'trabajador','trabajadores')}</b> en el tareaje, con <b>${_ifpPl(c.obra,'jornada','jornadas')}</b> en obra, equivalentes a <b>${_ifpN(c.hh)} horas hombre</b> (${_IP_HH_DIA} h por jornada).</p>
   <div class="ifp-imp ifp-junto"><h4>LO MÁS IMPORTANTE ${mes?'DEL MES':'DE LA SEMANA'}</h4><ul>${_ifpClaves(D).map(([k,b,x])=>`<li class="${k}"><b>${b}</b> ${x}</li>`).join('')}</ul></div>
@@ -496,8 +496,8 @@ function _ifpPrint(){
   // Chrome y Edge (131 o más) ponen logo, título y número en cada hoja; en otros
   // navegadores queda el encabezado propio del documento, solo en la primera.
   const v=/Chrome\/(\d+)/.exec(navigator.userAgent),hojas=!!v&&+v[1]>=131,gris="font:500 8.5px Inter,'Segoe UI',Arial,sans-serif;color:#5b6b7f";
-  const raya='border-bottom:1px solid #d5dde6;margin-bottom:4mm',tit=`INFORME ${_ifpTitulo()} DE PERSONAL · ${_ifpDM(D.c.desde)} – ${_ipDMY(D.c.hasta)}`;
-  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Informe ${_ifpModo==='mes'?'mensual':'semanal'} de personal ${_ifpDesde} al ${_ifpHasta}</title>
+  const raya='border-bottom:1px solid #d5dde6;margin-bottom:4mm',tit=`INFORME ${_ifpTitulo()} DE ADMINISTRACIÓN - PERSONAL · ${_ifpDM(D.c.desde)} – ${_ipDMY(D.c.hasta)}`;
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Informe ${_ifpModo==='mes'?'mensual':'semanal'} de administración - Personal ${_ifpDesde} al ${_ifpHasta}</title>
   <link href="${_IFP_LETRA}" rel="stylesheet"><style>
     ${hojas?`@page{size:A4 portrait;margin:21mm 12mm 14mm;
       @top-left{content:"";width:40%;background:url("${encodeURI(_ifpLogo())}") left 60%/auto 8mm no-repeat;${raya}}
@@ -508,13 +508,13 @@ function _ifpPrint(){
     *{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
     body{margin:0;padding:0 1px;background:#fff}${_IFP_CSS}
     .ifp-pag{break-before:page;page-break-before:always;margin-top:0!important}
-    .ifp-t tr{break-inside:avoid;page-break-inside:avoid}.ifp-ov{overflow:visible}
+    .ifp-doc h1{font-size:21px;white-space:nowrap}.ifp-t tr{break-inside:avoid;page-break-inside:avoid}.ifp-ov{overflow:visible}
   </style></head><body><div class="ifp-doc">${_ifpDoc(D)}</div>
   <script>window.onload=()=>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>window.print());<\/script></body></html>`);
   w.document.close();
 }
 function _ifpHojas(D){
-  const{c,a}=D,tit=`INFORME ${_ifpTitulo()} DE PERSONAL · ${_ipDMY(c.desde)} al ${_ipDMY(c.hasta)}${c.parcial?' · datos al '+_ipDMY(c.fin):''}`;
+  const{c,a}=D,tit=`INFORME ${_ifpTitulo()} DE ADMINISTRACIÓN - PERSONAL · ${_ipDMY(c.desde)} al ${_ipDMY(c.hasta)}${c.parcial?' · datos al '+_ipDMY(c.fin):''}`;
   const r1=x=>x==null?'':+(+x).toFixed(1),dni=x=>String(x.p&&x.p.dni||''),H=[];
   const hoja=(n,cab,filas,anchos)=>H.push({n,A:[[tit],[],cab,...filas],anchos});
   const cab=['DÍA','NOCHE','ANEXO 5','DL TRABAJADO','FALTAS','DESC. MÉDICO','PERMISOS','SUSPENSIÓN','LICENCIAS','DÍA LIBRE','VACACIONES','ASISTENCIA %'];

@@ -21,7 +21,7 @@ T.push({id:++n,personalId:4,fecha:'2026-06-01',tipo:'A5'});
 
 let nodo={innerHTML:''},aviso='',libro=[],escrito='',cargado=true;
 const store={};
-const ctx=vm.createContext({console,today:()=>'2026-12-21',toast:x=>{aviso=x;},EMPRESA:{nombre:'EMPRESA & CIA',logo:'logo.png'},
+const ctx=vm.createContext({console,today:()=>'2026-12-21',toast:x=>{aviso=x;},EMPRESA:{nombre:'EMPRESA & CIA',sede:'U.M. A & B',logo:'logo.png'},
   window:{location:{href:'https://x.com/app/index.html#a'},open:()=>({document:{write:h=>{escrito=h;},close(){}}})},
   navigator:{userAgent:'Mozilla/5.0 Chrome/140.0.0.0'},
   document:{getElementById:id=>id==='ifpBody'?nodo:null,createElement:()=>({}),head:{appendChild(){}}},localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;},removeItem:k=>{delete store[k];}},
@@ -85,11 +85,12 @@ ev("_ifpDesde='2026-01-05';_ifpHasta='2026-01-11';rInformePersonal()");
 es('sin tareaje: lo dice',/No hay tareaje registrado/.test(nodo.innerHTML),true);
 cargado=false;ev("_ifpSetModo('mes')");
 es('espera a que cargue el historial',/Cargando el historial/.test(nodo.innerHTML)&&!/ifp-doc/.test(nodo.innerHTML),true);
-cargado=true;ev("_ifpSetModo('mes')");es('mensual',/Informe mensual de personal/.test(nodo.innerHTML)&&/al mes anterior|IMPORTANTE DEL MES/.test(nodo.innerHTML)&&!/ a el /.test(nodo.innerHTML)&&/Diciembre 2026/.test(nodo.innerHTML),true);
+cargado=true;ev("_ifpSetModo('mes')");es('mensual',/Informe mensual de administración - Personal/.test(nodo.innerHTML)&&/al mes anterior|IMPORTANTE DEL MES/.test(nodo.innerHTML)&&!/ a el /.test(nodo.innerHTML)&&/Diciembre 2026/.test(nodo.innerHTML),true);
 
 console.log('\n== Exportar ==');
 ev("_ifpSetModo('sem');_ifpPrint();_ifpExcel()");
-es('PDF: hoja A4 con el informe',/@page\{size:A4/.test(escrito)&&/Informe semanal de personal/.test(escrito),true);
+es('PDF: hoja A4 con el informe',/@page\{size:A4/.test(escrito)&&/Informe semanal de administración - Personal/.test(escrito),true);
+es('Encabezado: empresa y sede de la configuración',/EMPRESA &amp; CIA - U\.M\. A &amp; B</.test(nodo.innerHTML)&&!/RECURSOS HUMANOS</.test(nodo.innerHTML),true);
 es('  logo y número en cada hoja',/@top-left\{[^}]*app\/logo\.png/.test(escrito)&&/counter\(page\) " \/ " counter\(pages\)/.test(escrito),true);
 ev("navigator.userAgent='Firefox/130'");ev('_ifpPrint()');es('  otro navegador: conserva el encabezado propio',/@top-left/.test(escrito)||!/class="ifp-cab"/.test(escrito),false);
 es('Excel: hojas',libro.map(x=>x[0]).join('|'),'Resumen|Nuevos ingresos|Asistencia por día|Por guardia|Por cargo|Inasistencias|Retiros');
