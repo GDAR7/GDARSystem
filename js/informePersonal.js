@@ -433,10 +433,10 @@ const _IFP_CSS=`
   .ifp-tt.f{font-size:9px}.ifp-v.f{font-size:8px}
   .ifp-ov{overflow-x:auto}
   .ifp-t{width:100%;border-collapse:collapse;font-size:10px}
-  .ifp-t th{font:600 8.5px Inter,'Segoe UI',Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#5b6b7f;padding:5px 6px;border:0;border-bottom:1.4px solid #0f1f33;text-align:right;vertical-align:bottom;background:none;white-space:nowrap}
+  .ifp-t th{font:600 8.5px Inter,'Segoe UI',Arial,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#1f4e99;padding:5px 6px;border:0;border-top:1.4px solid #0f1f33;border-bottom:1.4px solid #0f1f33;text-align:right;vertical-align:bottom;background:none;white-space:nowrap}
   .ifp-t td{padding:4.5px 6px;border:0;border-bottom:1px solid #d9e1ea;color:#1b2b40;text-align:right;vertical-align:middle;font-variant-numeric:tabular-nums;background:none}
   .ifp-t tr:last-child td{border-bottom:1px solid #d9e1ea}
-  .ifp-t .l{text-align:left}.ifp-t .c{text-align:center}.ifp-t .n{width:22px}.ifp-t td.b{font-weight:600;color:#0f1f33}.ifp-t .f{color:#5b6b7f;min-width:120px}
+  .ifp-t .l{text-align:left}.ifp-t .c{text-align:center}.ifp-t .n{width:22px}.ifp-t td.b{font-weight:600;color:#0f1f33}.ifp-t .f{min-width:120px}.ifp-t td.f{color:#5b6b7f}
   .ifp-t tfoot td{font-weight:700;border-top:1.4px solid #0f1f33;color:#0f1f33}.ifp-t .z{color:#94a3b8;font-weight:400}
   .ifp-as{display:flex;align-items:center;justify-content:flex-end;gap:8px}.ifp-as i{width:66px;height:5px;border-radius:3px;background:#e8edf3;overflow:hidden}.ifp-as u{display:block;height:5px;border-radius:3px}.ifp-as b{width:38px}
   .ifp-tag{display:inline-block;font-size:7.5px;font-weight:700;letter-spacing:.04em;color:#b42318;background:#fdecea;border-radius:4px;padding:1px 5px;vertical-align:1px}.ifp-tag.g{color:#0b5cad;background:#e8f1fb}
