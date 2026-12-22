@@ -1,0 +1,118 @@
+// RR.HH. · Roster · Hoja de movimiento de personal (js/rosterMovimiento.js)
+const fs=require('fs'),vm=require('vm'),path=require('path'),R=path.join(__dirname,'..');
+let ok=0,mal=0;
+const es=(l,g,e)=>{const b=String(g)===String(e);b?ok++:mal++;console.log((b?'  OK  ':'  MAL ')+l.padEnd(62)+'= '+g+(b?'':'  (esperado '+e+')'));};
+const lee=f=>fs.readFileSync(path.join(R,f),'utf8').replace(/^\uFEFF/,'');
+
+// Las funciones del Roster se toman tal cual de js/personal.js
+const per=lee('js/personal.js');
+const trozo=(ini)=>{const i=per.indexOf(ini);if(i<0)throw new Error('no está: '+ini);let n=0,j=per.indexOf('{',i);for(;j<per.length;j++){if(per[j]==='{')n++;else if(per[j]==='}'&&--n===0)break;}return per.slice(i,j+1);};
+const roster=[
+  'const _ROSTER_CICLO_T=14, _ROSTER_CICLO_D=7, _ROSTER_CICLO=21;',
+  "const _rFec=f=>String(f||'').slice(0,10);",
+  trozo('function _rosterOvrDe('),trozo('function _rosterAddDays('),trozo('function _rosterTipoPersona('),
+  trozo('function _rosterTipo('),trozo('function _rosterGetCfg(')
+].join('\n');
+es('constantes del ciclo iguales a personal.js',per.includes('const _ROSTER_CICLO_T=14, _ROSTER_CICLO_D=7, _ROSTER_CICLO=21;'),true);
+
+// Guardia A empieza el 20/08/2026: 14 días TD (20/08–02/09) y 7 libres (03/09–09/09)
+const P=[
+  {id:1,ape:'FERNANDEZ AGUERO',nom:'ELY EMILIO',dni:'40000001',cargo:'Op. Volquete',tipo:'Obrero',guardia:'A',est:'Activo'},
+  {id:2,ape:'RIOS',nom:'LUIS',dni:'40000002',cargo:'PEON',tipo:'Obrero',guardia:'A',est:'Activo'},      // DL a mano el 02/09
+  {id:3,ape:'SOTO',nom:'EVA',dni:'40000003',cargo:'VIGIA',tipo:'Obrero',guardia:'A',est:'Activo'},      // trabaja el 03/09 a mano
+  {id:4,ape:'CESADO',nom:'X',dni:'4',cargo:'PEON',guardia:'A',est:'Activo',fCese:'2026-09-01'},
+  {id:5,ape:'INACTIVO',nom:'Y',dni:'5',cargo:'PEON',guardia:'A',est:'Cesado'},
+  {id:6,ape:'SIN',nom:'GUARDIA',dni:'6',cargo:'PEON',guardia:'',est:'Activo'},
+  {id:7,ape:'<b>NOCHE</b>',nom:'ANA',dni:'40000007',cargo:'ING. RESIDENTE',tipo:'Staff',guardia:'B',est:'Activo'},
+  {id:8,ape:'NUEVO',nom:'PEPE',dni:'8',cargo:'PEON',guardia:'A',est:'Activo'}                          // se incorpora el 05/09
+];
+const DB={personal:P,
+  rosterConfig:[{guardia:'A',fechaInicio:'2026-08-20',turno:'DIA',activo:true},{guardia:'B',fechaInicio:'2026-08-27',turno:'NOCHE',activo:true}],
+  rosterOvr:[{id:1,personalId:2,fecha:'2026-09-02',tipo:'DL'},{id:2,personalId:3,fecha:'2026-09-03',tipo:'TD'}],
+  personalRosterCfg:[{id:1,personalId:8,fechaInicio:'2026-09-05'}],
+  firmas:[{id:11,nombre:'Noelia Palomino',imgUrl:'https://x.supabase.co/firmas/a.png'},{id:12,nombre:'Ing. Andrés Rodríguez',imgUrl:'https://x.supabase.co/firmas/b.png'}]};
+const store={'gdar_rhm_firmas':JSON.stringify({adm:11,res:12})};
+let insertados=[],falla=null,escrito='',aviso='';
+const supa={from:t=>({
+  select:()=>({order:()=>({range:async()=>({data:insertados.slice(),error:null})})}),
+  insert:async filas=>{if(falla)return{error:{message:falla}};filas.forEach((f,i)=>insertados.push({id:insertados.length+1,...f}));return{error:null};}
+})};
+const ctx=vm.createContext({console,DB,supa,toast:x=>{aviso=x;},today:()=>'2026-09-01',
+  EMPRESA:{nombre:'ECOSERMO',logo:'logo.png',hojaMov:{unidad:'UCHUCCHACUA - OYON',area:'PROYECTO R3',regimen:'ATIPICO'}},
+  localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>{store[k]=v;}},
+  window:{location:{href:'https://x.com/app/index.html#roster'}},
+  document:{getElementById:()=>null}});
+vm.runInContext(roster+'\n'+lee('js/rosterMovimiento.js'),ctx);
+const ev=x=>vm.runInContext(x,ctx);
+const lista=(d,h)=>ev(`_rhmBajadas('${d}','${h}').map(x=>x.p.id+':'+x.desde+'>'+x.hasta+'>'+x.retorno).join(' ')`);
+
+console.log('\n== Quién baja de libres ==');
+es('guardia A: sale el 03/09, vuelve el 10/09',ev(`_rhmBajadas('2026-09-03','2026-09-03').find(x=>x.p.id===1)`)?.desde,'2026-09-03');
+es('rango 01–07/09',lista('2026-09-01','2026-09-07'),'2:2026-09-02>2026-09-09>2026-09-10 1:2026-09-03>2026-09-09>2026-09-10 3:2026-09-04>2026-09-09>2026-09-10');
+es('  DL puesto a mano adelanta la salida (RIOS 02/09)',lista('2026-09-02','2026-09-02'),'2:2026-09-02>2026-09-09>2026-09-10');
+es('  trabajó a mano el 03/09: sale el 04/09 (SOTO)',lista('2026-09-04','2026-09-04'),'3:2026-09-04>2026-09-09>2026-09-10');
+es('ya en libres antes del rango: no se repite',lista('2026-09-05','2026-09-09'),'');
+es('cesado, inactivo y sin guardia no figuran',ev(`_rhmBajadas('2026-08-01','2026-10-31').some(x=>[4,5,6].includes(x.p.id))`),false);
+es('incorporado el 05/09: su primera salida es la del ciclo siguiente',ev(`_rhmBajadas('2026-08-01','2026-09-30').filter(x=>x.p.id===8).map(x=>x.desde).join()`),'2026-09-24');
+es('guardia B de noche: TN→DL el 10/09',lista('2026-09-10','2026-09-10'),'7:2026-09-10>2026-09-16>2026-09-17');
+es('dos salidas en un rango largo (ciclo 21 días)',ev(`_rhmBajadas('2026-09-01','2026-09-30').filter(x=>x.p.id===1).map(x=>x.desde).join()`),'2026-09-03,2026-09-24');
+es('rango al revés: vacío',lista('2026-09-07','2026-09-01'),'');
+
+console.log('\n== Fechas ==');
+es('fecha larga como el modelo',ev(`_rhmFechaLarga('2026-09-03')`),'jueves, 3 de Setiembre de 2026');
+es('  miércoles 9',ev(`_rhmFechaLarga('2026-09-09')`),'miércoles, 9 de Setiembre de 2026');
+es('  fecha inválida',ev(`_rhmFechaLarga('x')`),'');
+
+console.log('\n== Correlativo ==');
+(async()=>{
+  ev(`_rhmReg=[];_rhmFalta=false;`);
+  const r1=await ev(`_rhmNumerar(_rhmBajadas('2026-09-01','2026-09-07'))`);
+  es('numera las nuevas desde 1',r1+' '+insertados.map(x=>x.numero+':'+x.personal_id).join(' '),'true 1:2 2:1 3:3');
+  es('  guarda desde, hasta, retorno y motivo',[insertados[1].desde,insertados[1].hasta,insertados[1].retorno,insertados[1].motivo].join(),'2026-09-03,2026-09-09,2026-09-10,DIAS LIBRES');
+  await ev(`_rhmNumerar(_rhmBajadas('2026-09-01','2026-09-07'))`);
+  es('reimprimir conserva el número (no inserta)',insertados.length,3);
+  await ev(`_rhmNumerar(_rhmBajadas('2026-09-10','2026-09-10'))`);
+  es('la siguiente sigue el correlativo',insertados.map(x=>x.numero).join(),'1,2,3,4');
+  es('N° de FERNANDEZ',ev(`_rhmNumDe(1,'2026-09-03')`),2);
+  // Primer N° cuando la tabla está vacía
+  insertados=[];ev(`_rhmReg=[];document.getElementById=id=>id==='rhmPrimero'?{value:'12'}:null;`);
+  await ev(`_rhmNumerar(_rhmBajadas('2026-09-03','2026-09-03'))`);
+  es('tabla vacía: empieza en el Primer N° (12)',insertados.map(x=>x.numero).join(),'12');
+  ev(`document.getElementById=()=>null;`);
+  falla='permission denied';
+  es('error al guardar: no imprime',await ev(`_rhmNumerar(_rhmBajadas('2026-09-24','2026-09-24'))`),false);
+  es('  y avisa',/No se pudo guardar/.test(aviso),true);
+  falla=null;
+  ev(`_rhmFalta=true;`);
+  es('sin la tabla: imprime igual (N° en blanco)',await ev(`_rhmNumerar(_rhmBajadas('2026-09-24','2026-09-24'))`),true);
+  ev(`_rhmFalta=false;`);
+
+  console.log('\n== Hoja impresa ==');
+  ev(`_rhmDesde='2026-09-01';_rhmHasta='2026-09-07';`);
+  const h=ev(`_rhmDocumento(_rhmBajadas('2026-09-03','2026-09-03'))`);
+  es('título',h.includes('HOJA DE MOVIMIENTO DE PERSONAL'),true);
+  es('unidad de producción',h.includes('UCHUCCHACUA - OYON'),true);
+  es('N° 12',/>N°<\/td><td class="c">12</.test(h),true);
+  es('nombre y DNI',h.includes('FERNANDEZ AGUERO, ELY EMILIO')&&h.includes('40000001'),true);
+  es('cargo en mayúsculas',h.includes('OP. VOLQUETE'),true);
+  es('área, sistema 14X7, régimen, categoría',['PROYECTO R3','14X7','ATIPICO','OBRERO'].every(t=>h.includes(t)),true);
+  es('X en DIAS LIBRES (y en ninguna otra casilla)',(h.match(/<td class="x">X<\/td>/g)||[]).length+' '+/<td class="x">X<\/td><td>DIAS LIBRES/.test(h),'1 true');
+  es('desde / hasta / empieza',['jueves, 3 de Setiembre de 2026','miércoles, 9 de Setiembre de 2026','jueves, 10 de Setiembre de 2026'].every(t=>h.includes(t)),true);
+  es('guardia A',/GUARDIA:<\/td><td class="c">A</.test(h),true);
+  es('firma y nombre de Administración',h.includes('firmas/a.png')&&h.includes('Noelia Palomino'),true);
+  es('firma y nombre del Residente',h.includes('firmas/b.png')&&h.includes('Ing. Andrés Rodríguez'),true);
+  es('nombre del trabajador bajo su firma',/FERNANDEZ AGUERO, ELY EMILIO<\/div><b>FIRMA DEL TRABAJADOR/.test(h),true);
+  es('logo con ruta completa',h.includes('https://x.com/app/logo.png'),true);
+  es('una hoja por persona',(ev(`_rhmDocumento(_rhmBajadas('2026-09-01','2026-09-07'))`).match(/<section class="hoja">/g)||[]).length,3);
+  ev(`_rhmElegirFirma('res','')`);
+  const h2=ev(`_rhmDocumento(_rhmBajadas('2026-09-03','2026-09-03'))`);
+  es('sin firma elegida: solo la línea',!h2.includes('firmas/b.png')&&!h2.includes('Andrés'),true);
+  es('  la elección queda guardada',store['gdar_rhm_firmas'],'{"adm":11}');
+  const h3=ev(`_rhmDocumento(_rhmBajadas('2026-09-10','2026-09-10'))`);
+  es('nombres con HTML se escapan',h3.includes('&lt;b&gt;NOCHE&lt;/b&gt;')&&!h3.includes('<b>NOCHE</b>'),true);
+  es('staff',h3.includes('STAFF'),true);
+  es('sin "S.A.C."',/S\.A\.C/.test(h+h3),false);
+
+  console.log(`\n${mal?'✗ '+mal+' FALLAS':'OK todo bien'}  ·  ${ok}/${ok+mal}`);
+  process.exit(mal?1:0);
+})();

@@ -17,7 +17,9 @@ const EMPRESA={
   // Ponga el archivo en 09.-ERP/Imagenes/ y apunte aquí. Un PNG con fondo
   // transparente, de unos 400 px de ancho, se ve bien tanto en la pantalla de
   // acceso como en los PDF.
-  logo:'09.-ERP/Imagenes/LOGO.png'
+  logo:'09.-ERP/Imagenes/LOGO.png',
+  // Textos fijos de la Hoja de movimiento de personal (Roster → 📄 Hoja de movimiento)
+  hojaMov:{unidad:'UNIDAD - PROVINCIA',area:'PROYECTO',regimen:'ATIPICO'}
 };
 
 // ── Base de datos propia de esta empresa ──────────────────────────────────

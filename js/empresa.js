@@ -17,7 +17,9 @@ const EMPRESA={
   proyecto:'Proyecto N° 04: Recrecimiento Dique Relavera R3 – Cota 4416',
   unidad:'U.M. Uchucchacua',
   ruc:'20571533180',
-  logo:'09.-ERP/Imagenes/ECOSERMO-LOGO.png'   // relativa a index.html
+  logo:'09.-ERP/Imagenes/ECOSERMO-LOGO.png',  // relativa a index.html
+  // Textos fijos de la Hoja de movimiento de personal (Roster → 📄 Hoja de movimiento)
+  hojaMov:{unidad:'UCHUCCHACUA - OYON',area:'PROYECTO R3',regimen:'ATIPICO'}
 };
 
 // ── Base de datos propia de esta empresa ──────────────────────────────────

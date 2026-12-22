@@ -1465,7 +1465,7 @@ function _rosterGetCfg(guardia){
 // (js/rosterTurnos.js) · 'trans' = capacidad de transporte por turno
 // (js/rosterTransporte.js).
 let _rosterTabAct='grid';
-const _ROSTER_TABS={grid:'rosterBody',fbnv:'gdRosBody',turno:'rtnBody',trans:'rtBody',hist:'rhgBody'};
+const _ROSTER_TABS={grid:'rosterBody',fbnv:'gdRosBody',turno:'rtnBody',trans:'rtBody',hist:'rhgBody',mov:'rhmBody'};
 function _rosterTab(k){
   if(!_ROSTER_TABS[k])k='grid';
   _rosterTabAct=k;
@@ -1480,6 +1480,7 @@ function _rosterTab(k){
   else if(k==='fbnv')rGuardiasRoster();
   else if(k==='turno'){if(typeof rRosterTurnos==='function')rRosterTurnos();}
   else if(k==='hist'){if(typeof rRosterHistograma==='function')rRosterHistograma();}
+  else if(k==='mov'){if(typeof rRosterMovimiento==='function')rRosterMovimiento();}
   else if(typeof rRosterTransporte==='function')rRosterTransporte();
 }
 
