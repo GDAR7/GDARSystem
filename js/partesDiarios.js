@@ -900,7 +900,9 @@ function rLinea(tipo){
     if(fVMEq)partesVM=partesVM.filter(p=>p.eqId===fVMEq);
     if(fVMDesde)partesVM=partesVM.filter(p=>p.fecha>=fVMDesde);
     if(fVMHasta)partesVM=partesVM.filter(p=>p.fecha<=fVMHasta);
-    partesVM=[...partesVM].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+    // Fecha más reciente primero; en el mismo día, turno DÍA antes que NOCHE
+    const _tVM=t=>t==='NOCHE'?2:1;
+    partesVM=[...partesVM].sort((a,b)=>b.fecha.localeCompare(a.fecha)||_tVM(a.turno)-_tVM(b.turno)||(+a.id||0)-(+b.id||0));
     // KPIs VM
     const _totKmVM=partesVM.reduce((s,p)=>{const ki=+p.kmIni||0,kf=+p.kmFin||0;return s+(kf>ki?kf-ki:0);},0);
     const _totCombVM=partesVM.reduce((s,p)=>s+(+p.comb||0),0);
@@ -919,7 +921,7 @@ function rLinea(tipo){
     const tbS=document.getElementById('tbSalidasVM');
     if(tbS){
       if(!partesVM.length){
-        tbS.innerHTML='<tr><td colspan="9" class="text-muted" style="text-align:center;padding:1rem">Sin registros. Use ＋ Reporte Diario para agregar.</td></tr>';
+        tbS.innerHTML='<tr><td colspan="10" class="text-muted" style="text-align:center;padding:1rem">Sin registros. Use ＋ Reporte Diario para agregar.</td></tr>';
       }else{
         const _can48=p=>p.createdAt&&((Date.now()-new Date(p.createdAt).getTime())/3600000)<48;
         tbS.innerHTML=partesVM.map(p=>{
@@ -928,6 +930,7 @@ function rLinea(tipo){
           const kmTot=kmFin>kmIni?kmFin-kmIni:0;
           return`<tr>
             <td class="mono">${p.fecha}</td>
+            <td>${p.turno==='NOCHE'?'<span class="badge" style="font-size:.62rem;background:#6366f120;color:#a5b4fc;border:1px solid #6366f160">🌙 Noche</span>':'<span class="badge" style="font-size:.62rem;background:#f59e0b20;color:#fbbf24;border:1px solid #f59e0b60">☀️ Día</span>'}</td>
             <td>${eq?`<span class="badge b-cyan" style="font-size:.62rem;margin-right:.3rem">${eq.placa||eq.codigo}</span>${eq.codigo} ${(eq.nombre||'').split(' ').slice(0,3).join(' ')}`:''}</td>
             <td>${p.op||'—'}</td>
             <td>${p.act||'—'}</td>
