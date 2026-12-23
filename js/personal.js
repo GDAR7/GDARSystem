@@ -1379,7 +1379,8 @@ function _rosterPersonaTurnoPicker(personalId,ev){
   const opts=[
     {v:'DIA',  ic:'☀️', lb:'Solo Día (TD)', co:'#f59e0b'},
     {v:'NOCHE',ic:'🌙', lb:'Solo Noche (TN)',co:'#818cf8'},
-    {v:'MIXTO',ic:'☀️🌙',lb:'Mixto 7D+7N',  co:'#10b981'}
+    {v:'MIXTO',ic:'☀️🌙',lb:'Mixto 7D+7N',  co:'#10b981'},
+    {v:'MIXTO_NT',ic:'🌙☀️',lb:'Mixto 7N+7D',co:'#06b6d4'}
   ];
   const curIni=pCfg?.fechaInicio||'';
   const cfgGrd=p?_rosterGetCfg(p.guardia):null;
@@ -1450,6 +1451,12 @@ function _rosterTipo(fecha,cfg){
   if(cfg.turno==='MIXTO'){
     if(pos<7)return'TD';
     if(pos<14)return'TN';
+    return'D';
+  }
+  // Mixto al revés: empieza de noche y termina de día
+  if(cfg.turno==='MIXTO_NT'){
+    if(pos<7)return'TN';
+    if(pos<14)return'TD';
     return'D';
   }
   return pos<_ROSTER_CICLO_T?(cfg.turno==='NOCHE'?'TN':'TD'):'D';
@@ -1570,7 +1577,7 @@ function rRoster(){
     if(!personas.length&&!cfg)return'';
 
     const cfgLabel=cfg
-      ?`<span style="font-size:.62rem;color:var(--muted2)">· Inicio ciclo: <strong style="color:#e2e8f0">${_rosterFmt(cfg.fechaInicio)}</strong> · <strong style="color:${cfg.turno==='NOCHE'?'#6366f1':cfg.turno==='MIXTO'?'#10b981':'#f59e0b'}">${cfg.turno==='NOCHE'?'🌙 Turno Noche':cfg.turno==='MIXTO'?'☀️🌙 Mixto 7D+7N':'☀️ Turno Día'}</strong></span>`
+      ?`<span style="font-size:.62rem;color:var(--muted2)">· Inicio ciclo: <strong style="color:#e2e8f0">${_rosterFmt(cfg.fechaInicio)}</strong> · <strong style="color:${cfg.turno==='NOCHE'?'#6366f1':cfg.turno==='MIXTO'?'#10b981':cfg.turno==='MIXTO_NT'?'#06b6d4':'#f59e0b'}">${cfg.turno==='NOCHE'?'🌙 Turno Noche':cfg.turno==='MIXTO'?'☀️🌙 Mixto 7D+7N':cfg.turno==='MIXTO_NT'?'🌙☀️ Mixto 7N+7D':'☀️ Turno Día'}</strong></span>`
       :`<span style="font-size:.6rem;color:#ef4444">⚠️ Sin configurar</span>`;
 
     const rows=personas.map(p=>{
@@ -1591,7 +1598,7 @@ function rRoster(){
       const grdBadge=p.guardia?`<span style="flex:none;font-size:.5rem;padding:1px 4px;background:rgba(245,158,11,.15);color:#f59e0b;border-radius:3px;font-weight:700">${p.guardia}</span>`:'';
       const _pTurno=pCfgPersona?.turno;
       const _pIni=pCfgPersona?.fechaInicio;
-      const _pTurnoIc=_pTurno==='DIA'?'☀️':_pTurno==='NOCHE'?'🌙':_pTurno==='MIXTO'?'⇄':null;
+      const _pTurnoIc=_pTurno==='DIA'?'☀️':_pTurno==='NOCHE'?'🌙':_pTurno==='MIXTO'?'⇄':_pTurno==='MIXTO_NT'?'⇆':null;
       const _pIc=(_pTurnoIc||'')+(_pIni?'📅':'')||'⚙';
       const _pTit=[_pTurno?'Turno personal: '+_pTurno:'',_pIni?'Se incorpora el '+_rosterFmt(_pIni):''].filter(Boolean).join(' · ')||'Click para configurar turno individual o fecha de incorporación';
       const _pAct=_pTurno||_pIni;
@@ -1814,6 +1821,10 @@ function rRoster(){
                 <input type="radio" name="rosterCfgTurno" value="MIXTO" style="accent-color:#10b981">
                 <span style="font-size:.8rem;color:#10b981;font-weight:600">☀️🌙 Mixto — 7 días TD · 7 días TN · 7 días DL</span>
               </label>
+              <label style="cursor:pointer;display:flex;align-items:center;gap:.4rem;background:rgba(6,182,212,.07);border:1px solid rgba(6,182,212,.2);border-radius:6px;padding:.35rem .6rem">
+                <input type="radio" name="rosterCfgTurno" value="MIXTO_NT" style="accent-color:#06b6d4">
+                <span style="font-size:.8rem;color:#06b6d4;font-weight:600">🌙☀️ Mixto — 7 días TN · 7 días TD · 7 días DL</span>
+              </label>
             </div>
           </div>
           <button onclick="_rosterGuardarCfg()" style="background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.4);color:#10b981;border-radius:8px;padding:.55rem;font-size:.82rem;font-weight:700;cursor:pointer;width:100%">✓ Guardar configuración</button>
@@ -1853,7 +1864,7 @@ function _rosterPrintPDF(){
     const cfg=_rosterGetCfg(grd);
     const personas=personasFiltradas.filter(p=>p.guardia===grd);
     if(!personas.length)return;
-    const turnoLabel=cfg?(cfg.turno==='NOCHE'?'Turno Noche':cfg.turno==='MIXTO'?'Mixto 7D+7N':'Turno Día'):'Sin config.';
+    const turnoLabel=cfg?(cfg.turno==='NOCHE'?'Turno Noche':cfg.turno==='MIXTO'?'Mixto 7D+7N':cfg.turno==='MIXTO_NT'?'Mixto 7N+7D':'Turno Día'):'Sin config.';
     const cicloLabel=cfg?`Inicio ciclo: ${cfg.fechaInicio}`:'';
     const hBg=grd==='A'?'#0c4a6e':grd==='B'?'#3b0764':'#064e3b';
     const rows=personas.map((p,idx)=>{
@@ -1954,7 +1965,7 @@ function _rosterExportXLSX(desde,hasta){
     if(!personas.length)return;
     const [hBg,hTx]=GRD_HDR[grd]||['1E3A5F','FFFFFF'];
     const [rBg,rTx]=GRD_ROW[grd]||['EFF6FF','334155'];
-    const turno=cfg?(cfg.turno==='NOCHE'?'Turno Noche':'Turno Día'):'Sin configurar';
+    const turno=cfg?(cfg.turno==='NOCHE'?'Turno Noche':cfg.turno==='MIXTO'?'Mixto 7D+7N':cfg.turno==='MIXTO_NT'?'Mixto 7N+7D':'Turno Día'):'Sin configurar';
     const ciclo=cfg?`· Inicio ciclo: ${cfg.fechaInicio}`:'';
     // Encabezado guardia
     wsData.push([S(`GUARDIA ${grd}  ·  ${personas.length} personas  ·  ${turno}  ${ciclo}`,true,hBg,hTx,'left',9),...Array(nCols-1).fill(S('',false,hBg))]);
@@ -2024,7 +2035,7 @@ function _rosterGuardarCfg(){
     DB.rosterConfig.push(cfg);
   }
   syncSheet('saveRosterConfig',cfg);
-  const _turnoLabel=turno==='NOCHE'?'Turno Noche':turno==='MIXTO'?'Mixto 7D+7N':'Turno Día';
+  const _turnoLabel=turno==='NOCHE'?'Turno Noche':turno==='MIXTO'?'Mixto 7D+7N':turno==='MIXTO_NT'?'Mixto 7N+7D':'Turno Día';
   toast(`✓ Guardia ${_rosterCfgGrd} configurada · ${_turnoLabel} · inicio ${_rosterFmt(fecha)}`);
   _rosterCloseCfg();
   rRoster();

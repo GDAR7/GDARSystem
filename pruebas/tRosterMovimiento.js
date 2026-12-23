@@ -126,6 +126,16 @@ console.log('\n== Correlativo ==');
   es('  cambiando Desde al 03/09',ev(`_rhmLista().map(x=>x.p.id).join()`),'1');
   ev('_rhmSoloDia=false;');
 
+  console.log('\n== Mixto 7N+7D (empieza de noche, termina de día) ==');
+  const cic=t=>ev(`Array.from({length:21},(_,i)=>{const x=_rosterTipo(_rosterAddDays('2026-09-01',i),{fechaInicio:'2026-09-01',turno:'${t}'});return x==='D'?'L':x[1];}).join('')`);
+  es('MIXTO_NT: 7 noches, 7 días, 7 libres',cic('MIXTO_NT'),'NNNNNNNDDDDDDDLLLLLLL');
+  es('MIXTO sigue igual: 7 días, 7 noches, 7 libres',cic('MIXTO'),'DDDDDDDNNNNNNNLLLLLLL');
+  es('  el ciclo se repite a los 21 días',ev(`_rosterTipo('2026-09-22',{fechaInicio:'2026-09-01',turno:'MIXTO_NT'})`),'TN');
+  ev(`DB.personalRosterCfg.push({id:9,personalId:1,turno:'MIXTO_NT'});`);
+  es('persona con MIXTO_NT baja de libres tras su último TD',lista('2026-09-03','2026-09-03'),'1:2026-09-03>2026-09-09>2026-09-10');
+  es('  y el 02/09 trabajó de día',ev(`_rhmTipo(DB.personal[0],'2026-09-02')`),'TD');
+  ev('DB.personalRosterCfg.pop();');
+
   console.log('\n== Firmas adicionales ==');
   ev(`_rhmElegirFirma('res',12);_rhmAgregarFirma=_rhmAgregarFirma;`);
   ev(`rRosterMovimiento=()=>{};`);
