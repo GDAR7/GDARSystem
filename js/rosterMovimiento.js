@@ -278,8 +278,9 @@ function _rhmColor(g){
   let h=0;String(g||'').split('').forEach(c=>h+=c.charCodeAt(0));
   return _RHM_GCOL_X[h%_RHM_GCOL_X.length];
 }
-function _rhmFmt(){try{return localStorage.getItem(_RHM_FMT)==='lista'?'lista':'hoja';}catch(e){return'hoja';}}
-function _rhmFmtSet(v){try{localStorage.setItem(_RHM_FMT,v==='lista'?'lista':'hoja');}catch(e){}rRosterMovimiento();}
+const _RHM_FMTS=['hoja','moderna','lista'];   // hoja = clásica · moderna = segunda presentación
+function _rhmFmt(){try{const v=localStorage.getItem(_RHM_FMT);return _RHM_FMTS.includes(v)?v:'hoja';}catch(e){return'hoja';}}
+function _rhmFmtSet(v){try{localStorage.setItem(_RHM_FMT,_RHM_FMTS.includes(v)?v:'hoja');}catch(e){}rRosterMovimiento();}
 function _rhmDiaSem(iso){return _RHM_DIA3[new Date(iso+'T12:00:00').getDay()]||'';}
 function _rhmDM(iso){const[,m,d]=String(iso||'').split('-');return d?d+'/'+m:'';}
 function _rhmDias(it){return Math.round((new Date(it.hasta+'T12:00:00')-new Date(it.desde+'T12:00:00'))/864e5)+1;}
@@ -541,6 +542,7 @@ async function rRosterMovimiento(){
       <section class="rhm-c" style="--cc:#a78bfa">
         <div class="rhm-ct">Formato de impresión</div>
         <label class="rhm-op${fmt==='hoja'?' on':''}"><input type="radio" name="rhmFmt" ${fmt==='hoja'?'checked':''} onchange="_rhmFmtSet('hoja')"><div><b>Una hoja por trabajador</b><span>Original y cargo en cada página, para firma individual</span></div></label>
+        <label class="rhm-op${fmt==='moderna'?' on':''}"><input type="radio" name="rhmFmt" ${fmt==='moderna'?'checked':''} onchange="_rhmFmtSet('moderna')"><div><b>Una hoja por trabajador · diseño moderno</b><span>Los mismos datos y el mismo N°, con fechas destacadas</span></div></label>
         <label class="rhm-op${fmt==='lista'?' on':''}"><input type="radio" name="rhmFmt" ${fmt==='lista'?'checked':''} onchange="_rhmFmtSet('lista')"><div><b>Lista consolidada por guardia</b><span>Un documento para control de garita y transporte</span></div></label>
       </section>
     </aside>
@@ -687,6 +689,108 @@ function _rhmDocumento(items,vista){
   @media screen{body{padding:18px;background:#e5e7eb}.pag{width:192mm;margin:0 auto 18px;padding:6mm;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15);height:auto;gap:12mm}}
   </style></head><body>${vista?'<div class="vp">Vista previa. Las hojas nuevas no tienen N° todavía: se asigna al imprimir desde GDAR.</div>':''}${hojas}${vista?'':'<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script>'}</body></html>`;
 }
+// ── Segunda presentación: hoja de diseño moderno ─────────────────────────
+//  Los mismos datos, N° correlativo, observación y firmas que la hoja clásica,
+//  con otra composición: datos en grilla, recuadro del motivo con las tres
+//  fechas y los tipos de movimiento en dos filas. Original y cargo por página.
+const _RHM_TIPOS_MOV=[
+  ['VACACIONES',''],['PERMISO','(asuntos personales)'],['PERMISO EXTRAORDINARIO',''],['DESCANSO MÉDICO',''],['DÍAS LIBRES','',1],
+  ['SUSPENSIÓN','(sanción disciplinaria)'],['LICENCIA','con goce de haber'],['LICENCIA','sin goce de haber'],['AMONESTACIÓN VERBAL',''],['TÉRMINO DE CONTRATO','']
+];
+function _rhmHojaModerna(it,num,cargo){
+  const c=_rhmCfg(),p=it.p,E=_rhmE,obs=_rhmObsDe(it),dias=_rhmDias(it);
+  const logo=typeof EMPRESA!=='undefined'&&EMPRESA.logo?`<img src="${E(_rhmUrl(EMPRESA.logo))}" alt="" class="logo">`:'';
+  const sub=c.subtitulo||c.unidad;
+  const dia=iso=>_RHM_DIAS[new Date(iso+'T12:00:00').getDay()]||'';
+  const dato=(l,v,cls)=>`<div class="d${cls?' '+cls:''}"><span>${l}</span><b>${v}</b></div>`;
+  const fecha=(l,iso,cls)=>`<div class="fe${cls?' '+cls:''}"><span>${l}</span><i>${dia(iso)}</i><b>${_rhmFechaCorta(iso)}</b></div>`;
+  const flecha='<svg class="fx" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const caja=t=>`<div class="tm${t[2]?' on':''}"><i>${t[2]?'<svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.6l4.6-5" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}</i><span>${t[0]}${t[1]?' <small>'+t[1]+'</small>':''}</span></div>`;
+  const firma=(f,nombre,t)=>`<div class="fi"><div class="fimg">${f&&f.imgUrl?`<img src="${E(_rhmUrl(f.imgUrl))}" alt="" onerror="this.remove()">`:''}</div><div class="fl"></div><div class="fn">${E(nombre)}</div><div class="ft">${E(t)}</div></div>`;
+  return`<div class="hm">
+  <div class="hc">
+    <div class="lg">${logo}</div>
+    <div class="tt"><h1>HOJA DE MOVIMIENTO DE PERSONAL</h1>${sub?`<p>${E(sub)}</p>`:''}</div>
+    <div class="nr">${cargo?'<span class="cargo">CARGO</span>':''}<div class="nb"><span>N°</span><b>${num!=null?num:''}</b></div></div>
+  </div>
+  <div class="dg">
+    ${dato('APELLIDOS Y NOMBRES',E(p.ape)+', '+E(p.nom),'w2 big')}${dato('D.N.I.',E(p.dni||''),'big')}${dato('GUARDIA',E(p.guardia),'big')}
+    ${dato('CARGO',E(String(p.cargo||'').toUpperCase()))}${dato('ÁREA DE TRABAJO',E(c.area))}${dato('SISTEMA · RÉGIMEN',_ROSTER_CICLO_T+'X'+_ROSTER_CICLO_D+(c.regimen?' · '+E(c.regimen):''))}${dato('CATEGORÍA',E(String(p.tipo||'').toUpperCase()))}
+  </div>
+  <div class="mv">
+    <div class="mo"><span>MOTIVO</span><b>DÍAS LIBRES</b><i>${dias} día${dias===1?'':'s'}</i></div>
+    ${fecha('DESDE',it.desde)}${flecha}${fecha('HASTA',it.hasta)}${flecha}${fecha('EMPIEZA A LABORAR',it.retorno,'ret')}
+  </div>
+  <div class="tl">TIPO DE MOVIMIENTO</div>
+  <div class="tg">${_RHM_TIPOS_MOV.map(caja).join('')}</div>
+  <div class="ob"><span>OBSERVACIONES</span><div>${obs?E(obs):''}</div></div>
+  <div class="fs">${_rhmPie().map(x=>firma(x.f,x.nombre,x.titulo)).join('')}${firma(null,(p.ape||'')+', '+(p.nom||''),'FIRMA DEL TRABAJADOR')}</div>
+  <div class="pi"><span>${E(typeof EMPRESA!=='undefined'&&EMPRESA.nombre?EMPRESA.nombre:'')} · Generado por el sistema GDAR</span><span>Original: Administración · Copia: Trabajador</span></div>
+  </div>`;
+}
+function _rhmDocModerno(items,vista){
+  const hojas=items.map(it=>{const n=_rhmNumDe(it.p.id,it.desde);
+    return`<section class="pag">${_rhmHojaModerna(it,n,false)}<div class="corte"></div>${_rhmHojaModerna(it,n,true)}</section>`;}).join('');
+  return`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Hoja de movimiento de personal · ${_rhmFechaCorta(_rhmDesde)} al ${_rhmFechaCorta(_rhmHasta)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet"><style>
+  @page{size:A4 portrait;margin:8mm 9mm}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Barlow,Arial,sans-serif;color:#0f1d3a;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pag{height:280mm;display:flex;flex-direction:column;justify-content:space-between;page-break-after:always;break-after:page;overflow:hidden}
+  .pag:last-child{page-break-after:auto;break-after:auto}
+  .corte{border-top:1px dashed #9aa3b5;margin:0 -2mm;height:0}
+  .hm{height:133mm;display:flex;flex-direction:column;font-size:11px}
+  .hc{display:grid;grid-template-columns:42mm 1fr 42mm;align-items:center;padding-bottom:7px;border-bottom:1.4px solid #0f1d3a}
+  .logo{max-height:15mm;max-width:40mm;object-fit:contain;display:block}
+  .tt{text-align:center}
+  .tt h1{margin:0;font-size:19px;font-weight:700;letter-spacing:.01em}
+  .tt p{margin:2px 0 0;font-size:9.5px;color:#5b6478}
+  .nr{display:flex;justify-content:flex-end;align-items:center;gap:8px}
+  .cargo{color:#e00000;font-size:14px;font-weight:700;letter-spacing:.1em}
+  .nb{border:1.4px solid #0f1d3a;border-radius:7px;min-width:15mm;padding:2px 8px 3px;text-align:center;line-height:1.05}
+  .nb span{display:block;font-size:8px}
+  .nb b{display:block;font-size:17px;min-height:18px}
+  .dg{display:grid;grid-template-columns:repeat(4,1fr);margin-top:6px;border-top:1px solid #e1e5ee}
+  .d{padding:4px 2px 4px;border-bottom:1px solid #e1e5ee;min-width:0}
+  .d.w2{grid-column:span 2}
+  .d span{display:block;font-size:8px;letter-spacing:.09em;color:#2f5597;font-weight:600}
+  .d b{display:block;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .d.big b{font-size:15px}
+  .mv{display:flex;align-items:center;gap:10px;margin-top:8px;border:1.3px solid #2f5597;border-radius:8px;background:#f3f6fc;padding:7px 12px}
+  .mo{text-align:center;padding-right:14px;border-right:1px solid #b9c6e2;min-width:28mm}
+  .mo span{display:block;font-size:8px;letter-spacing:.09em;font-weight:600}
+  .mo b{display:block;font-size:13px;color:#2f5597;font-weight:700}
+  .mo i{display:block;font-style:normal;font-size:9px;color:#5b6478}
+  .fe{flex:1 1 0}
+  .fe span{display:block;font-size:8px;letter-spacing:.09em;font-weight:600}
+  .fe.ret span{color:#2f5597}
+  .fe i{display:block;font-style:normal;font-size:9.5px;color:#5b6478}
+  .fe b{display:block;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+  .fx{width:16px;height:16px;color:#9aa3b5;flex:0 0 auto}
+  .tl{margin-top:7px;font-size:8px;letter-spacing:.09em;font-weight:700}
+  .tg{display:grid;grid-template-columns:repeat(5,1fr);gap:5px 10px;margin-top:4px}
+  .tm{display:flex;align-items:center;gap:6px;font-size:8.6px;color:#3b4459;line-height:1.15}
+  .tm i{flex:0 0 auto;width:11px;height:11px;border:1px solid #8a93a6;border-radius:2px;display:flex}
+  .tm i svg{width:100%;height:100%}
+  .tm small{font-size:8.2px;text-transform:none}
+  .tm.on{color:#2f5597;font-weight:700}
+  .tm.on i{background:#2f5597;border-color:#2f5597}
+  .ob{display:flex;gap:10px;align-items:baseline;margin-top:7px;border:1px solid #dfe3ec;border-radius:7px;padding:6px 10px;min-height:9mm}
+  .ob span{font-size:8px;letter-spacing:.09em;font-weight:700;color:#2f5597;flex:0 0 auto}
+  .ob div{font-size:10px;line-height:1.3;max-height:2.6em;overflow:hidden;word-wrap:break-word}
+  .fs{display:flex;justify-content:space-between;gap:6%;margin-top:auto}
+  .fi{flex:1 1 0;max-width:30%;text-align:center}
+  .fimg{height:15mm;display:flex;align-items:flex-end;justify-content:center}
+  .fimg img{max-height:15mm;max-width:100%;object-fit:contain}
+  .fl{border-top:1px solid #0f1d3a}
+  .fn{font-size:9.5px;font-weight:600;margin-top:3px;min-height:12px;line-height:1.15}
+  .ft{font-size:8px;letter-spacing:.09em;color:#3b4459;margin-top:1px}
+  .pi{display:flex;justify-content:space-between;font-size:7.5px;color:#7a8396;margin-top:6px}
+  .vp{font-family:Arial,sans-serif;font-size:12px;background:#fff7d6;border:1px solid #e0b100;color:#5c4400;padding:8px 12px;border-radius:6px;width:192mm;margin:0 auto 12px}
+  @media print{.vp{display:none}}
+  @media screen{body{padding:18px;background:#e5e7eb}.pag{width:192mm;margin:0 auto 18px;padding:6mm;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15);height:auto;gap:12mm}}
+  </style></head><body>${vista?'<div class="vp">Vista previa. Las hojas nuevas no tienen N° todavía: se asigna al imprimir desde GDAR.</div>':''}${hojas}${vista?'':'<script>window.onload=function(){setTimeout(function(){window.print();},700);};<\/script>'}</body></html>`;
+}
 // ── Lista consolidada por guardia (control de garita y transporte) ──────
 //  Una tabla por guardia con una columna para que cada trabajador firme, y al
 //  pie las mismas firmas de la hoja. No usa ni asigna el N° correlativo: la
@@ -756,10 +860,10 @@ async function _rhmAbrir(items,fmt,vista){
   w.document.write('<p style="font-family:sans-serif;padding:2rem">Preparando…</p>');
   _rhmOcupado=true;
   try{
-    const numera=fmt==='hoja'&&!vista;
+    const numera=fmt!=='lista'&&!vista;
     if(numera){const ok=await _rhmNumerar(items);if(!ok){w.close();return;}await _rhmGuardarObs(items);}
     w.document.open();
-    w.document.write(fmt==='lista'?_rhmListaDoc(items,vista):_rhmDocumento(items,vista));
+    w.document.write(fmt==='lista'?_rhmListaDoc(items,vista):fmt==='moderna'?_rhmDocModerno(items,vista):_rhmDocumento(items,vista));
     w.document.close();
     if(numera)rRosterMovimiento();
   }finally{_rhmOcupado=false;}
@@ -768,7 +872,7 @@ function _rhmImprimir(){return _rhmAbrir(_rhmElegidos(),_rhmFmt(),false);}
 function _rhmVistaPrevia(){return _rhmAbrir(_rhmElegidos(),_rhmFmt(),true);}
 function _rhmImprimirUno(clave){
   const it=_rhmLista().find(x=>_rhmClave(x.p.id,x.desde)===clave);
-  if(it)return _rhmAbrir([it],'hoja',false);
+  if(it)return _rhmAbrir([it],_rhmFmt()==='moderna'?'moderna':'hoja',false);
 }
 
 // ── Exportar Excel (lo marcado que está a la vista) ─────────────────────

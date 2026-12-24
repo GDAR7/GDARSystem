@@ -19,7 +19,8 @@ const EMPRESA={
   ruc:'20571533180',
   logo:'09.-ERP/Imagenes/ECOSERMO-LOGO.png',  // relativa a index.html
   // Textos fijos de la Hoja de movimiento de personal (Roster → 📄 Hoja de movimiento)
-  hojaMov:{unidad:'UCHUCCHACUA - OYON',area:'PROYECTO R3',regimen:'ATIPICO'}
+  hojaMov:{unidad:'UCHUCCHACUA - OYON',area:'PROYECTO R3',regimen:'ATIPICO',
+           subtitulo:'Unidad Minera Uchucchacua · Lima - Oyón'}  // subtítulo del diseño moderno
 };
 
 // ── Base de datos propia de esta empresa ──────────────────────────────────

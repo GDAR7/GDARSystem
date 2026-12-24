@@ -19,7 +19,8 @@ const EMPRESA={
   // acceso como en los PDF.
   logo:'09.-ERP/Imagenes/LOGO.png',
   // Textos fijos de la Hoja de movimiento de personal (Roster → 📄 Hoja de movimiento)
-  hojaMov:{unidad:'UNIDAD - PROVINCIA',area:'PROYECTO',regimen:'ATIPICO'}
+  hojaMov:{unidad:'UNIDAD - PROVINCIA',area:'PROYECTO',regimen:'ATIPICO',
+           subtitulo:'Unidad Minera ... · Región - Provincia'}  // subtítulo del diseño moderno
 };
 
 // ── Base de datos propia de esta empresa ──────────────────────────────────
