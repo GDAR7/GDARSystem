@@ -154,6 +154,33 @@ console.log('\n== Correlativo ==');
   ev('_rhmQuitarExtra(0);');
   es('quitar la última limpia la lista',store['gdar_rhm_firmas'],'{"adm":11,"res":12}');
 
+  console.log('\n== Pantalla nueva: guardia, buscador, orden ==');
+  ev(`_rhmDesde='2026-09-02';_rhmHasta='2026-09-10';_rhmSoloDia=false;_rhmG='';_rhmQ='';_rhmFuera=new Set();`);
+  const ids=()=>ev('_rhmOrden(_rhmVisibles()).map(x=>x.p.id).join()');
+  es('todas: por guardia, salida y apellido',ids(),'2,1,3,7');
+  ev(`_rhmG='B';`);es('botón Guardia B: solo la B',ids(),'7');
+  ev(`_rhmG='';_rhmQ='rios';`);es('buscar por apellido (sin mayúsculas)',ids(),'2');
+  ev(`_rhmQ='40000003';`);es('buscar por DNI',ids(),'3');
+  ev(`_rhmQ='op. vol';`);es('buscar por cargo',ids(),'1');
+  ev(`_rhmQ='';_rhmFuera.add(_rhmClave(1,'2026-09-03'));`);
+  es('desmarcado no se imprime',ev('_rhmElegidos().map(x=>x.p.id).join()'),'2,3,7');
+  ev(`_rhmG='A';`);es('  con la guardia A solo salen las marcadas de la A',ev('_rhmElegidos().map(x=>x.p.id).join()'),'2,3');
+  ev(`_rhmG='';_rhmFuera=new Set();`);
+  es('días libres 03/09 al 09/09 = 7',ev(`_rhmDias(_rhmBajadas('2026-09-03','2026-09-03')[0])`),7);
+  es('día de la semana del retorno (10/09/2026 = jue)',ev(`_rhmDiaSem('2026-09-10')`),'jue');
+
+  console.log('\n== Lista consolidada y vista previa ==');
+  const lc=ev('_rhmListaDoc(_rhmOrden(_rhmLista()),false)');
+  es('una tabla por guardia',lc.includes('GUARDIA A <span>· 3 personas')&&lc.includes('GUARDIA B <span>· 1 persona<'),true);
+  es('  con columna de firma y nombre escapado',lc.includes('<th>FIRMA</th>')&&lc.includes('&lt;b&gt;NOCHE&lt;/b&gt;, ANA')&&!lc.includes('<b>NOCHE</b>'),true);
+  es('  firmas al pie sin la del trabajador',lc.includes('Noelia Palomino')&&!lc.includes('FIRMA DEL TRABAJADOR'),true);
+  es('  se imprime sola',lc.includes('window.print'),true);
+  const lv=ev('_rhmListaDoc(_rhmOrden(_rhmLista()),true)');
+  es('lista en vista previa: aviso y sin imprimir',lv.includes('Vista previa')&&!lv.includes('window.print'),true);
+  const hv=ev(`_rhmDocumento(_rhmBajadas('2026-09-03','2026-09-03'),true)`);
+  es('hoja en vista previa: aviso y sin imprimir',hv.includes('class="vp"')&&!hv.includes('window.print'),true);
+  es('hoja normal se sigue imprimiendo sola',ev(`_rhmDocumento(_rhmBajadas('2026-09-03','2026-09-03'))`).includes('window.print'),true);
+
   console.log(`\n${mal?'✗ '+mal+' FALLAS':'OK todo bien'}  ·  ${ok}/${ok+mal}`);
   process.exit(mal?1:0);
 })();

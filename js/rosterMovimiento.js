@@ -30,6 +30,10 @@
 //  Cada página A4 vertical lleva la hoja dos veces: arriba la del trabajador y
 //  abajo la de cargo, marcada «CARGO» en rojo arriba a la derecha.
 //
+//  Otros formatos: «Lista consolidada por guardia» (una tabla por guardia con
+//  columna de firma, para garita y transporte), vista previa sin imprimir,
+//  una sola hoja desde su fila y exportar a Excel. Ninguno de esos asigna N°.
+//
 //  Usa del Roster (js/personal.js): _rosterGetCfg, _rosterTipoPersona,
 //  _rosterOvrDe, _rosterAddDays, _ROSTER_CICLO_T, _ROSTER_CICLO_D.
 //
@@ -215,6 +219,31 @@ function _rhmSubirFirma(k){
 }
 
 // ── Pantalla ─────────────────────────────────────────────────────────────
+//  Arriba: título y botones (Excel, vista previa, imprimir). Debajo: fechas,
+//  botones por guardia, «solo los que inician…» y buscador. Al centro la
+//  lista agrupada por guardia (cada grupo se pliega); a la derecha el resumen,
+//  las firmas y el formato de impresión.
+//  Se imprime / exporta lo MARCADO que está a la vista (guardia + buscador).
+let _rhmG='';                      // guardia elegida en los botones ('' = todas)
+let _rhmQ='';                      // texto del buscador
+let _rhmPleg=new Set();            // guardias plegadas
+let _rhmEdit=null;                 // firma abierta para cambiar ('adm' o 'res')
+const _RHM_FMT='gdar_rhm_fmt';     // formato de impresión recordado: hoja | lista
+const _RHM_GCOL={A:'#38bdf8',B:'#fbbf24',C:'#a78bfa',D:'#34d399'};
+const _RHM_GCOL_X=['#f472b6','#fb923c','#22d3ee','#a3e635'];
+const _RHM_DIA3=['dom','lun','mar','mié','jue','vie','sáb'];
+
+function _rhmColor(g){
+  if(_RHM_GCOL[g])return _RHM_GCOL[g];
+  let h=0;String(g||'').split('').forEach(c=>h+=c.charCodeAt(0));
+  return _RHM_GCOL_X[h%_RHM_GCOL_X.length];
+}
+function _rhmFmt(){try{return localStorage.getItem(_RHM_FMT)==='lista'?'lista':'hoja';}catch(e){return'hoja';}}
+function _rhmFmtSet(v){try{localStorage.setItem(_RHM_FMT,v==='lista'?'lista':'hoja');}catch(e){}rRosterMovimiento();}
+function _rhmDiaSem(iso){return _RHM_DIA3[new Date(iso+'T12:00:00').getDay()]||'';}
+function _rhmDM(iso){const[,m,d]=String(iso||'').split('-');return d?d+'/'+m:'';}
+function _rhmDias(it){return Math.round((new Date(it.hasta+'T12:00:00')-new Date(it.desde+'T12:00:00'))/864e5)+1;}
+
 function _rhmRango(){
   if(!_rhmDesde){_rhmDesde=_rhmHoy();_rhmHasta=_rosterAddDays(_rhmDesde,6);}
 }
@@ -228,18 +257,139 @@ function _rhmLista(){
   const L=_rhmBajadas(_rhmDesde,_rhmHasta);
   return _rhmSoloDia?L.filter(it=>it.desde===_rhmDesde):L;
 }
+// Lo que se ve: la lista con el filtro de guardia y el buscador
+function _rhmVisibles(){
+  const q=_rhmQ.trim().toLowerCase();
+  return _rhmLista().filter(it=>(!_rhmG||it.p.guardia===_rhmG)&&
+    (!q||[it.p.ape,it.p.nom,it.p.dni,it.p.cargo].join(' ').toLowerCase().includes(q)));
+}
+const _rhmMarcado=it=>!_rhmFuera.has(_rhmClave(it.p.id,it.desde));
+// Mismo orden que la pantalla: guardia, fecha de salida, apellido
+function _rhmOrden(L){return L.slice().sort((a,b)=>String(a.p.guardia).localeCompare(String(b.p.guardia))||a.desde.localeCompare(b.desde)||String(a.p.ape||'').localeCompare(String(b.p.ape||'')));}
+function _rhmElegidos(){return _rhmOrden(_rhmVisibles().filter(_rhmMarcado));}
+
 function _rhmSoloDiaSet(v){_rhmSoloDia=!!v;rRosterMovimiento();}
-function _rhmMarcar(clave,si){si?_rhmFuera.delete(clave):_rhmFuera.add(clave);_rhmContar();}
-function _rhmTodos(si){
-  _rhmLista().forEach(it=>{const k=_rhmClave(it.p.id,it.desde);si?_rhmFuera.delete(k):_rhmFuera.add(k);});
-  rRosterMovimiento();
-}
+function _rhmGuardiaSet(g){_rhmG=g||'';rRosterMovimiento();}
+function _rhmBuscar(v){_rhmQ=String(v||'');_rhmPintarLista();_rhmContar();}
+function _rhmPlegar(g){_rhmPleg.has(g)?_rhmPleg.delete(g):_rhmPleg.add(g);_rhmPintarLista();}
+function _rhmMarcar(clave,si){si?_rhmFuera.delete(clave):_rhmFuera.add(clave);_rhmPintarLista();_rhmContar();}
+function _rhmMarcarVarios(L,si){L.forEach(it=>{const k=_rhmClave(it.p.id,it.desde);si?_rhmFuera.delete(k):_rhmFuera.add(k);});_rhmPintarLista();_rhmContar();}
+function _rhmMarcarGrupo(g,si){_rhmMarcarVarios(_rhmVisibles().filter(it=>it.p.guardia===g),si);}
+function _rhmTodos(si){_rhmMarcarVarios(_rhmVisibles(),si);}
+function _rhmEditar(k){_rhmEdit=_rhmEdit===k?null:k;rRosterMovimiento();}
+function _rhmCambiarFirma(k,id){_rhmElegirFirma(k,id);_rhmEdit=null;rRosterMovimiento();}
+
 function _rhmContar(){
-  const L=_rhmLista();
-  const n=L.filter(it=>!_rhmFuera.has(_rhmClave(it.p.id,it.desde))).length;
+  const n=_rhmElegidos().length,lista=_rhmFmt()==='lista';
   const b=document.getElementById('rhmBtnImp');
-  if(b){b.textContent='🖨️ Imprimir '+n+' hoja'+(n===1?'':'s');b.disabled=!n;b.style.opacity=n?'1':'.5';}
+  if(b){
+    const t=b.querySelector('span');
+    if(t)t.textContent=lista?'Imprimir lista · '+n:'Imprimir '+n+' hoja'+(n===1?'':'s');
+    b.disabled=!n;
+  }
+  ['rhmBtnVer','rhmBtnXls'].forEach(id=>{const x=document.getElementById(id);if(x)x.disabled=!n;});
 }
+
+const _RHM_SVG_DOC='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+const _RHM_SVG_IMP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>';
+const _RHM_SVG_BUS='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+const _RHM_SVG_CHEV='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+const _RHM_CSS=`<style>
+.rhm{display:flex;flex-direction:column;gap:1rem;color:var(--text)}
+.rhm input,.rhm select{width:auto}
+.rhm label{letter-spacing:normal;text-transform:none}
+.rhm button:focus-visible,.rhm input:focus-visible,.rhm select:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}
+.rhm-top{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap}
+.rhm-eye{font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:var(--muted2);font-weight:700}
+.rhm-h{font-size:1.8rem;font-weight:800;line-height:1.1;margin:.3rem 0 .3rem;text-wrap:balance}
+.rhm-sub{font-size:.86rem;color:var(--muted2)}.rhm-sub b{color:var(--text)}
+.rhm-acc{display:flex;gap:.6rem;flex-wrap:wrap}
+.rhm-b{display:inline-flex;align-items:center;gap:.55rem;background:var(--panel);border:1px solid var(--border);color:var(--text);border-radius:9px;padding:.65rem 1.15rem;font-weight:700;font-size:.86rem;cursor:pointer;font-family:inherit}
+.rhm-b:hover:not(:disabled){border-color:#3b82f6}
+.rhm-b:disabled{opacity:.45;cursor:default}
+.rhm-bp{background:#3b82f6;border-color:#3b82f6;color:#06122b}
+.rhm-bp:hover:not(:disabled){background:#60a5fa;border-color:#60a5fa}
+.rhm-fil{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:.8rem 1rem;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.rhm-lbl{font-size:.8rem;color:var(--muted2);white-space:nowrap}
+.rhm-in{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:.45rem .7rem;color:var(--text);font-size:.85rem;font-family:'Roboto Mono',monospace;color-scheme:dark}
+.rhm-in:disabled{opacity:.45}
+.rhm-sep{width:1px;align-self:stretch;background:var(--border);margin:0 .15rem}
+.rhm-chip{display:inline-flex;align-items:center;gap:.45rem;background:transparent;border:1px solid var(--border);border-radius:8px;padding:.45rem .8rem;color:var(--text);font-weight:700;font-size:.82rem;cursor:pointer;font-family:inherit}
+.rhm-chip:hover{border-color:#3b82f680}
+.rhm-chip.on{border-color:#3b82f6;background:rgba(59,130,246,.14)}
+.rhm-chip .n{font-variant-numeric:tabular-nums}
+.rhm-dot{width:8px;height:8px;border-radius:50%;flex:none}
+.rhm-ck{display:flex;align-items:center;gap:.45rem;font-size:.8rem;color:var(--muted2);cursor:pointer;line-height:1.25}
+.rhm-ck.on{color:var(--text)}
+.rhm input[type=checkbox],.rhm input[type=radio]{width:16px;height:16px;margin:0;accent-color:#3b82f6;cursor:pointer;flex:none}
+.rhm-bus{margin-left:auto;position:relative;flex:0 1 330px;min-width:220px}
+.rhm-bus input{width:100%;padding-left:2.1rem;font-family:inherit}
+.rhm-bus svg{position:absolute;left:.7rem;top:50%;transform:translateY(-50%);color:var(--muted2)}
+.rhm-av{border:1px solid #f59e0b;border-radius:10px;padding:.55rem .9rem;color:#fbbf24;font-size:.8rem}
+.rhm-grid{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:1rem;align-items:start}
+@media(max-width:1150px){.rhm-grid{grid-template-columns:minmax(0,1fr)}}
+.rhm-main{display:flex;flex-direction:column;gap:.8rem;min-width:0}
+.rhm-sel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:.6rem 1rem;display:flex;align-items:center;gap:1rem;font-size:.82rem;color:var(--muted2);flex-wrap:wrap}
+.rhm-sel b{color:var(--text);font-variant-numeric:tabular-nums}
+.rhm-sel .der{margin-left:auto}
+.rhm-lk{background:none;border:0;color:#60a5fa;text-decoration:underline;cursor:pointer;font-size:.8rem;font-family:inherit;padding:0}
+.rhm-lk.rojo{color:#f87171}
+.rhm-g{background:var(--panel);border:1px solid var(--gc);border-radius:12px;overflow:hidden}
+.rhm-gh{display:flex;align-items:center;gap:.8rem;padding:.7rem 1rem;cursor:pointer;user-select:none;width:100%;background:none;border:0;color:inherit;font-family:inherit;text-align:left}
+.rhm-chev{color:var(--muted2);display:grid;transition:transform .15s}
+.rhm-g.pleg .rhm-chev{transform:rotate(-90deg)}
+.rhm-gb{width:30px;height:30px;border-radius:7px;border:1px solid var(--gc);color:var(--gc);display:grid;place-items:center;font-weight:800;font-size:.85rem;background:color-mix(in srgb,var(--gc) 12%,transparent);flex:none}
+.rhm-gn{font-weight:800;font-size:1.05rem;white-space:nowrap}
+.rhm-gi{font-size:.8rem;color:var(--muted2)}
+.rhm-gc{margin-left:auto;font-size:.78rem;color:var(--muted2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rhm-tw{overflow-x:auto}
+.rhm-t{width:100%;border-collapse:collapse;table-layout:fixed;min-width:760px}
+.rhm-t th{font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2);text-align:left;font-weight:700;padding:.55rem .6rem;border-top:1px solid var(--border);border-bottom:1px solid var(--border);white-space:nowrap}
+.rhm-t td{padding:.6rem .6rem;border-bottom:1px solid var(--border);font-size:.85rem;vertical-align:middle}
+.rhm-t tr:last-child td{border-bottom:0}
+.rhm-t tr.off td:not(:first-child){opacity:.4}
+.rhm-t .w{width:44px;padding-left:1rem}
+.rhm-nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rhm-dni{font-family:'Roboto Mono',monospace;font-size:.72rem;color:var(--muted2);margin-top:.12rem}
+.rhm-mo{font-family:'Roboto Mono',monospace;font-size:.8rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rhm-pill{font-size:.7rem;color:var(--muted2);background:var(--panel2);border:1px solid var(--border);border-radius:999px;padding:.12rem .5rem;white-space:nowrap;margin-left:.6rem;font-family:'Barlow',sans-serif}
+.rhm-ds{color:var(--muted2);margin-left:.4rem}
+.rhm-ret{color:#34d399;font-weight:700}
+.rhm-ico{width:34px;height:34px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted2);cursor:pointer;display:grid;place-items:center;margin-left:auto}
+.rhm-ico:hover{color:var(--text);border-color:#3b82f6}
+.rhm-num{font-family:'Roboto Mono',monospace;font-size:.8rem;color:var(--muted2)}
+.rhm-nuevo{font-size:.64rem;color:#60a5fa;border:1px dashed #3b82f680;border-radius:5px;padding:.05rem .3rem;white-space:nowrap}
+.rhm-vac{padding:2rem;text-align:center;color:var(--muted2);background:var(--panel);border:1px solid var(--border);border-radius:12px;font-size:.88rem}
+.rhm-side{display:flex;flex-direction:column;gap:1rem}
+.rhm-c{background:var(--panel);border:1px solid var(--cc);border-radius:12px;padding:1rem}
+.rhm-ct{font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted2);font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}
+.rhm-ct .rhm-lk{letter-spacing:0;text-transform:none;font-weight:600}
+.rhm-big{display:flex;align-items:baseline;gap:.6rem;margin:.6rem 0 .75rem}
+.rhm-big b{font-size:2.7rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.rhm-big span{font-size:.85rem;color:var(--muted2);line-height:1.2}
+.rhm-bar{display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden;background:var(--panel2)}
+.rhm-bar i{display:block;height:100%}
+.rhm-leg{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:.5rem;margin-top:.75rem}
+.rhm-leg div{font-size:.75rem;color:var(--muted2);display:flex;flex-wrap:wrap;align-items:center;gap:.35rem}
+.rhm-leg b{flex-basis:100%;font-size:1.4rem;color:var(--text);font-variant-numeric:tabular-nums}
+.rhm-f{padding:.7rem 0 .2rem;border-top:1px solid var(--border);margin-top:.7rem}
+.rhm-fr{font-size:.66rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2);font-weight:700;display:flex;justify-content:space-between;align-items:baseline}
+.rhm-fr .rhm-lk{letter-spacing:0;text-transform:none;font-weight:600}
+.rhm-fn{font-weight:700;margin:.25rem 0 .15rem;font-size:.92rem}
+.rhm-fn.vacio{color:var(--muted2);font-weight:500}
+.rhm-fe{display:flex;justify-content:space-between;align-items:center;font-size:.76rem;gap:.5rem}
+.rhm-ok{color:#34d399}.rhm-no{color:#fbbf24}
+.rhm-ed{display:flex;flex-direction:column;gap:.4rem;margin-top:.5rem}
+.rhm-ed select{width:100%;font-family:inherit;font-size:.8rem}
+.rhm-bs{background:rgba(59,130,246,.1);border:1px solid #3b82f650;color:#60a5fa;border-radius:7px;padding:.4rem .6rem;font-size:.76rem;font-weight:700;cursor:pointer;font-family:inherit}
+.rhm-tt{font-size:.7rem;color:var(--muted2)}.rhm-tt b{color:var(--text)}
+.rhm-op{color:var(--text);display:flex;gap:.65rem;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:.7rem .85rem;cursor:pointer;margin-top:.6rem}
+.rhm-op input{margin-top:.15rem!important}
+.rhm-op.on{border-color:#3b82f6;background:rgba(59,130,246,.09)}
+.rhm-op b{display:block;font-size:.88rem}
+.rhm-op span{font-size:.75rem;color:var(--muted2)}
+</style>`;
 
 async function rRosterMovimiento(){
   const el=document.getElementById('rhmBody');
@@ -249,80 +399,155 @@ async function rRosterMovimiento(){
     el.innerHTML='<div style="padding:1.2rem;color:var(--muted2);font-size:.8rem">Cargando…</div>';
     await _rhmCargar();
   }
-  const L=_rhmLista();
-  // width explícito: la regla general de styles.css pone width:100% a todo input y select
-  const inp='background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:.25rem .5rem;color:var(--text);font-size:.78rem;color-scheme:dark;width:auto';
-  const lbl='font-size:.72rem;color:var(--muted2);white-space:nowrap';
-  const btnAz='font-size:.72rem;padding:.25rem .6rem;border-radius:6px;border:1px solid #3b82f650;background:rgba(59,130,246,.1);color:#3b82f6;cursor:pointer;font-weight:700;white-space:nowrap';
-  const opFirmas=sel=>'<option value="">— Sin imagen (solo la línea) —</option>'+(DB.firmas||[]).map(f=>`<option value="${f.id}"${+sel===+f.id?' selected':''}>${_rhmE(f.nombre)}</option>`).join('');
-  const per=(DB.personal||[]).filter(p=>p.est==='Activo').sort((a,b)=>String(a.ape||'').localeCompare(String(b.ape||'')));
-  const btn='background:none;border:1px solid var(--border);border-radius:6px;padding:.25rem .6rem;color:var(--muted2);font-size:.75rem;cursor:pointer';
+  const L=_rhmLista(),E=_rhmE,fmt=_rhmFmt();
+  if(_rhmG&&!L.some(it=>it.p.guardia===_rhmG))_rhmG='';
+  const porG={};L.forEach(it=>{porG[it.p.guardia]=(porG[it.p.guardia]||0)+1;});
+  const gs=Object.keys(porG).sort();
   const sinNum=!_rhmFalta&&!_rhmMaxNum();
-  const porGuardia={};L.forEach(it=>{porGuardia[it.p.guardia]=(porGuardia[it.p.guardia]||0)+1;});
-  const kpi=(l,v,c,s)=>`<div style="background:var(--panel2);border:1px solid ${c};border-radius:8px;padding:.55rem .9rem;min-width:130px">
-      <div style="font-size:.6rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted2);margin-bottom:.25rem">${l}</div>
-      <div style="font-size:1.35rem;font-weight:800;color:${c};line-height:1">${v}</div>
-      <div style="font-size:.6rem;color:var(--muted);margin-top:.2rem">${s}</div></div>`;
-  el.innerHTML=`
-  <div class="card">
-    <div class="card-head"><span class="card-title">📄 Hoja de movimiento de personal · Días libres</span>
-      <div class="card-head-right">
-        <button id="rhmBtnImp" class="btn btn-a" style="--ba:var(--adm)" onclick="_rhmImprimir()">🖨️ Imprimir</button>
-      </div>
+  const chip=(g,txt,n)=>`<button type="button" class="rhm-chip${_rhmG===g?' on':''}" onclick="_rhmGuardiaSet('${E(g)}')" aria-pressed="${_rhmG===g}">${g?`<span class="rhm-dot" style="background:${_rhmColor(g)}"></span>`:''}${txt} <span class="n">${n}</span></button>`;
+  const sub=_rhmSoloDia
+    ?`Personal que inicia días libres el <b>${_rhmFechaCorta(_rhmDesde)}</b>`
+    :`Personal que baja de días libres entre el <b>${_rhmFechaCorta(_rhmDesde)}</b> y el <b>${_rhmFechaCorta(_rhmHasta)}</b>`;
+
+  // Firmas
+  const opFirmas=sel=>'<option value="">— Sin imagen (solo la línea) —</option>'+(DB.firmas||[]).map(f=>`<option value="${f.id}"${+sel===+f.id?' selected':''}>${E(f.nombre)}</option>`).join('');
+  const per=(DB.personal||[]).filter(p=>p.est==='Activo').sort((a,b)=>String(a.ape||'').localeCompare(String(b.ape||'')));
+  const bloqueFirma=(k,rol)=>{
+    const f=_rhmFirma(k),abierto=_rhmEdit===k||!f;
+    return`<div class="rhm-f">
+      <div class="rhm-fr">${rol}</div>
+      <div class="rhm-fn${f?'':' vacio'}">${f?E(f.nombre):'Sin firma elegida'}</div>
+      <div class="rhm-fe">${f?(f.imgUrl?'<span class="rhm-ok">✓ Firma cargada</span>':'<span class="rhm-no">Sin imagen: solo la línea</span>'):'<span class="rhm-no">Se imprime solo la línea</span>'}
+        ${f?`<button type="button" class="rhm-lk" onclick="_rhmEditar('${k}')">${_rhmEdit===k?'Listo':'Cambiar'}</button>`:''}</div>
+      ${abierto?`<div class="rhm-ed">
+        <select onchange="_rhmCambiarFirma('${k}',this.value)" class="rhm-in" aria-label="Firma de ${rol}">${opFirmas(f?f.id:0)}</select>
+        <button type="button" class="rhm-bs" onclick="_rhmSubirFirma('${k}')">⬆ Subir firma nueva</button></div>`:''}
+    </div>`;
+  };
+  const extras=_rhmExtras().map((x,i)=>{
+    const p=(DB.personal||[]).find(q=>+q.id===+x.pid);
+    return`<div class="rhm-f">
+      <div class="rhm-fr">Firma adicional ${i+1} <button type="button" class="rhm-lk rojo" onclick="_rhmQuitarExtra(${i})">Quitar</button></div>
+      <div class="rhm-ed">
+        <select class="rhm-in" onchange="_rhmSetExtra(${i},'pid',this.value);rRosterMovimiento()" aria-label="Persona de la firma adicional ${i+1}">
+          <option value="">— Elegir persona del personal —</option>
+          ${per.map(q=>`<option value="${q.id}"${+x.pid===+q.id?' selected':''}>${E(q.ape)}, ${E(q.nom)}${q.cargo?' · '+E(q.cargo):''}</option>`).join('')}
+        </select>
+        <select class="rhm-in" onchange="_rhmSetExtra(${i},'fid',this.value)" aria-label="Imagen de la firma adicional ${i+1}">${opFirmas(x.fid)}</select>
+        <button type="button" class="rhm-bs" onclick="_rhmSubirFirma('x${i}')">⬆ Subir firma nueva</button>
+        ${p?`<div class="rhm-tt">Título en la hoja: <b>${E(String(p.cargo||'FIRMA').toUpperCase())}</b></div>`:'<div class="rhm-tt rhm-no">Sin persona elegida: no se imprime</div>'}
+      </div></div>`;
+  }).join('');
+
+  el.innerHTML=`${_RHM_CSS}<div class="rhm">
+  <div class="rhm-top">
+    <div>
+      <div class="rhm-eye">Roster de guardias · Ciclo ${_ROSTER_CICLO_T}×${_ROSTER_CICLO_D}</div>
+      <h2 class="rhm-h">Hoja de movimiento de personal</h2>
+      <div class="rhm-sub">${sub}</div>
     </div>
-    <div style="padding:.5rem 1rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--border)">
-      <span style="${lbl}">Bajan desde</span>
-      <input type="date" value="${_rhmDesde}" onchange="_rhmSet('desde',this.value)" style="${inp};width:150px">
-      <span style="${lbl}">hasta</span>
-      <input type="date" value="${_rhmHasta}" onchange="_rhmSet('hasta',this.value)" style="${inp};width:150px${_rhmSoloDia?';opacity:.45':''}">
-      <label style="${lbl};display:flex;align-items:center;gap:.3rem;cursor:pointer;border:1px solid ${_rhmSoloDia?'var(--adm)':'var(--border)'};border-radius:6px;padding:.25rem .6rem;color:${_rhmSoloDia?'var(--text)':'var(--muted2)'}">
-        <input type="checkbox" ${_rhmSoloDia?'checked':''} onchange="_rhmSoloDiaSet(this.checked)" style="width:auto;margin:0;accent-color:var(--adm)">
-        Solo los que inician libres el ${_rhmFechaCorta(_rhmDesde)}</label>
-      <button onclick="_rhmTodos(true)" style="${btn}">☑ Marcar todos</button>
-      <button onclick="_rhmTodos(false)" style="${btn}">☐ Ninguno</button>
-      ${sinNum?`<span style="font-size:.72rem;color:var(--muted2);margin-left:auto">Primer N°</span><input id="rhmPrimero" type="number" min="1" value="1" style="${inp};width:80px!important" title="Todavía no se imprimió ninguna hoja: el correlativo empieza en este número">`:''}
+    <div class="rhm-acc">
+      <button type="button" id="rhmBtnXls" class="rhm-b" onclick="_rhmExcel()">Exportar Excel</button>
+      <button type="button" id="rhmBtnVer" class="rhm-b" onclick="_rhmVistaPrevia()">Vista previa</button>
+      <button type="button" id="rhmBtnImp" class="rhm-b rhm-bp" onclick="_rhmImprimir()">${_RHM_SVG_IMP}<span>Imprimir</span></button>
     </div>
-    <div style="padding:.5rem 1rem;display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--border)">
-      ${['adm','res'].map(k=>{const sel=_rhmFirma(k);return`<span style="display:flex;align-items:center;gap:.4rem;margin-right:1rem"><span style="${lbl}">Firma ${k==='adm'?'Administración':'Residente'}</span>
-      <select onchange="_rhmElegirFirma('${k}',this.value)" style="${inp};width:230px">${opFirmas(sel?sel.id:0)}</select>
-      <button onclick="_rhmSubirFirma('${k}')" style="${btnAz}">⬆ Subir firma</button></span>`;}).join('')}
-      <button onclick="_rhmAgregarFirma()" style="${btnAz};border-color:#10b98160;background:rgba(16,185,129,.1);color:#10b981">＋ Agregar firma</button>
-    </div>
-    ${_rhmExtras().map((x,i)=>`<div style="padding:.4rem 1rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--border)">
-      <span style="${lbl}">Firma adicional ${i+1}</span>
-      <select onchange="_rhmSetExtra(${i},'pid',this.value);rRosterMovimiento()" style="${inp};width:280px">
-        <option value="">— Elegir persona del personal —</option>
-        ${per.map(p=>`<option value="${p.id}"${+x.pid===+p.id?' selected':''}>${_rhmE(p.ape)}, ${_rhmE(p.nom)}${p.cargo?' · '+_rhmE(p.cargo):''}</option>`).join('')}
-      </select>
-      <span style="${lbl}">Imagen</span>
-      <select onchange="_rhmSetExtra(${i},'fid',this.value)" style="${inp};width:230px">${opFirmas(x.fid)}</select>
-      <button onclick="_rhmSubirFirma('x${i}')" style="${btnAz}">⬆ Subir firma</button>
-      <button onclick="_rhmQuitarExtra(${i})" title="Quitar esta firma" style="font-size:.72rem;padding:.25rem .5rem;border-radius:6px;border:1px solid #ef444450;background:transparent;color:#ef4444;cursor:pointer">🗑</button>
-      ${x.pid?`<span style="font-size:.65rem;color:var(--muted)">Título en la hoja: <b>${_rhmE(String(((DB.personal||[]).find(q=>+q.id===+x.pid)||{}).cargo||'FIRMA').toUpperCase())}</b></span>`:'<span style="font-size:.65rem;color:#f59e0b">Sin persona elegida: no se imprime</span>'}
-    </div>`).join('')}
-    ${_rhmFalta?`<div style="margin:.6rem 1rem 0;padding:.5rem .8rem;border:1px solid #f59e0b;border-radius:8px;color:#fbbf24;font-size:.75rem">⚠️ Falta ejecutar <b>sql/hoja_movimiento.sql</b> en Supabase. Mientras tanto las hojas salen con el N° en blanco.</div>`:''}
-    <div style="display:flex;gap:.7rem;flex-wrap:wrap;padding:.7rem 1rem .4rem">
-      ${kpi('Bajan de libres',L.length,'#3b82f6',_rhmSoloDia?'el '+_rhmFechaCorta(_rhmDesde):'en el rango elegido')}
-      ${Object.keys(porGuardia).sort().map(g=>kpi('Guardia '+_rhmE(g),porGuardia[g],'#8b5cf6','personas')).join('')}
-    </div>
-    <div class="card-body"><div class="tbl-wrap"><table>
-      <thead><tr><th style="width:34px"></th><th>N°</th><th>Apellidos y nombres</th><th>DNI</th><th>Cargo</th><th>Guardia</th><th>Desde</th><th>Hasta</th><th>Empieza a laborar</th></tr></thead>
-      <tbody>${L.length?L.map(it=>{
-        const k=_rhmClave(it.p.id,it.desde),num=_rhmNumDe(it.p.id,it.desde);
-        return`<tr>
-          <td><input type="checkbox" ${_rhmFuera.has(k)?'':'checked'} onchange="_rhmMarcar('${k}',this.checked)" style="cursor:pointer;accent-color:var(--adm);width:auto"></td>
-          <td class="mono">${num!=null?num:'<span style="color:var(--muted)">nuevo</span>'}</td>
-          <td><strong>${_rhmE(it.p.ape)}, ${_rhmE(it.p.nom)}</strong></td>
-          <td class="mono">${_rhmE(it.p.dni||'—')}</td>
-          <td>${_rhmE(it.p.cargo||'—')}</td>
-          <td><span class="badge b-cyan">${_rhmE(it.p.guardia)}</span></td>
-          <td class="mono">${_rhmFechaCorta(it.desde)}</td>
-          <td class="mono">${_rhmFechaCorta(it.hasta)}</td>
-          <td class="mono" style="color:#10b981;font-weight:700">${_rhmFechaCorta(it.retorno)}</td>
-        </tr>`;}).join(''):'<tr><td colspan="9" class="text-muted" style="text-align:center;padding:1rem">Nadie baja de libres '+(_rhmSoloDia?'el '+_rhmFechaCorta(_rhmDesde):'en este rango')+'.</td></tr>'}</tbody>
-    </table></div></div>
+  </div>
+
+  <div class="rhm-fil">
+    <span class="rhm-lbl">Bajan del</span>
+    <input type="date" class="rhm-in" value="${_rhmDesde}" onchange="_rhmSet('desde',this.value)" aria-label="Bajan desde">
+    <span class="rhm-lbl">al</span>
+    <input type="date" class="rhm-in" value="${_rhmHasta}" onchange="_rhmSet('hasta',this.value)" aria-label="Bajan hasta"${_rhmSoloDia?' disabled title="Desmarque «Solo los que inician…» para usar el rango"':''}>
+    <span class="rhm-sep"></span>
+    ${chip('','Todas',L.length)}
+    ${gs.map(g=>chip(g,'Guardia '+E(g),porG[g])).join('')}
+    <label class="rhm-ck${_rhmSoloDia?' on':''}"><input type="checkbox" ${_rhmSoloDia?'checked':''} onchange="_rhmSoloDiaSet(this.checked)">Solo los que inician el ${_rhmDM(_rhmDesde)}</label>
+    ${sinNum?`<span class="rhm-lbl" title="Todavía no se imprimió ninguna hoja: el correlativo empieza en este número">Primer N°</span><input id="rhmPrimero" type="number" min="1" value="1" class="rhm-in" style="width:80px" aria-label="Primer número de hoja">`:''}
+    <div class="rhm-bus">${_RHM_SVG_BUS}<input type="search" class="rhm-in" placeholder="Buscar por nombre, DNI o cargo" value="${E(_rhmQ)}" oninput="_rhmBuscar(this.value)" aria-label="Buscar"></div>
+  </div>
+
+  ${_rhmFalta?`<div class="rhm-av">⚠️ Falta ejecutar <b>sql/hoja_movimiento.sql</b> en Supabase. Mientras tanto las hojas salen con el N° en blanco.</div>`:''}
+
+  <div class="rhm-grid">
+    <div class="rhm-main" id="rhmMain"></div>
+    <aside class="rhm-side">
+      <section class="rhm-c" style="--cc:#3b82f6">
+        <div class="rhm-ct">Resumen de la bajada</div>
+        <div class="rhm-big"><b>${L.length}</b><span>persona${L.length===1?'':'s'} baja${L.length===1?'':'n'} de libres</span></div>
+        <div class="rhm-bar">${L.length?gs.map(g=>`<i style="flex:${porG[g]};background:${_rhmColor(g)}" title="Guardia ${E(g)}: ${porG[g]}"></i>`).join(''):''}</div>
+        <div class="rhm-leg">${gs.map(g=>`<div><span class="rhm-dot" style="background:${_rhmColor(g)}"></span>Guardia ${E(g)}<b>${porG[g]}</b></div>`).join('')}</div>
+      </section>
+      <section class="rhm-c" style="--cc:#10b981">
+        <div class="rhm-ct">Firmas en la hoja <button type="button" class="rhm-lk" onclick="_rhmAgregarFirma()">＋ Agregar firma</button></div>
+        ${bloqueFirma('adm','Administración')}
+        ${bloqueFirma('res','Residente')}
+        ${extras}
+      </section>
+      <section class="rhm-c" style="--cc:#a78bfa">
+        <div class="rhm-ct">Formato de impresión</div>
+        <label class="rhm-op${fmt==='hoja'?' on':''}"><input type="radio" name="rhmFmt" ${fmt==='hoja'?'checked':''} onchange="_rhmFmtSet('hoja')"><div><b>Una hoja por trabajador</b><span>Original y cargo en cada página, para firma individual</span></div></label>
+        <label class="rhm-op${fmt==='lista'?' on':''}"><input type="radio" name="rhmFmt" ${fmt==='lista'?'checked':''} onchange="_rhmFmtSet('lista')"><div><b>Lista consolidada por guardia</b><span>Un documento para control de garita y transporte</span></div></label>
+      </section>
+    </aside>
+  </div>
   </div>`;
+  _rhmPintarLista();
   _rhmContar();
+}
+
+// La lista central (se repinta sola al marcar, plegar o buscar)
+function _rhmPintarLista(){
+  const box=document.getElementById('rhmMain');
+  if(!box)return;
+  const E=_rhmE,V=_rhmOrden(_rhmVisibles());
+  if(!V.length){
+    const todo=_rhmLista().length;
+    box.innerHTML=`<div class="rhm-vac">${todo?'Nadie coincide con la búsqueda o la guardia elegida.':'Nadie baja de libres '+(_rhmSoloDia?'el '+_rhmFechaCorta(_rhmDesde):'en este rango')+'.'}</div>`;
+    return;
+  }
+  const marc=V.filter(_rhmMarcado).length;
+  const grupos={};V.forEach(it=>(grupos[it.p.guardia]=grupos[it.p.guardia]||[]).push(it));
+  const rango=(a,b,f)=>a===b?f(a):f(a)+' al '+f(b);
+  const html=Object.keys(grupos).sort().map(g=>{
+    const G=grupos[g],c=_rhmColor(g),pleg=_rhmPleg.has(g);
+    const mg=G.filter(_rhmMarcado).length;
+    const sal=G.map(x=>x.desde).sort(),ret=G.map(x=>x.retorno).sort();
+    const info=`${G.length} persona${G.length===1?'':'s'} · bajan ${rango(sal[0],sal[sal.length-1],_rhmDM)} · retornan ${rango(ret[0],ret[ret.length-1],_rhmFechaCorta)}`;
+    return`<section class="rhm-g${pleg?' pleg':''}" style="--gc:${c}">
+      <button type="button" class="rhm-gh" onclick="_rhmPlegar('${E(g)}')" aria-expanded="${!pleg}">
+        <span class="rhm-chev">${_RHM_SVG_CHEV}</span>
+        <span class="rhm-gb">${E(g)}</span>
+        <span class="rhm-gn">Guardia ${E(g)}</span>
+        <span class="rhm-gi">${info}</span>
+        <span class="rhm-gc">${mg} de ${G.length} seleccionada${G.length===1?'':'s'}</span>
+      </button>
+      ${pleg?'':`<div class="rhm-tw"><table class="rhm-t"><colgroup><col style="width:48px"><col style="width:72px"><col><col style="width:18%"><col style="width:21%"><col style="width:19%"><col style="width:58px"></colgroup>
+        <thead><tr>
+          <th class="w"><input type="checkbox" ${mg===G.length?'checked':''} ${mg&&mg<G.length?'data-ind="1"':''} onchange="_rhmMarcarGrupo('${E(g)}',this.checked)" aria-label="Marcar toda la guardia ${E(g)}"></th>
+          <th>N°</th><th>Trabajador</th><th>Cargo</th><th>Días libres</th><th>Retorna a laborar</th><th></th>
+        </tr></thead>
+        <tbody>${G.map(it=>{
+          const k=_rhmClave(it.p.id,it.desde),n=_rhmNumDe(it.p.id,it.desde),si=_rhmMarcado(it),d=_rhmDias(it);
+          return`<tr class="${si?'':'off'}">
+            <td class="w"><input type="checkbox" ${si?'checked':''} onchange="_rhmMarcar('${k}',this.checked)" aria-label="Incluir a ${E(it.p.ape)}"></td>
+            <td class="rhm-num">${n!=null?n:'<span class="rhm-nuevo" title="El N° se asigna al imprimir">nuevo</span>'}</td>
+            <td><div class="rhm-nm">${E(it.p.ape)}, ${E(it.p.nom)}</div><div class="rhm-dni">DNI ${E(it.p.dni||'—')}</div></td>
+            <td>${E(String(it.p.cargo||'—').toUpperCase())}</td>
+            <td class="rhm-mo">${_rhmDM(it.desde)} → ${_rhmDM(it.hasta)}<span class="rhm-pill">${d} día${d===1?'':'s'}</span></td>
+            <td class="rhm-mo"><span class="rhm-ret">${_rhmFechaCorta(it.retorno)}</span><span class="rhm-ds">${_rhmDiaSem(it.retorno)}</span></td>
+            <td><button type="button" class="rhm-ico" onclick="_rhmImprimirUno('${k}')" title="Imprimir solo esta hoja" aria-label="Imprimir solo la hoja de ${E(it.p.ape)}">${_RHM_SVG_DOC}</button></td>
+          </tr>`;}).join('')}</tbody>
+      </table></div>`}
+    </section>`;
+  }).join('');
+  box.innerHTML=`<div class="rhm-sel">
+      <input type="checkbox" ${marc===V.length?'checked':''} ${marc&&marc<V.length?'data-ind="1"':''} onchange="_rhmTodos(this.checked)" aria-label="Marcar todos">
+      <span><b>${marc}</b> de ${V.length} seleccionada${V.length===1?'':'s'}</span>
+      <button type="button" class="rhm-lk" onclick="_rhmTodos(true)">Todos</button>
+      <button type="button" class="rhm-lk" onclick="_rhmTodos(false)">Ninguno</button>
+      <span class="der">Ordenado por guardia, fecha de salida y apellido</span>
+    </div>${html}`;
+  box.querySelectorAll('[data-ind]').forEach(x=>{x.indeterminate=true;});
 }
 
 // ── Impresión: una hoja por persona ──────────────────────────────────────
@@ -366,7 +591,7 @@ function _rhmHoja(it,num,cargo){
   </table>
   </div>`;
 }
-function _rhmDocumento(items){
+function _rhmDocumento(items,vista){
   const hojas=items.map(it=>{const n=_rhmNumDe(it.p.id,it.desde);
     return`<section class="pag">${_rhmHoja(it,n,false)}<div class="corte"></div>${_rhmHoja(it,n,true)}</section>`;}).join('');
   return`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Hoja de movimiento de personal · ${_rhmFechaCorta(_rhmDesde)} al ${_rhmFechaCorta(_rhmHasta)}</title><style>
@@ -400,22 +625,112 @@ function _rhmDocumento(items){
   .fimg img{max-height:62px;max-width:100%;object-fit:contain}
   .fl{border-top:1px solid #000;margin:1px 6% 2px}
   .fn{min-height:12px;font-size:9.5px;margin-bottom:1px;line-height:1.15}
+  .vp{font-family:Arial,sans-serif;font-size:12px;background:#fff7d6;border:1px solid #e0b100;color:#5c4400;padding:8px 12px;border-radius:6px;width:192mm;margin:0 auto 12px}
+  @media print{.vp{display:none}}
   @media screen{body{padding:18px;background:#e5e7eb}.pag{width:192mm;margin:0 auto 18px;padding:6mm;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15);height:auto;gap:12mm}}
-  </style></head><body>${hojas}<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script></body></html>`;
+  </style></head><body>${vista?'<div class="vp">Vista previa. Las hojas nuevas no tienen N° todavía: se asigna al imprimir desde GDAR.</div>':''}${hojas}${vista?'':'<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script>'}</body></html>`;
 }
-async function _rhmImprimir(){
+// ── Lista consolidada por guardia (control de garita y transporte) ──────
+//  Una tabla por guardia con una columna para que cada trabajador firme, y al
+//  pie las mismas firmas de la hoja. No usa ni asigna el N° correlativo: la
+//  numeración de la lista es solo el orden dentro de cada guardia.
+function _rhmListaDoc(items,vista){
+  const c=_rhmCfg(),E=_rhmE;
+  const logo=typeof EMPRESA!=='undefined'&&EMPRESA.logo?`<img src="${E(_rhmUrl(EMPRESA.logo))}" alt="" class="logo">`:'';
+  const grupos={};items.forEach(it=>(grupos[it.p.guardia]=grupos[it.p.guardia]||[]).push(it));
+  const firma=x=>`<div class="fi"><div class="fimg">${x.f&&x.f.imgUrl?`<img src="${E(_rhmUrl(x.f.imgUrl))}" alt="" onerror="this.remove()">`:''}</div><div class="fl"></div><div class="fn">${E(x.nombre)}</div><b>${E(x.titulo)}</b></div>`;
+  const periodo=_rhmSoloDia?'Inician libres el '+_rhmFechaCorta(_rhmDesde):'Del '+_rhmFechaCorta(_rhmDesde)+' al '+_rhmFechaCorta(_rhmHasta);
+  const tablas=Object.keys(grupos).sort().map(g=>{
+    const G=grupos[g];
+    return`<h3>GUARDIA ${E(g)} <span>· ${G.length} persona${G.length===1?'':'s'}</span></h3>
+    <table class="l">
+      <colgroup><col style="width:5%"><col style="width:27%"><col style="width:10%"><col style="width:17%"><col style="width:9%"><col style="width:9%"><col style="width:5%"><col style="width:9%"><col style="width:9%"></colgroup>
+      <thead><tr><th>N°</th><th>APELLIDOS Y NOMBRES</th><th>D.N.I.</th><th>CARGO</th><th>SALE</th><th>ÚLTIMO DÍA</th><th>DÍAS</th><th>RETORNA</th><th>FIRMA</th></tr></thead>
+      <tbody>${G.map((it,i)=>`<tr><td class="c">${i+1}</td><td>${E(it.p.ape)}, ${E(it.p.nom)}</td><td class="c">${E(it.p.dni||'')}</td><td>${E(String(it.p.cargo||'').toUpperCase())}</td><td class="c">${_rhmFechaCorta(it.desde)}</td><td class="c">${_rhmFechaCorta(it.hasta)}</td><td class="c">${_rhmDias(it)}</td><td class="c b">${_rhmFechaCorta(it.retorno)}</td><td></td></tr>`).join('')}</tbody>
+    </table>`;
+  }).join('');
+  return`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Relación de personal que baja de días libres · ${periodo}</title><style>
+  @page{size:A4 portrait;margin:10mm 9mm}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Calibri,Arial,sans-serif;color:#000;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .cab{width:100%;border-collapse:collapse;border:1.2px solid #000;table-layout:fixed}
+  .cab td{border:1px solid #000;padding:3px 6px;font-size:11px;vertical-align:middle}
+  .cab .lg{width:24%;height:56px;text-align:center}.logo{max-height:46px;max-width:100%;object-fit:contain}
+  .cab .tit{text-align:center;font-size:15px;font-weight:700}
+  .cab .per{width:24%;text-align:center;font-weight:700}
+  .dat{display:flex;gap:18px;flex-wrap:wrap;font-size:10.5px;margin:6px 0 2px}
+  .dat b{font-weight:700}
+  h3{font-size:12px;margin:12px 0 4px;padding:3px 6px;background:#e2efda;border:1px solid #000;break-after:avoid;page-break-after:avoid}
+  h3 span{font-weight:400}
+  .l{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px}
+  .l th{background:#d9d9d9;border:1px solid #000;padding:3px 3px;font-size:9px}
+  .l td{border:1px solid #000;padding:1px 4px;height:24px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .l tr{break-inside:avoid;page-break-inside:avoid}
+  .l .c{text-align:center}.l .b{font-weight:700}
+  .pie{display:flex;justify-content:space-around;gap:2%;margin-top:26px;break-inside:avoid;page-break-inside:avoid}
+  .fi{flex:1 1 0;max-width:30%;text-align:center;font-size:9.5px}
+  .fimg{height:58px;display:flex;align-items:flex-end;justify-content:center}
+  .fimg img{max-height:58px;max-width:100%;object-fit:contain}
+  .fl{border-top:1px solid #000;margin:1px 6% 2px}
+  .fn{min-height:12px;margin-bottom:1px;line-height:1.15}
+  .gen{font-size:8.5px;color:#555;text-align:right;margin-top:10px}
+  .vp{font-family:Arial,sans-serif;font-size:12px;background:#fff7d6;border:1px solid #e0b100;color:#5c4400;padding:8px 12px;border-radius:6px;margin-bottom:12px}
+  @media print{.vp{display:none}}
+  @media screen{body{padding:18px;background:#e5e7eb}.doc{width:192mm;margin:0 auto;padding:8mm;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.15)}}
+  </style></head><body><div class="doc">
+  ${vista?'<div class="vp">Vista previa. Para imprimir, cierre esta ventana y use «Imprimir» en GDAR.</div>':''}
+  <table class="cab"><tr><td class="lg">${logo}</td><td class="tit">RELACIÓN DE PERSONAL QUE BAJA DE DÍAS LIBRES</td><td class="per">${periodo}</td></tr></table>
+  <div class="dat"><span><b>Unidad:</b> ${E(c.unidad)}</span><span><b>Área:</b> ${E(c.area)}</span><span><b>Sistema:</b> ${_ROSTER_CICLO_T}X${_ROSTER_CICLO_D}</span><span><b>Régimen:</b> ${E(c.regimen)}</span><span><b>Total:</b> ${items.length} persona${items.length===1?'':'s'}</span></div>
+  ${tablas}
+  <div class="pie">${_rhmPie().map(firma).join('')}</div>
+  <div class="gen">Generado en GDAR · ${_rhmFechaCorta(_rhmHoy())}</div>
+  </div>${vista?'':'<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script>'}</body></html>`;
+}
+
+// ── Abrir la ventana: imprimir, vista previa o una sola hoja ────────────
+//  Solo «Imprimir» en formato hoja asigna N° nuevos. La vista previa y la
+//  lista consolidada no escriben nada en la base.
+async function _rhmAbrir(items,fmt,vista){
   if(_rhmOcupado)return;
-  const items=_rhmLista().filter(it=>!_rhmFuera.has(_rhmClave(it.p.id,it.desde)));
   if(!items.length){if(typeof toast==='function')toast('Marque al menos una persona',true);return;}
   // La ventana se abre antes de esperar a Supabase: si no, el navegador la bloquea
   const w=window.open('','_blank','width=1150,height=800');
   if(!w){if(typeof toast==='function')toast('El navegador bloqueó la ventana de impresión',true);return;}
-  w.document.write('<p style="font-family:sans-serif;padding:2rem">Preparando hojas…</p>');
+  w.document.write('<p style="font-family:sans-serif;padding:2rem">Preparando…</p>');
   _rhmOcupado=true;
   try{
-    const ok=await _rhmNumerar(items);
-    if(!ok){w.close();return;}
-    w.document.open();w.document.write(_rhmDocumento(items));w.document.close();
-    rRosterMovimiento();
+    const numera=fmt==='hoja'&&!vista;
+    if(numera){const ok=await _rhmNumerar(items);if(!ok){w.close();return;}}
+    w.document.open();
+    w.document.write(fmt==='lista'?_rhmListaDoc(items,vista):_rhmDocumento(items,vista));
+    w.document.close();
+    if(numera)rRosterMovimiento();
   }finally{_rhmOcupado=false;}
+}
+function _rhmImprimir(){return _rhmAbrir(_rhmElegidos(),_rhmFmt(),false);}
+function _rhmVistaPrevia(){return _rhmAbrir(_rhmElegidos(),_rhmFmt(),true);}
+function _rhmImprimirUno(clave){
+  const it=_rhmLista().find(x=>_rhmClave(x.p.id,x.desde)===clave);
+  if(it)return _rhmAbrir([it],'hoja',false);
+}
+
+// ── Exportar Excel (lo marcado que está a la vista) ─────────────────────
+function _rhmExcel(){
+  const items=_rhmElegidos();
+  if(!items.length){if(typeof toast==='function')toast('Marque al menos una persona',true);return;}
+  if(typeof XLSX==='undefined'){if(typeof toast==='function')toast('No se pudo cargar la librería de Excel',true);return;}
+  const cab=['N° hoja','Apellidos y nombres','DNI','Cargo','Categoría','Guardia','Sale de libres','Último día libre','Días','Retorna a laborar'];
+  const filas=items.map(it=>{const n=_rhmNumDe(it.p.id,it.desde);
+    return[n!=null?n:'',(it.p.ape||'')+', '+(it.p.nom||''),it.p.dni||'',it.p.cargo||'',it.p.tipo||'',it.p.guardia||'',
+      _rhmFechaCorta(it.desde),_rhmFechaCorta(it.hasta),_rhmDias(it),_rhmFechaCorta(it.retorno)];});
+  const titulo=_rhmSoloDia?'Hoja de movimiento de personal · Inician libres el '+_rhmFechaCorta(_rhmDesde)
+    :'Hoja de movimiento de personal · Bajan de libres del '+_rhmFechaCorta(_rhmDesde)+' al '+_rhmFechaCorta(_rhmHasta);
+  const ws=XLSX.utils.aoa_to_sheet([[titulo],[],cab,...filas]);
+  ws['!cols']=[{wch:9},{wch:38},{wch:11},{wch:26},{wch:11},{wch:9},{wch:14},{wch:15},{wch:6},{wch:17}];
+  if(ws.A1)ws.A1.s={font:{bold:true,sz:13}};
+  cab.forEach((_,c)=>{const r=XLSX.utils.encode_cell({r:2,c});
+    if(ws[r])ws[r].s={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1F3A5F'}},alignment:{horizontal:'center'}};});
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Hoja de movimiento');
+  XLSX.writeFile(wb,'Hoja_movimiento_'+_rhmDesde+(_rhmSoloDia?'':'_'+_rhmHasta)+'.xlsx');
 }
