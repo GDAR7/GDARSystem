@@ -30,6 +30,11 @@
 //  Cada página A4 vertical lleva la hoja dos veces: arriba la del trabajador y
 //  abajo la de cargo, marcada «CARGO» en rojo arriba a la derecha.
 //
+//  Observaciones: 💬 en cada fila (propia) y «Observación general» para quien
+//  no tiene propia. Sale dentro del recuadro de la línea diagonal; sin texto
+//  queda la diagonal. Se guarda con el N° (columna observacion,
+//  sql/hoja_movimiento_obs.sql).
+//
 //  Otros formatos: «Lista consolidada por guardia» (una tabla por guardia con
 //  columna de firma, para garita y transporte), vista previa sin imprimir,
 //  una sola hoja desde su fila y exportar a Excel. Ninguno de esos asigna N°.
@@ -51,6 +56,11 @@ let _rhmReg=null;                  // filas de hoja_movimiento; null = sin leer
 let _rhmFalta=false;               // la tabla no existe todavía
 let _rhmOcupado=false;
 let _rhmSoloDia=false;             // solo quienes inician libres el día Desde
+let _rhmObs={};                    // observaciones escritas en pantalla: clave → texto
+let _rhmObsGen='';                 // observación general (para quien no tiene propia)
+let _rhmObsAbierta=null;           // fila con el campo de observación abierto
+let _rhmSinObs=false;              // falta la columna observacion (sql/hoja_movimiento_obs.sql)
+const _RHM_OBS_MAX=240;
 const _RHM_LS='gdar_rhm_firmas';    // {adm:id, res:id} recordado en el navegador
 const _RHM_BUCKET='Equip_eco26';    // el mismo bucket de firmas del EDP de proveedores
 
@@ -111,16 +121,26 @@ async function _rhmCargar(){
       if(!data||data.length<1000)break;
     }
     _rhmReg=filas;_rhmFalta=false;
+    if(filas.length)_rhmSinObs=!('observacion' in filas[0]);
   }catch(e){
     _rhmReg=[];
     _rhmFalta=/hoja_movimiento|does not exist|schema cache/i.test(e&&e.message||'');
     if(!_rhmFalta&&typeof toast==='function')toast('No se pudo leer el correlativo de hojas: '+(e&&e.message||e),true);
   }
 }
-function _rhmNumDe(pid,desde){
-  const r=(_rhmReg||[]).find(x=>+x.personal_id===+pid&&String(x.desde).slice(0,10)===desde&&(x.motivo||'DIAS LIBRES')==='DIAS LIBRES');
-  return r?+r.numero:null;
+function _rhmRegDe(pid,desde){
+  return(_rhmReg||[]).find(x=>+x.personal_id===+pid&&String(x.desde).slice(0,10)===desde&&(x.motivo||'DIAS LIBRES')==='DIAS LIBRES')||null;
 }
+function _rhmNumDe(pid,desde){const r=_rhmRegDe(pid,desde);return r?+r.numero:null;}
+// Observación propia: lo escrito en pantalla manda; si no, lo guardado con la hoja
+function _rhmObsPropia(it){
+  const k=_rhmClave(it.p.id,it.desde);
+  if(k in _rhmObs)return String(_rhmObs[k]||'').trim();
+  const r=_rhmRegDe(it.p.id,it.desde);
+  return String(r&&r.observacion||'').trim();
+}
+// La que sale en la hoja: la propia o, si no tiene, la general
+function _rhmObsDe(it){return(_rhmObsPropia(it)||String(_rhmObsGen||'').trim()).slice(0,_RHM_OBS_MAX);}
 function _rhmMaxNum(){return(_rhmReg||[]).reduce((m,x)=>Math.max(m,+x.numero||0),0);}
 
 // Da número a las hojas que no lo tienen; devuelve false si no se pudo
@@ -135,9 +155,12 @@ async function _rhmNumerar(items){
       base=Math.max(1,Math.floor(v))-1;
     }
     const por=(typeof CU!=='undefined'&&CU&&(CU.nombre||CU.codigo))||null;
-    const filas=nuevos.map((it,i)=>({numero:base+i+1,personal_id:+it.p.id,desde:it.desde,hasta:it.hasta,retorno:it.retorno,motivo:'DIAS LIBRES',por}));
+    const filas=nuevos.map((it,i)=>{const o={numero:base+i+1,personal_id:+it.p.id,desde:it.desde,hasta:it.hasta,retorno:it.retorno,motivo:'DIAS LIBRES',por};
+      if(!_rhmSinObs)o.observacion=_rhmObsDe(it)||null;return o;});
     const{error}=await supa.from('hoja_movimiento').insert(filas);
     if(!error){await _rhmCargar();return true;}
+    // Falta la columna observacion: se numera igual, sin guardarla
+    if(!_rhmSinObs&&/observacion/i.test(error.message||'')){_rhmSinObs=true;intento--;continue;}
     // Otro usuario numeró al mismo tiempo: se relee y se intenta una vez más
     await _rhmCargar();
     if(intento===1||!/duplicate|unique/i.test(error.message||'')){
@@ -147,6 +170,23 @@ async function _rhmNumerar(items){
   }
   return false;
 }
+
+// Hojas que ya tenían N°: guarda la observación si cambió
+async function _rhmGuardarObs(items){
+  if(_rhmFalta||_rhmSinObs||typeof supa==='undefined')return;
+  for(const it of items){
+    const r=_rhmRegDe(it.p.id,it.desde),o=_rhmObsDe(it)||null;
+    if(!r||(r.observacion||null)===o)continue;
+    const{error}=await supa.from('hoja_movimiento').update({observacion:o}).eq('id',r.id);
+    if(error){if(/observacion/i.test(error.message||'')){_rhmSinObs=true;return;}
+      if(typeof toast==='function')toast('No se pudo guardar la observación: '+(error.message||error),true);return;}
+    r.observacion=o;
+  }
+}
+function _rhmObsSet(clave,v){_rhmObs[clave]=String(v||'').slice(0,_RHM_OBS_MAX);}
+function _rhmObsAbrir(clave){_rhmObsAbierta=_rhmObsAbierta===clave?null:clave;_rhmPintarLista();
+  if(_rhmObsAbierta){const x=document.getElementById('rhmObsIn');if(x&&x.focus)x.focus();}}
+function _rhmObsGenSet(v){_rhmObsGen=String(v||'').slice(0,_RHM_OBS_MAX);}
 
 // ── Firmas (registro compartido con el EDP de proveedores) ───────────────
 function _rhmFirmasElegidas(){
@@ -291,6 +331,7 @@ function _rhmContar(){
 }
 
 const _RHM_SVG_DOC='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+const _RHM_SVG_OBS='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
 const _RHM_SVG_IMP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>';
 const _RHM_SVG_BUS='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
 const _RHM_SVG_CHEV='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
@@ -384,6 +425,14 @@ const _RHM_CSS=`<style>
 .rhm-ed select{width:100%;font-family:inherit;font-size:.8rem}
 .rhm-bs{background:rgba(59,130,246,.1);border:1px solid #3b82f650;color:#60a5fa;border-radius:7px;padding:.4rem .6rem;font-size:.76rem;font-weight:700;cursor:pointer;font-family:inherit}
 .rhm-tt{font-size:.7rem;color:var(--muted2)}.rhm-tt b{color:var(--text)}
+.rhm-ta{width:100%!important;margin-top:.6rem;font-family:inherit;font-size:.82rem;resize:vertical;min-height:64px}
+.rhm-obs{font-size:.74rem;color:#fbbf24;margin-top:.2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rhm-obs.gen{color:var(--muted2);font-style:italic}
+.rhm-acc2{display:flex;gap:.4rem;justify-content:flex-end}
+.rhm-ico.on{color:#fbbf24;border-color:#f59e0b}
+.rhm-t tr.obsrow td{background:var(--panel2);padding:.6rem 1rem}
+.rhm-obsed{display:flex;gap:.6rem;align-items:center}
+.rhm-obsed input{flex:1;font-family:inherit}
 .rhm-op{color:var(--text);display:flex;gap:.65rem;align-items:flex-start;border:1px solid var(--border);border-radius:10px;padding:.7rem .85rem;cursor:pointer;margin-top:.6rem}
 .rhm-op input{margin-top:.15rem!important}
 .rhm-op.on{border-color:#3b82f6;background:rgba(59,130,246,.09)}
@@ -467,6 +516,7 @@ async function rRosterMovimiento(){
   </div>
 
   ${_rhmFalta?`<div class="rhm-av">⚠️ Falta ejecutar <b>sql/hoja_movimiento.sql</b> en Supabase. Mientras tanto las hojas salen con el N° en blanco.</div>`:''}
+  ${!_rhmFalta&&_rhmSinObs?`<div class="rhm-av">⚠️ Falta ejecutar <b>sql/hoja_movimiento_obs.sql</b> en Supabase. Las observaciones salen impresas, pero no se guardan con la hoja.</div>`:''}
 
   <div class="rhm-grid">
     <div class="rhm-main" id="rhmMain"></div>
@@ -482,6 +532,11 @@ async function rRosterMovimiento(){
         ${bloqueFirma('adm','Administración')}
         ${bloqueFirma('res','Residente')}
         ${extras}
+      </section>
+      <section class="rhm-c" style="--cc:#f59e0b">
+        <div class="rhm-ct">Observación general</div>
+        <textarea class="rhm-in rhm-ta" rows="3" maxlength="${_RHM_OBS_MAX}" placeholder="Ej.: Retorna en el bus de las 6:00 a.m." oninput="_rhmObsGenSet(this.value)" aria-label="Observación general">${E(_rhmObsGen)}</textarea>
+        <div class="rhm-tt" style="margin-top:.4rem">Sale en las hojas de quienes no tienen observación propia (💬 en su fila). Sin texto, la hoja lleva la línea diagonal.</div>
       </section>
       <section class="rhm-c" style="--cc:#a78bfa">
         <div class="rhm-ct">Formato de impresión</div>
@@ -521,22 +576,23 @@ function _rhmPintarLista(){
         <span class="rhm-gi">${info}</span>
         <span class="rhm-gc">${mg} de ${G.length} seleccionada${G.length===1?'':'s'}</span>
       </button>
-      ${pleg?'':`<div class="rhm-tw"><table class="rhm-t"><colgroup><col style="width:48px"><col style="width:72px"><col><col style="width:18%"><col style="width:21%"><col style="width:19%"><col style="width:58px"></colgroup>
+      ${pleg?'':`<div class="rhm-tw"><table class="rhm-t"><colgroup><col style="width:48px"><col style="width:72px"><col><col style="width:18%"><col style="width:21%"><col style="width:19%"><col style="width:96px"></colgroup>
         <thead><tr>
           <th class="w"><input type="checkbox" ${mg===G.length?'checked':''} ${mg&&mg<G.length?'data-ind="1"':''} onchange="_rhmMarcarGrupo('${E(g)}',this.checked)" aria-label="Marcar toda la guardia ${E(g)}"></th>
           <th>N°</th><th>Trabajador</th><th>Cargo</th><th>Días libres</th><th>Retorna a laborar</th><th></th>
         </tr></thead>
         <tbody>${G.map(it=>{
           const k=_rhmClave(it.p.id,it.desde),n=_rhmNumDe(it.p.id,it.desde),si=_rhmMarcado(it),d=_rhmDias(it);
+          const op=_rhmObsPropia(it),og=String(_rhmObsGen||'').trim(),ab=_rhmObsAbierta===k;
           return`<tr class="${si?'':'off'}">
             <td class="w"><input type="checkbox" ${si?'checked':''} onchange="_rhmMarcar('${k}',this.checked)" aria-label="Incluir a ${E(it.p.ape)}"></td>
             <td class="rhm-num">${n!=null?n:'<span class="rhm-nuevo" title="El N° se asigna al imprimir">nuevo</span>'}</td>
-            <td><div class="rhm-nm">${E(it.p.ape)}, ${E(it.p.nom)}</div><div class="rhm-dni">DNI ${E(it.p.dni||'—')}</div></td>
+            <td><div class="rhm-nm">${E(it.p.ape)}, ${E(it.p.nom)}</div><div class="rhm-dni">DNI ${E(it.p.dni||'—')}</div>${op?`<div class="rhm-obs" title="${E(op)}">💬 ${E(op)}</div>`:og?`<div class="rhm-obs gen" title="Observación general">💬 ${E(og)}</div>`:''}</td>
             <td>${E(String(it.p.cargo||'—').toUpperCase())}</td>
             <td class="rhm-mo">${_rhmDM(it.desde)} → ${_rhmDM(it.hasta)}<span class="rhm-pill">${d} día${d===1?'':'s'}</span></td>
             <td class="rhm-mo"><span class="rhm-ret">${_rhmFechaCorta(it.retorno)}</span><span class="rhm-ds">${_rhmDiaSem(it.retorno)}</span></td>
-            <td><button type="button" class="rhm-ico" onclick="_rhmImprimirUno('${k}')" title="Imprimir solo esta hoja" aria-label="Imprimir solo la hoja de ${E(it.p.ape)}">${_RHM_SVG_DOC}</button></td>
-          </tr>`;}).join('')}</tbody>
+            <td><div class="rhm-acc2"><button type="button" class="rhm-ico${op||ab?' on':''}" onclick="_rhmObsAbrir('${k}')" title="Observación de esta hoja" aria-label="Observación de ${E(it.p.ape)}" aria-expanded="${ab}">${_RHM_SVG_OBS}</button><button type="button" class="rhm-ico" onclick="_rhmImprimirUno('${k}')" title="Imprimir solo esta hoja" aria-label="Imprimir solo la hoja de ${E(it.p.ape)}">${_RHM_SVG_DOC}</button></div></td>
+          </tr>${ab?`<tr class="obsrow"><td colspan="7"><div class="rhm-obsed"><span class="rhm-lbl">Observación</span><input id="rhmObsIn" type="text" class="rhm-in" maxlength="${_RHM_OBS_MAX}" value="${E(op)}" placeholder="${og?'Vacío: sale la general':'Vacío: sale la línea diagonal'}" oninput="_rhmObsSet('${k}',this.value)" onkeydown="if(event.key==='Enter')_rhmObsAbrir('${k}')" aria-label="Observación de ${E(it.p.ape)}"><button type="button" class="rhm-bs" onclick="_rhmObsAbrir('${k}')">Listo</button></div></td></tr>`:''}`;}).join('')}</tbody>
       </table></div>`}
     </section>`;
   }).join('');
@@ -557,7 +613,7 @@ function _rhmUrl(ruta){
   return window.location.href.split(/[?#]/)[0].replace(/[^\/\\]+$/,'')+ruta;
 }
 function _rhmHoja(it,num,cargo){
-  const c=_rhmCfg(),p=it.p,E=_rhmE;
+  const c=_rhmCfg(),p=it.p,E=_rhmE,obs=_rhmObsDe(it);
   const logo=typeof EMPRESA!=='undefined'&&EMPRESA.logo?`<img src="${E(_rhmUrl(EMPRESA.logo))}" alt="" class="logo">`:'';
   const caja=(x,t)=>`<td class="x">${x?'X':''}</td><td>${t}</td>`;
   const firma=(f,nombre,t)=>`<div class="fi"><div class="fimg">${f&&f.imgUrl?`<img src="${E(_rhmUrl(f.imgUrl))}" alt="" onerror="this.remove()">`:''}</div><div class="fl"></div><div class="fn">${E(nombre)}</div><b>${E(t)}</b></div>`;
@@ -583,7 +639,7 @@ function _rhmHoja(it,num,cargo){
   <table class="t">
     <colgroup><col style="width:28%"><col style="width:26%"><col style="width:17%"><col style="width:29%"></colgroup>
     <tr class="sp"><td colspan="4"></td></tr>
-    <tr class="obs"><td colspan="4"><svg viewBox="0 0 100 10" preserveAspectRatio="none"><line x1="0" y1="1" x2="96" y2="9" stroke="#2f5597" stroke-width=".6" vector-effect="non-scaling-stroke"/></svg></td></tr>
+    <tr class="obs"><td colspan="4">${obs?`<div class="ot"><b>OBSERVACIONES:</b> ${E(obs)}</div>`:'<svg viewBox="0 0 100 10" preserveAspectRatio="none"><line x1="0" y1="1" x2="96" y2="9" stroke="#2f5597" stroke-width=".6" vector-effect="non-scaling-stroke"/></svg>'}</td></tr>
     <tr class="sp"><td colspan="4"></td></tr>
     <tr><td class="b">DESDE:</td><td class="c">${_rhmFechaLarga(it.desde)}</td><td class="c b">HASTA:</td><td class="c">${_rhmFechaLarga(it.hasta)}</td></tr>
     <tr><td class="b">EMPIEZA A LABORAR:</td><td class="c">${_rhmFechaLarga(it.retorno)}</td><td class="c b">GUARDIA:</td><td class="c">${E(p.guardia)}</td></tr>
@@ -616,7 +672,8 @@ function _rhmDocumento(items,vista){
   .t tr:first-child td{border-top:0}
   .t td:first-child{border-left:0}.t td:last-child{border-right:0}
   .sp td{height:9px;border-left:0!important;border-right:0!important}
-  .obs td{height:44px;padding:0}.obs svg{display:block;width:100%;height:44px}
+  .obs td{height:44px;padding:0;white-space:normal}.obs svg{display:block;width:100%;height:44px}
+  .ot{height:44px;overflow:hidden;padding:3px 6px;font-size:10.5px;line-height:1.27;color:#1f3a7a;word-wrap:break-word}
   .fir td{border-bottom:0;height:auto;padding:2px 0 6px;white-space:normal}
   .fs{display:flex;justify-content:space-around}
   .fs{gap:2%;padding:0 2%}
@@ -700,7 +757,7 @@ async function _rhmAbrir(items,fmt,vista){
   _rhmOcupado=true;
   try{
     const numera=fmt==='hoja'&&!vista;
-    if(numera){const ok=await _rhmNumerar(items);if(!ok){w.close();return;}}
+    if(numera){const ok=await _rhmNumerar(items);if(!ok){w.close();return;}await _rhmGuardarObs(items);}
     w.document.open();
     w.document.write(fmt==='lista'?_rhmListaDoc(items,vista):_rhmDocumento(items,vista));
     w.document.close();
@@ -719,14 +776,14 @@ function _rhmExcel(){
   const items=_rhmElegidos();
   if(!items.length){if(typeof toast==='function')toast('Marque al menos una persona',true);return;}
   if(typeof XLSX==='undefined'){if(typeof toast==='function')toast('No se pudo cargar la librería de Excel',true);return;}
-  const cab=['N° hoja','Apellidos y nombres','DNI','Cargo','Categoría','Guardia','Sale de libres','Último día libre','Días','Retorna a laborar'];
+  const cab=['N° hoja','Apellidos y nombres','DNI','Cargo','Categoría','Guardia','Sale de libres','Último día libre','Días','Retorna a laborar','Observación'];
   const filas=items.map(it=>{const n=_rhmNumDe(it.p.id,it.desde);
     return[n!=null?n:'',(it.p.ape||'')+', '+(it.p.nom||''),it.p.dni||'',it.p.cargo||'',it.p.tipo||'',it.p.guardia||'',
-      _rhmFechaCorta(it.desde),_rhmFechaCorta(it.hasta),_rhmDias(it),_rhmFechaCorta(it.retorno)];});
+      _rhmFechaCorta(it.desde),_rhmFechaCorta(it.hasta),_rhmDias(it),_rhmFechaCorta(it.retorno),_rhmObsDe(it)];});
   const titulo=_rhmSoloDia?'Hoja de movimiento de personal · Inician libres el '+_rhmFechaCorta(_rhmDesde)
     :'Hoja de movimiento de personal · Bajan de libres del '+_rhmFechaCorta(_rhmDesde)+' al '+_rhmFechaCorta(_rhmHasta);
   const ws=XLSX.utils.aoa_to_sheet([[titulo],[],cab,...filas]);
-  ws['!cols']=[{wch:9},{wch:38},{wch:11},{wch:26},{wch:11},{wch:9},{wch:14},{wch:15},{wch:6},{wch:17}];
+  ws['!cols']=[{wch:9},{wch:38},{wch:11},{wch:26},{wch:11},{wch:9},{wch:14},{wch:15},{wch:6},{wch:17},{wch:50}];
   if(ws.A1)ws.A1.s={font:{bold:true,sz:13}};
   cab.forEach((_,c)=>{const r=XLSX.utils.encode_cell({r:2,c});
     if(ws[r])ws[r].s={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1F3A5F'}},alignment:{horizontal:'center'}};});
