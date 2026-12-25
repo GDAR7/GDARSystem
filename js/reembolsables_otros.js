@@ -176,6 +176,7 @@ function rViaticos(){
           </select>
           ${(_viaFiltProv||_viaFiltProy||_viaFiltCod||_viaFiltEdp)?`<button onclick="_viaFiltProv='';_viaFiltProy='';_viaFiltCod='';_viaFiltEdp='';rViaticos()" style="background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--muted2);padding:.3rem .55rem;font-size:.7rem;cursor:pointer">✕ Limpiar</button>`:''}
           <button onclick="_viaPrintDetalle()" style="background:transparent;border:1px solid #ef444460;border-radius:6px;color:#ef4444;padding:.3rem .7rem;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap" title="Imprime el detalle agrupado Código → Proveedor → Factura, respetando los filtros activos">🖨 PDF</button>
+          <button id="viaBtnUnir" onclick="_viaUnirPdf()" style="background:transparent;border:1px solid #f9731660;border-radius:6px;color:#f97316;padding:.3rem .7rem;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap" title="Une en un solo PDF los comprobantes de las facturas filtradas, ordenados por factura de menor a mayor">📎 Unir PDF</button>
           <input type="file" id="riFile" accept=".csv,.txt" style="display:none" onchange="_riArchivo(this)">
           <button onclick="_riAbrir()" style="background:transparent;border:1px solid #06b6d460;border-radius:6px;color:#06b6d4;padding:.3rem .7rem;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap" title="Cargar registros desde un archivo CSV">📥 Importar CSV</button>
           <button onclick="_viaExportXls()" style="background:#166534;border:none;border-radius:6px;color:#fff;padding:.3rem .7rem;font-size:.72rem;font-weight:700;cursor:pointer;white-space:nowrap">📊 Excel</button>
@@ -396,6 +397,83 @@ async function _viaDelSel(){
   rViaticos();
   if(ok.size===ids.length)toast(`${ok.size} registro${ok.size>1?'s':''} eliminado${ok.size>1?'s':''}`);
   else toast(`Se eliminaron ${ok.size} de ${ids.length}. Los demás no se pudieron borrar (revise permisos).`,true);
+}
+
+// ── Unir PDF: los comprobantes de lo filtrado en un solo archivo ─────────
+//  Toma las filas que se ven con los filtros, deja un PDF por enlace (una
+//  factura con varios ítems comparte el mismo PDF) y los ordena por serie y
+//  número de menor a mayor (RCU 07-2, RCU 07-3 … RCU 07-21). La librería
+//  pdf-lib se descarga solo al pulsar el botón. No escribe nada en la base.
+const _VIA_PDFLIB='https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+let _viaUniendo=false,_viaPdfLibP=null;
+function _viaCargarPdfLib(){
+  if(typeof PDFLib!=='undefined')return Promise.resolve(PDFLib);
+  if(!_viaPdfLibP)_viaPdfLibP=new Promise((ok,mal)=>{
+    const s=document.createElement('script');s.src=_VIA_PDFLIB;
+    s.onload=()=>typeof PDFLib!=='undefined'?ok(PDFLib):mal(new Error('pdf-lib no cargó'));
+    s.onerror=()=>{_viaPdfLibP=null;mal(new Error('No se pudo descargar pdf-lib (¿sin internet?)'));};
+    document.head.appendChild(s);
+  });
+  return _viaPdfLibP;
+}
+const _viaFacTxt=r=>`${r.serie||''} - ${r.correlativo||''}`.trim();
+function _viaOrdenFactura(a,b){
+  const s=String(a.serie||'').localeCompare(String(b.serie||''),'es',{numeric:true,sensitivity:'base'});
+  if(s)return s;
+  const na=parseInt(a.correlativo,10),nb=parseInt(b.correlativo,10);
+  if(isFinite(na)&&isFinite(nb)&&na!==nb)return na-nb;
+  return String(a.correlativo||'').localeCompare(String(b.correlativo||''),'es',{numeric:true})||(a.id-b.id);
+}
+// Devuelve {docs:[{url,factura,proveedor}], sinPdf:['RCU 07 - 5', …]}
+function _viaFacturasPdf(rows){
+  const orden=rows.slice().sort(_viaOrdenFactura);
+  const vistos=new Set(),docs=[],conPdf=new Set(),sinPdf=[];
+  orden.forEach(r=>{
+    if(!r.pdfUrl)return;
+    conPdf.add(_viaFacTxt(r));
+    if(vistos.has(r.pdfUrl))return;
+    vistos.add(r.pdfUrl);docs.push({url:r.pdfUrl,factura:_viaFacTxt(r),proveedor:r.proveedor||''});
+  });
+  orden.forEach(r=>{const f=_viaFacTxt(r);if(!r.pdfUrl&&!conPdf.has(f)&&!sinPdf.includes(f))sinPdf.push(f);});
+  return{docs,sinPdf};
+}
+async function _viaUnirPdf(){
+  if(_viaUniendo)return;
+  const{docs,sinPdf}=_viaFacturasPdf(_viaRows());
+  if(!docs.length){toast('Las facturas filtradas no tienen PDF adjunto',true);return;}
+  if(!confirm(`Se unirán ${docs.length} PDF en un solo archivo, ordenados por factura (${docs[0].factura} … ${docs[docs.length-1].factura}).`
+    +(sinPdf.length?`\n\n${sinPdf.length} factura(s) sin PDF quedan fuera: ${sinPdf.slice(0,8).join(', ')}${sinPdf.length>8?'…':''}`:'')))return;
+  _viaUniendo=true;
+  const btn=document.getElementById('viaBtnUnir');if(btn)btn.disabled=true;
+  const fallidos=[];
+  try{
+    toast('Preparando la unión de PDF…');
+    const L=await _viaCargarPdfLib();
+    const out=await L.PDFDocument.create();
+    for(let i=0;i<docs.length;i++){
+      const d=docs[i];
+      if(btn)btn.textContent=`📎 Uniendo ${i+1}/${docs.length}…`;
+      try{
+        const res=await fetch(d.url);
+        if(!res.ok)throw new Error('HTTP '+res.status);
+        const src=await L.PDFDocument.load(await res.arrayBuffer(),{ignoreEncryption:true});
+        const pags=await out.copyPages(src,src.getPageIndices());
+        pags.forEach(p=>out.addPage(p));
+      }catch(e){fallidos.push(d.factura);console.warn('Unir PDF: no se pudo agregar',d.factura,e);}
+    }
+    if(!out.getPageCount()){toast('No se pudo leer ninguno de los PDF',true);return;}
+    const bytes=await out.save();
+    const nom=('Reembolsables_'+(_viaFiltCod||'todos')+'_'+(typeof today==='function'?today():new Date().toISOString().slice(0,10))).replace(/[^\w-]+/g,'_')+'.pdf';
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    const a=document.createElement('a');a.href=url;a.download=nom;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    if(fallidos.length)alert(`PDF unido con ${docs.length-fallidos.length} de ${docs.length} comprobantes.\n\nNo se pudieron leer: ${fallidos.join(', ')}.\nRevise que esos archivos abran bien desde el 📄 de su fila.`);
+    else toast(`PDF unido: ${docs.length} comprobantes, ${out.getPageCount()} páginas`);
+  }catch(e){toast('Error al unir PDF: '+e.message,true);}
+  finally{
+    _viaUniendo=false;
+    const b=document.getElementById('viaBtnUnir');if(b){b.disabled=false;b.textContent='📎 Unir PDF';}
+  }
 }
 
 function _viaExportXls(){
