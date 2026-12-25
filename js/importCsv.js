@@ -149,9 +149,12 @@ function _riAnalizar(texto){
     const v=(fila[i]==null?'':String(fila[i])).trim();
     return _RI_NUM.includes(campo)?_csvNum(v):v;
   };
-  const clave=r=>[r.serie,r.correlativo,_riNorm(r.desc),(+r.importe||0).toFixed(2)].join('|');
-  const yaEnBase=new Set((DB.viaticos||[]).map(clave));
-  const vistas=new Set();
+  // Una línea «ya existe» si coincide en fecha, serie, correlativo, descripción
+  // y subtotal. La fecha entra porque S.V. reinicia su numeración cada mes: sin
+  // ella, el S.V. 1 de noviembre chocaba con el S.V. 1 de octubre.
+  const clave=r=>[String(r.fecha||'').slice(0,10),r.serie,r.correlativo,_riNorm(r.desc),(+r.importe||0).toFixed(2)].join('|');
+  const yaEnBase=new Map();(DB.viaticos||[]).forEach(x=>{const k=clave(x);if(!yaEnBase.has(k))yaEnBase.set(k,x);});
+  const vistas=new Map();   // clave → línea del archivo donde apareció primero
 
   const listas=[],problemas=[],duplicadas=[];
   const notasProy=new Set();
@@ -199,8 +202,10 @@ function _riAnalizar(texto){
       problemas.push({linea:nLinea,motivo:`aviso: el subtotal del archivo (${subCsv.toFixed(2)}) no cuadra con cantidad × precio (${r.importe.toFixed(2)}) — se usa el calculado`,desc:r.desc,aviso:true});
 
     const k=clave(r);
-    if(yaEnBase.has(k)||vistas.has(k)){duplicadas.push({linea:nLinea,rec:r});continue;}
-    vistas.add(k);
+    if(yaEnBase.has(k)){const e=yaEnBase.get(k);const[a,m,d]=String(e.fecha||'').slice(0,10).split('-');
+      duplicadas.push({linea:nLinea,rec:r,desc:r.desc,motivo:`ya existe en el sistema: registro ID ${e.id}${d?' del '+d+'/'+m+'/'+a:''}`});continue;}
+    if(vistas.has(k)){duplicadas.push({linea:nLinea,rec:r,desc:r.desc,motivo:`repetida dentro del archivo (igual a la línea ${vistas.get(k)})`});continue;}
+    vistas.set(k,nLinea);
     listas.push({linea:nLinea,rec:r});
   }
   return{delim,total:filas.length-1,map,sinUsar,listas,problemas,duplicadas,vacias,
