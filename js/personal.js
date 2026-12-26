@@ -1786,7 +1786,24 @@ function rRoster(){
             <label style="font-size:.65rem;color:var(--muted2);display:block;margin-bottom:.3rem;text-transform:uppercase;letter-spacing:.05em">Fecha fin</label>
             <input type="date" id="rosterExportHasta" style="width:100%;background:var(--panel2);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:.4rem .7rem;font-size:.82rem;box-sizing:border-box;color-scheme:dark">
           </div>
-          <div style="font-size:.62rem;color:var(--muted2)">Máximo 90 días por exportación. Se incluyen todas las guardias con personal activo.</div>
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.3rem">
+              <label style="font-size:.65rem;color:var(--muted2);text-transform:uppercase;letter-spacing:.05em">Cargos <span id="rosterExportNCargo" style="text-transform:none;letter-spacing:0"></span></label>
+              <span style="display:flex;gap:.6rem">
+                <button type="button" onclick="_rosterExportMarcar(true)" style="background:none;border:none;color:#a855f7;cursor:pointer;font-size:.68rem;padding:0">Todos</button>
+                <button type="button" onclick="_rosterExportMarcar(false)" style="background:none;border:none;color:#a855f7;cursor:pointer;font-size:.68rem;padding:0">Ninguno</button>
+              </span>
+            </div>
+            <div id="rosterExportCargos" style="max-height:170px;overflow-y:auto;background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:.25rem .3rem"></div>
+          </div>
+          <div>
+            <label style="font-size:.65rem;color:var(--muted2);display:block;margin-bottom:.3rem;text-transform:uppercase;letter-spacing:.05em">Agrupar por</label>
+            <div style="display:flex;gap:1rem;font-size:.78rem;color:var(--text)">
+              <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer;text-transform:none;letter-spacing:0;font-size:.78rem;color:var(--text)"><input type="radio" name="rosterExportAgr" value="guardia" checked style="width:auto;margin:0;accent-color:#10b981"> Guardia</label>
+              <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer;text-transform:none;letter-spacing:0;font-size:.78rem;color:var(--text)"><input type="radio" name="rosterExportAgr" value="cargo" style="width:auto;margin:0;accent-color:#10b981"> Cargo</label>
+            </div>
+          </div>
+          <div style="font-size:.62rem;color:var(--muted2)">Máximo 90 días por exportación. Se incluye el personal activo con guardia de los cargos marcados.</div>
         </div>
         <div style="display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.1rem">
           <button onclick="_rosterCloseExport()" style="background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:.4rem 1rem;color:var(--text);cursor:pointer;font-size:.8rem">Cancelar</button>
@@ -1922,8 +1939,30 @@ function _rosterOpenExport(){
   const hasta=_rosterAddDays(desde,34);
   document.getElementById('rosterExportDesde').value=desde;
   document.getElementById('rosterExportHasta').value=hasta;
+  // Cargos: los del personal activo con guardia. Vienen marcados los que filtra
+  // la pantalla (o todos, si no hay filtro de cargo).
+  const box=document.getElementById('rosterExportCargos');
+  if(box){
+    const cnt={};
+    (DB.personal||[]).filter(p=>p.est==='Activo'&&_ROSTER_GUARDIAS.includes(p.guardia))
+      .forEach(p=>{const k=(p.cargo||'Sin cargo').toUpperCase();cnt[k]=(cnt[k]||0)+1;});
+    const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    box.innerHTML=Object.keys(cnt).sort().map(c=>`<label style="display:flex;align-items:center;gap:.45rem;padding:.2rem .3rem;cursor:pointer;text-transform:none;letter-spacing:0;font-size:.72rem;color:var(--text)">
+      <input type="checkbox" class="rosterExpCargo" value="${esc(c)}" ${!_rosterFiltroCargos.size||_rosterFiltroCargos.has(c)?'checked':''} onchange="_rosterExportContar()" style="width:15px;height:15px;margin:0;flex:0 0 15px;accent-color:#a855f7">
+      <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c)}</span>
+      <span style="font-size:.62rem;color:var(--muted2)">${cnt[c]}</span></label>`).join('')
+      ||'<div style="font-size:.7rem;color:var(--muted2);padding:.3rem">Sin personal activo con guardia</div>';
+  }
+  _rosterExportContar();
   modal.style.display='flex';
 }
+function _rosterExportCargosSel(){return[...document.querySelectorAll('.rosterExpCargo')].filter(x=>x.checked).map(x=>x.value);}
+function _rosterExportContar(){
+  const el=document.getElementById('rosterExportNCargo');if(!el)return;
+  const tot=document.querySelectorAll('.rosterExpCargo').length,n=_rosterExportCargosSel().length;
+  el.textContent=`· ${n} de ${tot}`;
+}
+function _rosterExportMarcar(si){document.querySelectorAll('.rosterExpCargo').forEach(x=>{x.checked=si;});_rosterExportContar();}
 function _rosterCloseExport(){
   const m=document.getElementById('rosterExportModal');
   if(m)m.style.display='none';
@@ -1933,16 +1972,24 @@ function _rosterDoExport(){
   const hasta=document.getElementById('rosterExportHasta').value;
   if(!desde||!hasta){toast('Selecciona ambas fechas',true);return;}
   if(desde>hasta){toast('La fecha inicio debe ser menor a la fecha fin',true);return;}
+  const tot=document.querySelectorAll('.rosterExpCargo').length,sel=_rosterExportCargosSel();
+  if(tot&&!sel.length){toast('Marque al menos un cargo',true);return;}
+  const agrupar=document.querySelector('input[name="rosterExportAgr"]:checked')?.value==='cargo'?'cargo':'guardia';
   _rosterCloseExport();
-  _rosterExportXLSX(desde,hasta);
+  _rosterExportXLSX(desde,hasta,{cargos:sel.length<tot?new Set(sel):null,agrupar});
 }
 
-function _rosterExportXLSX(desde,hasta){
+// opts.cargos: Set de cargos (en mayúsculas) a incluir; null = todos.
+// opts.agrupar: 'guardia' (como siempre) o 'cargo' (un bloque por cargo).
+function _rosterExportXLSX(desde,hasta,opts){
+  opts=opts||{};
   // Construir rango de días
   const dias=[];let cur=desde;
   while(cur<=hasta){dias.push(cur);cur=_rosterAddDays(cur,1);}
   if(dias.length>91){toast('Máximo 90 días por exportación',true);return;}
-  const personalActivo=(DB.personal||[]).filter(p=>p.est==='Activo');
+  const _cargoDe=p=>(p.cargo||'Sin cargo').toUpperCase();
+  const personalActivo=(DB.personal||[]).filter(p=>p.est==='Activo'&&(!opts.cargos||opts.cargos.has(_cargoDe(p))));
+  const porCargo=opts.agrupar==='cargo';
   const DN=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
   const _fmt=iso=>{const[,m,d]=iso.split('-');return`${d}/${m}`;};
   const _dow=iso=>new Date(iso+'T12:00:00').getDay();
@@ -1952,32 +1999,39 @@ function _rosterExportXLSX(desde,hasta){
   const wsData=[];
   // Títulos
   wsData.push([S('ROSTER DE GUARDIAS',true,'1E3A5F','FFFFFF','center',10),...Array(nCols-1).fill(S('',false,'1E3A5F','FFFFFF'))]);
-  wsData.push([S(`Período: ${_fmt(desde)} al ${_fmt(hasta)}  ·  ${dias.length} días`,false,'EFF6FF','3B82F6','center'),...Array(nCols-1).fill(S('',false,'EFF6FF'))]);
+  const _subt=(opts.cargos?`  ·  ${opts.cargos.size} cargo${opts.cargos.size===1?'':'s'}`:'')+(porCargo?'  ·  agrupado por cargo':'');
+  wsData.push([S(`Período: ${_fmt(desde)} al ${_fmt(hasta)}  ·  ${dias.length} días${_subt}`,false,'EFF6FF','3B82F6','center'),...Array(nCols-1).fill(S('',false,'EFF6FF'))]);
   wsData.push([S(`Exportado: ${today()}`,false,'F8FAFC','64748b','center'),...Array(nCols-1).fill(S('',false,'F8FAFC'))]);
   wsData.push(Array(nCols).fill(S('')));
   const GRD_HDR={'A':['14532D','FFFFFF'],'B':['1E1B4B','FFFFFF'],'C':['7C2D12','FFFFFF']};
   const GRD_ROW={'A':['D1FAE5','10b981'],'B':['EDE9FE','6366F1'],'C':['FEE2E2','DC2626']};
   const merges=[{s:{r:0,c:0},e:{r:0,c:nCols-1}},{s:{r:1,c:0},e:{r:1,c:nCols-1}},{s:{r:2,c:0},e:{r:2,c:nCols-1}}];
   let curRow=4;
-  _ROSTER_GUARDIAS.forEach(grd=>{
-    const cfg=_rosterGetCfg(grd);
-    const personas=personalActivo.filter(p=>p.guardia===grd);
+  // Bloques: uno por guardia (como siempre) o uno por cargo
+  const _conGrd=personalActivo.filter(p=>_ROSTER_GUARDIAS.includes(p.guardia));
+  const bloques=porCargo
+    ?[...new Set(_conGrd.map(_cargoDe))].sort().map(c=>({titulo:`CARGO: ${c}`,col2:'GUARDIA',hdr:['1E3A5F','FFFFFF'],
+        personas:_conGrd.filter(p=>_cargoDe(p)===c).sort((a,b)=>String(a.guardia).localeCompare(String(b.guardia))||String(a.ape||'').localeCompare(String(b.ape||'')))}))
+    :_ROSTER_GUARDIAS.map(grd=>{const cfg=_rosterGetCfg(grd);
+        const turno=cfg?(cfg.turno==='NOCHE'?'Turno Noche':cfg.turno==='MIXTO'?'Mixto 7D+7N':cfg.turno==='MIXTO_NT'?'Mixto 7N+7D':'Turno Día'):'Sin configurar';
+        const ciclo=cfg?`· Inicio ciclo: ${cfg.fechaInicio}`:'';
+        return{titulo:`GUARDIA ${grd}`,extra:`  ·  ${turno}  ${ciclo}`,col2:'CARGO',hdr:GRD_HDR[grd]||['1E3A5F','FFFFFF'],personas:_conGrd.filter(p=>p.guardia===grd)};});
+  bloques.forEach(B=>{
+    const personas=B.personas;
     if(!personas.length)return;
-    const [hBg,hTx]=GRD_HDR[grd]||['1E3A5F','FFFFFF'];
-    const [rBg,rTx]=GRD_ROW[grd]||['EFF6FF','334155'];
-    const turno=cfg?(cfg.turno==='NOCHE'?'Turno Noche':cfg.turno==='MIXTO'?'Mixto 7D+7N':cfg.turno==='MIXTO_NT'?'Mixto 7N+7D':'Turno Día'):'Sin configurar';
-    const ciclo=cfg?`· Inicio ciclo: ${cfg.fechaInicio}`:'';
-    // Encabezado guardia
-    wsData.push([S(`GUARDIA ${grd}  ·  ${personas.length} personas  ·  ${turno}  ${ciclo}`,true,hBg,hTx,'left',9),...Array(nCols-1).fill(S('',false,hBg))]);
+    const [hBg,hTx]=B.hdr;
+    // Encabezado del bloque
+    wsData.push([S(`${B.titulo}  ·  ${personas.length} persona${personas.length===1?'':'s'}${B.extra||''}`,true,hBg,hTx,'left',9),...Array(nCols-1).fill(S('',false,hBg))]);
     merges.push({s:{r:curRow,c:0},e:{r:curRow,c:nCols-1}});
     curRow++;
     // Cabecera columnas
     const dayHdrs=dias.map(d=>{const dow=_dow(d);return{v:`${_fmt(d)}\n${DN[dow]}`,t:'s',s:{font:{bold:true,color:{rgb:dow===0?'DC2626':'FFFFFF'},sz:7},fill:{fgColor:{rgb:'334155'}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:BOR}};});
-    wsData.push([S('NOMBRE',true,'334155','FFFFFF'),S('CARGO',true,'334155','FFFFFF'),...dayHdrs]);
+    wsData.push([S('NOMBRE',true,'334155','FFFFFF'),S(B.col2,true,'334155','FFFFFF'),...dayHdrs]);
     curRow++;
     // Filas de personas
     personas.forEach((p,i)=>{
       const bg=i%2===0?'F8FAFC':'FFFFFF';
+      const cfg=_rosterGetCfg(p.guardia);
       const dayCells=dias.map(d=>{
         const tipoBase=_rosterTipoPersona(d,cfg,p.id);
         const ovr=_rosterOvrDe(p.id,d);
@@ -1990,7 +2044,7 @@ function _rosterExportXLSX(desde,hasta){
         const cb=!t?bg:t==='TD'?'D1FAE5':t==='TN'?'EDE9FE':_esDL?'F1F5F9':'FFFFFF';
         return{v:lbl,t:'s',s:{font:{bold:!!t,color:{rgb:col},sz:7},fill:{fgColor:{rgb:cb}},alignment:{horizontal:'center',vertical:'center'},border:BOR}};
       });
-      wsData.push([S(`${p.ape||''}, ${p.nom||''}`,false,bg,'0F172A'),S((p.cargo||'').toUpperCase().slice(0,22),false,bg,'334155'),...dayCells]);
+      wsData.push([S(`${p.ape||''}, ${p.nom||''}`,false,bg,'0F172A'),porCargo?S('Guardia '+p.guardia,false,bg,'334155','center'):S((p.cargo||'').toUpperCase().slice(0,22),false,bg,'334155'),...dayCells]);
       curRow++;
     });
     wsData.push(Array(nCols).fill(S('')));
@@ -2001,8 +2055,8 @@ function _rosterExportXLSX(desde,hasta){
   ws['!merges']=merges;
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Roster');
-  XLSX.writeFile(wb,`Roster_Guardias_${desde}_${hasta}.xlsx`);
-  toast(`✓ Excel exportado · ${dias.length} días · ${personalActivo.filter(p=>p.guardia).length} personas`);
+  XLSX.writeFile(wb,`Roster_${porCargo?'por_Cargo':'Guardias'}${opts.cargos?'_'+(opts.cargos.size===1?[...opts.cargos][0].replace(/[^\w]+/g,'_').slice(0,30):opts.cargos.size+'_cargos'):''}_${desde}_${hasta}.xlsx`);
+  toast(`✓ Excel exportado · ${dias.length} días · ${_conGrd.length} personas`);
 }
 
 let _rosterCfgGrd=null;
