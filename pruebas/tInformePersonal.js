@@ -104,6 +104,29 @@ ev("navigator.userAgent='Firefox/130'");ev('_ifpPrint()');es('  otro navegador: 
 es('Excel: hojas',libro.map(x=>x[0]).join('|'),'Resumen|Nuevos ingresos|Asistencia por día|Por guardia|Por cargo|Inasistencias|Retiros');
 es('  todas las filas del ancho del encabezado',libro.every(([,A])=>A.slice(3).every(r=>r.length===A[2].length)),true);
 
+console.log('\n== Filtro por proyecto ==');
+// 3 (ZETA) es del proyecto B; el resto del A. Una falta de RIOS se marcó en el proyecto B.
+P.forEach(p=>{p.proy=p.id===3?'EPY-B':'EPY-A';});
+ctx.DB.proyectos=[{codigo:'EPY-A',nombre:'DIQUE <R3>',estado:'Activo'},{codigo:'EPY-B',nombre:'CERCO',estado:'Activo'},{codigo:'EPY-Z',nombre:'VIEJO',estado:'Completado'}];
+const falta=T.find(r=>r.personalId===2&&r.fecha==='2026-12-20');falta.proy='EPY-B';
+ev("_ifpSetModo('sem');_ifpSetProy('')");
+es('lista: todos + proyectos usados o activos',(nodo.innerHTML.match(/<option value="[^"]*"/g)||[]).join('|'),'<option value=""|<option value="EPY-A"|<option value="EPY-B"');
+es('  "Todos" no cambia las cuentas',ev('_ifpDatos().c.n+"/"+_ifpDatos().c.tot.F'),'5/5');
+ev("_ifpSetProy('EPY-A');D=_ifpDatos()");
+es('proyecto A: sin el trabajador de B',ev('D.c.gente.map(x=>x.id).sort().join()'),'1,2,4,5');
+es('  y sin la falta marcada en B',ev('D.c.tot.F'),4);
+es('  queda elegido en la lista',/<option value="EPY-A" selected>/.test(nodo.innerHTML),true);
+es('  el resumen nombra el proyecto (escapado)',/en el proyecto <b>EPY-A · DIQUE &lt;R3&gt;<\/b>/.test(nodo.innerHTML)&&/<em>Proyecto EPY-A<\/em>/.test(nodo.innerHTML),true);
+ev("_ifpSetProy('EPY-B');D=_ifpDatos()");
+es('proyecto B: su trabajador y la falta marcada en B',ev('D.c.gente.map(x=>x.id+":"+_ifpObra(x.o)+":"+x.o.F).join()'),'2:0:1,3:7:0');
+es('  la marca sin persona no se atribuye',ev('D.c.sueltas'),0);
+ev("_ifpSetNotas('Solo B')");
+es('  observaciones aparte por proyecto',Object.keys(store).includes('_ifpNotas_2026-12-14_2026-12-20_EPY-B')&&store['_ifpNotas_2026-12-14_2026-12-20']==='Paro < 2 h',true);
+libro=[];ev('_ifpExcel()');
+es('  Excel: el título dice el proyecto',/PROYECTO EPY-B · CERCO/.test(libro[0][1][0][0]),true);
+ev("_ifpSetProy('EPY-Z')");es('proyecto sin tareaje: lo dice',/No hay tareaje registrado del proyecto EPY-Z/.test(nodo.innerHTML),true);
+ev("_ifpSetProy('')");delete falta.proy;
+
 console.log('\n== Conexión ==');
 const H=lee('index.html');
 es('página, archivo, menú y ruta',[/id="page-informePersonal"/.test(H),/informePeriodo\.js[^]*informePersonal\.js\?v=\d/.test(H),/administracion:\{[^]*?key:'informePersonal'[^]*?remuneraciones:/.test(lee('js/config.js')),/informePersonal:rInformePersonal/.test(lee('js/utils.js'))].join(),'true,true,true,true');

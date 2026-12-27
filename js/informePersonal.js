@@ -16,7 +16,7 @@
 //    · Lo programado después de hoy no se cuenta.
 // ══════════════════════════════════════════════════════════════════════════
 
-let _ifpModo='sem',_ifpDesde='',_ifpHasta='',_ifpPidioDocs=false;
+let _ifpModo='sem',_ifpDesde='',_ifpHasta='',_ifpPidioDocs=false,_ifpProy='';   // '' = todos los proyectos
 const _IFP_LIC=['LP','LM','LF'];
 const _IFP_C={TD:'#e8a317',TN:'#1f4e99',A5:'#12a08a',F:'#c8352d',DM:'#7455d4',P:'#e07aa8'};
 const _IFP_LETRA='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap';
@@ -80,7 +80,7 @@ function _ifpLargo(d,h){
   return+d.slice(8)+(mismo?'':m(d)+(d.slice(0,4)===h.slice(0,4)?'':y(d)))+' al '+(+h.slice(8))+m(h)+y(h);
 }
 function _ifpIntro(c,a){
-  const E=_ipEsc,mes=_ifpModo==='mes',en=[EMPRESA.proyecto?'en el <b>'+E(EMPRESA.proyecto)+'</b>':'',EMPRESA.unidad?'ejecutado en la '+E(EMPRESA.unidad):''].filter(Boolean).join(', ');
+  const E=_ipEsc,mes=_ifpModo==='mes',en=[_ifpProy?'en el proyecto <b>'+E(_ifpProyTxt())+'</b>':EMPRESA.proyecto?'en el <b>'+E(EMPRESA.proyecto)+'</b>':'',EMPRESA.unidad?'ejecutado en la '+E(EMPRESA.unidad):''].filter(Boolean).join(', ');
   return`El presente informe ${mes?'mensual':'semanal'} muestra la asistencia del personal de <b>${E(EMPRESA.nombre||'')}</b>${en?' '+en:''}, del ${_ifpLargo(c.desde,c.hasta)}${mes?'':` (semana ${_ifpSemana(c.desde)} del año)`}. Reúne la información del tareaje y los indicadores principales de personal, como trabajadores registrados, jornadas en obra y horas hombre${a?`, y los compara con ${mes?'el mes':'la semana'} anterior (${_ifpPeriodo(a.desde,a.fin)})`:''}. Su objetivo es que la administración y la jefatura del proyecto revisen la información y confirmen si los registros están conformes o si hay casos que regularizar.`;
 }
 function _ifpLapso(d,h){
@@ -88,13 +88,31 @@ function _ifpLapso(d,h){
   return _IP_MESES[+h.slice(5,7)-1]+' '+h.slice(0,4);
 }
 
+// ── Proyecto ──────────────────────────────────────────────────────────────
+// Un registro es del proyecto si lo dice el propio registro; si no lo trae,
+// vale el proyecto del trabajador (igual que en el Tareaje de Personal).
+const _ifpDeProy=(r,p)=>!_ifpProy||r.proy===_ifpProy||(!r.proy&&!!p&&p.proy===_ifpProy);
+const _ifpProyDe=cod=>(DB.proyectos||[]).find(x=>x.codigo===cod)||null;
+function _ifpSetProy(v){_ifpProy=v||'';rInformePersonal();}
+function _ifpProySel(){
+  const usados=new Set((DB.tareaje||[]).map(r=>r.proy).filter(Boolean));
+  (DB.personal||[]).forEach(p=>{if(p.proy)usados.add(p.proy);});
+  const L=(DB.proyectos||[]).filter(x=>usados.has(x.codigo)||x.estado==='Activo'||x.codigo===_ifpProy)
+    .sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo)));
+  return`<label class="rd-grupo" style="gap:.35rem"><span class="rd-lbl">Proyecto</span><select class="rd-inp" style="width:auto;max-width:260px;margin:0" onchange="_ifpSetProy(this.value)" title="Filtrar el informe por proyecto">
+    <option value="">Todos los proyectos</option>${L.map(x=>`<option value="${_ipEsc(x.codigo)}"${x.codigo===_ifpProy?' selected':''}>${_ipEsc(x.codigo)} · ${_ipEsc(String(x.nombre||'').slice(0,48))}</option>`).join('')}</select></label>`;
+}
+// 'EPY-004-26 · RELAVERA R3 …' o '' si no se filtra
+function _ifpProyTxt(){if(!_ifpProy)return'';const x=_ifpProyDe(_ifpProy);return _ifpProy+(x&&x.nombre?' · '+x.nombre:'');}
+
 // ── Lectura del tareaje ───────────────────────────────────────────────────
 function _ifpIndice(){
   const P=new Map((DB.personal||[]).map(p=>[+p.id,p])),M=new Map(),dobles=[],sueltas=[];
   (DB.tareaje||[]).forEach(r=>{
     const f=String(r.fecha||'').slice(0,10),id=+r.personalId;
     if(!f||!r.tipo)return;
-    if(!P.has(id)){sueltas.push(f);return;}
+    if(!P.has(id)){if(!_ifpProy)sueltas.push(f);return;}
+    if(!_ifpDeProy(r,P.get(id)))return;
     if(!M.has(id))M.set(id,new Map());
     const m=M.get(id);
     if(m.has(f)){if(m.get(f)!==r.tipo)dobles.push({id,f});}
@@ -180,7 +198,7 @@ function _ifpAlertas(ix,c){
 // Documentos del personal activo vencidos o por vencer (js/personalDocs.js)
 function _ifpDocs(){
   if(typeof _pdDatos==='undefined'||!_pdDatos||!_pdDatos.length)return null;
-  const act=new Map((DB.personal||[]).filter(p=>p.est!=='Inactivo').map(p=>[+p.id,p]));
+  const act=new Map((DB.personal||[]).filter(p=>p.est!=='Inactivo'&&(!_ifpProy||p.proy===_ifpProy)).map(p=>[+p.id,p]));
   return _pdDatos.filter(x=>act.has(+x.personal_id)&&['ven','por'].includes(_pdEstado(x))).map(x=>{
     const p=act.get(+x.personal_id),t=_PD_TIPOS[x.tipo];
     return{nom:_ifpNom(p),cargo:_ifpTxtDe(p,'cargo','—'),doc:(t?t.l:x.tipo)+(x.licencia?' · '+x.licencia:''),f:x.caducidad,d:_pdDias(x.caducidad)};
@@ -271,7 +289,7 @@ function _ifpClaves(D){
 const _ifpSigno=n=>(n>0?'+':n<0?'−':'')+_ifpN(Math.abs(n));
 
 // ── Observaciones: se guardan en este equipo, por corte ────────────────────
-const _ifpClave=()=>'_ifpNotas_'+_ifpDesde+'_'+_ifpHasta;
+const _ifpClave=()=>'_ifpNotas_'+_ifpDesde+'_'+_ifpHasta+(_ifpProy?'_'+_ifpProy:'');
 function _ifpNotas(){try{return localStorage.getItem(_ifpClave())||'';}catch(e){return'';}}
 function _ifpSetNotas(v){
   try{if(v.trim())localStorage.setItem(_ifpClave(),v);else localStorage.removeItem(_ifpClave());}catch(e){}
@@ -324,7 +342,7 @@ function _ifpDoc(D){
 
   let h=`<div class="ifp-cab"><img src="${_ifpLogo()}" alt="${emp}"><span>INFORME ${_ifpTitulo()} DE ADMINISTRACIÓN · ${_ifpDM(c.desde)} – ${_ipDMY(c.hasta)}</span></div>
   <div class="ifp-tit"><div><p class="ifp-emp">${emp}${EMPRESA.sede?' - '+E(EMPRESA.sede):''}</p><h1>Informe ${tipo} de administración</h1></div>
-    <div class="ifp-per">${_ifpNumero()?`<span class="ifp-num">INFORME ${_ifpNumero()}</span>`:'<span>PERÍODO</span>'}<strong>${_ifpPeriodo(c.desde,c.hasta)}</strong>${c.parcial?`<em>En curso, datos al ${_ipDMY(c.fin)}</em>`:''}${a?`<em>Comparado con ${_ifpPeriodo(a.desde,a.fin)}</em>`:''}</div></div>
+    <div class="ifp-per">${_ifpNumero()?`<span class="ifp-num">INFORME ${_ifpNumero()}</span>`:'<span>PERÍODO</span>'}<strong>${_ifpPeriodo(c.desde,c.hasta)}</strong>${c.parcial?`<em>En curso, datos al ${_ipDMY(c.fin)}</em>`:''}${a?`<em>Comparado con ${_ifpPeriodo(a.desde,a.fin)}</em>`:''}${_ifpProy?`<em>Proyecto ${E(_ifpProy)}</em>`:''}</div></div>
   <h4 class="ifp-rh">RESUMEN</h4><p class="ifp-p ifp-rt">${_ifpIntro(c,a)}</p>
   <p class="ifp-p">En el período figuraron <b>${_ifpPl(c.n,'trabajador','trabajadores')}</b> en el tareaje, con <b>${_ifpPl(c.obra,'jornada','jornadas')}</b> en obra, equivalentes a <b>${_ifpN(c.hh)} horas hombre</b> (${_IP_HH_DIA} h por jornada).</p>
   <div class="ifp-imp ifp-junto"><h4>LO MÁS IMPORTANTE ${mes?'DEL MES':'DE LA SEMANA'}</h4><ul>${_ifpClaves(D).map(([k,b,x])=>`<li class="${k}"><b>${b}</b> ${x}</li>`).join('')}</ul></div>
@@ -484,7 +502,7 @@ function rInformePersonal(){
         <strong style="font-size:.82rem;min-width:150px;text-align:center">${_ifpLapso(_ifpDesde,_ifpHasta)}</strong>
         <button type="button" class="rd-btn" onclick="_ifpNav(1)" aria-label="Período siguiente" title="Período siguiente">›</button></div>
       ${fec('desde','Desde',_ifpDesde)}${fec('hasta','Hasta',_ifpHasta)}
-      <span class="rd-sub">${_ifpEntre(_ifpDesde,_ifpHasta)+1} días</span></div>
+      <span class="rd-sub">${_ifpEntre(_ifpDesde,_ifpHasta)+1} días</span>${_ifpProySel()}</div>
     <span style="position:relative"><button type="button" class="per-menu-b" style="height:30px" onclick="_perMenu('ifpMExp',event)" aria-haspopup="menu" aria-expanded="false">⬇ Exportar ▾</button><span id="ifpMExp" class="per-menu" role="menu" hidden style="top:34px"><button type="button" role="menuitem" onclick="_ifpPrint()">📄 PDF / Imprimir</button><button type="button" role="menuitem" onclick="_ifpExcel()">📊 Excel</button></span></span></div>`;
   // Los ingresos y la evolución miran hacia atrás: hace falta todo el tareaje
   if(typeof tarHistorial==='function'&&!tarHistorial(_ifpRefrescar)){
@@ -502,7 +520,7 @@ function rInformePersonal(){
       <textarea class="rd-inp" style="min-height:48px;resize:vertical;text-transform:none;letter-spacing:0;font-weight:400" placeholder="Comentarios o incidencias. Salen al final del informe y quedan guardados en este equipo para este corte." oninput="_ifpSetNotas(this.value)">${_ipEsc(_ifpNotas())}</textarea></label>
     <style>${_IFP_CSS}@media(max-width:700px){.ifp-tres,.ifp-dos{grid-template-columns:1fr}.ifp-cua{grid-template-columns:1fr 1fr}.ifp-imp ul{columns:1}.ifp-tit,.ifp-sec,.ifp-sub{flex-wrap:wrap}.ifp-per,.ifp-sec p,.ifp-sub p{text-align:left}}</style>`
     +(D.c.n?`<div class="ifp-doc" style="border-radius:8px;padding:clamp(1rem,4vw,2.2rem);max-width:860px;margin:0 auto;box-shadow:0 4px 18px rgba(0,0,0,.45)">${_ifpDoc(D)}</div>`
-      :vacio(`No hay tareaje registrado entre el ${_ipDMY(_ifpDesde)} y el ${_ipDMY(_ifpHasta)}. Elija otro corte.`));
+      :vacio(`No hay tareaje registrado${_ifpProy?' del proyecto '+_ipEsc(_ifpProy):''} entre el ${_ipDMY(_ifpDesde)} y el ${_ipDMY(_ifpHasta)}. Elija otro corte${_ifpProy?' u otro proyecto':''}.`));
 }
 
 // ── Exportar ──────────────────────────────────────────────────────────────
@@ -515,7 +533,7 @@ function _ifpPrint(){
   // navegadores queda el encabezado propio del documento, solo en la primera.
   const v=/Chrome\/(\d+)/.exec(navigator.userAgent),hojas=!!v&&+v[1]>=131,gris="font:500 8.5px Inter,'Segoe UI',Arial,sans-serif;color:#5b6b7f";
   const raya='border-bottom:1px solid #d5dde6;margin-bottom:4mm',tit=`INFORME ${_ifpTitulo()} DE ADMINISTRACIÓN · ${_ifpDM(D.c.desde)} – ${_ipDMY(D.c.hasta)}`;
-  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Informe ${_ifpModo==='mes'?'mensual':'semanal'} de administración ${_ifpDesde} al ${_ifpHasta}</title>
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Informe ${_ifpModo==='mes'?'mensual':'semanal'} de administración ${_ifpProy?_ifpProy+' ':''}${_ifpDesde} al ${_ifpHasta}</title>
   <link href="${_IFP_LETRA}" rel="stylesheet"><style>
     ${hojas?`@page{size:A4 portrait;margin:21mm 12mm 14mm;
       @top-left{content:"";width:40%;background:url("${encodeURI(_ifpLogo())}") left 60%/auto 8mm no-repeat;${raya}}
@@ -532,7 +550,7 @@ function _ifpPrint(){
   w.document.close();
 }
 function _ifpHojas(D){
-  const{c,a}=D,tit=`INFORME ${_ifpTitulo()} DE ADMINISTRACIÓN · ${_ipDMY(c.desde)} al ${_ipDMY(c.hasta)}${c.parcial?' · datos al '+_ipDMY(c.fin):''}`;
+  const{c,a}=D,tit=`INFORME ${_ifpTitulo()} DE ADMINISTRACIÓN · ${_ipDMY(c.desde)} al ${_ipDMY(c.hasta)}${c.parcial?' · datos al '+_ipDMY(c.fin):''}${_ifpProy?' · PROYECTO '+_ifpProyTxt():''}`;
   const r1=x=>x==null?'':+(+x).toFixed(1),dni=x=>String(x.p&&x.p.dni||''),H=[];
   const hoja=(n,cab,filas,anchos)=>H.push({n,A:[[tit],[],cab,...filas],anchos});
   const cab=['DÍA','NOCHE','ANEXO 5','DL TRABAJADO','FALTAS','DESC. MÉDICO','PERMISOS','SUSPENSIÓN','LICENCIAS','DÍA LIBRE','VACACIONES','ASISTENCIA %'];
@@ -559,6 +577,6 @@ function _ifpExcel(){
     ws['!cols']=h.A[2].map((t,i)=>({wch:h.anchos[i]||Math.max(9,String(t).length+2)}));
     XLSX.utils.book_append_sheet(wb,ws,h.n);
   });
-  XLSX.writeFile(wb,`InformePersonal_${_ifpModo==='mes'?'mensual':'semanal'}_${_ifpDesde}_${_ifpHasta}.xlsx`);
+  XLSX.writeFile(wb,`InformePersonal_${_ifpModo==='mes'?'mensual':'semanal'}_${_ifpProy?_ifpProy+'_':''}${_ifpDesde}_${_ifpHasta}.xlsx`);
   toast('✓ Informe exportado');
 }
