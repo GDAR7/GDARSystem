@@ -94,5 +94,42 @@ checks.forEach(x=>x.checked=false);ctx._toast='';run('_reqExpHacer()');
 es('Sin equipos marcados avisa',ctx._toast,'Marca al menos un equipo');
 es('El HTML ya no tiene los desplegables viejos',/reqFiltTipo|reqFiltCod/.test(fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8')),false);
 
+console.log('\n== Simulador de días sin parte ==');
+// EXC-001: últimos 2 días con horas = 22/12 (DIA 8, NOCHE 7) → un solo día; agrego 21/12
+ctx.DB.partes.push({id:8,eqId:1,fecha:'2026-12-21',turno:'DIA',ef:6,hrIni:0,hrFin:2},{id:9,eqId:1,fecha:'2026-12-21',turno:'NOCHE',ef:5,hrIni:-5,hrFin:0});
+const B=run('_reqSimBase(1)');
+es('Base: últimos 2 días con horas',B.fechas,['2026-12-21','2026-12-22']);
+es('Base: promedio Día (6+8)/2 = 7 y Noche (5+7)/2 = 6',B.turnos.map(t=>[t.turno,t.prom]),[['DIA',7],['NOCHE',6]]);
+run('_reqRand=()=>0');let S0=run("_reqSimular(1,'2026-12-20','2026-12-24')");
+es('Empieza el día siguiente al último parte (23/12)',S0[0].fecha,'2026-12-23');
+es('2 días × 2 turnos = 4 filas',S0.length,4);
+es('Delta 0 % → igual al promedio',S0.map(x=>x.ef),[7,6,7,6]);
+es('Día antes que Noche',S0.slice(0,2).map(x=>x.turno),['DIA','NOCHE']);
+es('Horómetro sigue al último real (17)',[S0[0].hrIni,S0[0].hrFin,S0[1].hrIni,S0[1].hrFin],[17,24,24,30]);
+run('_reqRand=()=>0.9999');let S1=run("_reqSimular(1,'2026-12-23','2026-12-23')");
+es('Delta máximo 25 %: 7 × 1.25 = 8.75 → 8.7',S1[0].ef,8.7);
+es('Nunca menos que el promedio',S1.every(x=>x.ef>=6),true);
+ctx.DB.partes.push({id:10,eqId:4,fecha:'2026-12-23',turno:'DIA',ef:9.5,hrIni:-9.5,hrFin:0});
+es('Tope de 10 h (promedio 9.25 × 1.25)',run("_reqSimular(4,'2026-12-25','2026-12-25')")[0].ef,10);
+es('Un solo turno si solo trabajó de día',run("_reqSimular(2,'2026-12-24','2026-12-25')").map(x=>x.turno),['DIA','DIA']);
+es('Sin días por simular si ya tiene parte',run("_reqSimular(1,'2026-12-20','2026-12-22')").length,0);
+es('Marcado como simulado en observaciones',/^Simulado: promedio 7\.00 h \+ 0 %$/.test(S0[0].observaciones),true);
+
+console.log('\n== Exportar con simulación ==');
+run('_reqRand=()=>0.5');
+els.reqSimOn={checked:true};els.reqSimDesde={value:'2026-12-23'};els.reqSimHasta={value:'2026-12-25'};
+libro.sheets=[];checks.forEach(x=>x.checked=x.value==='1');modo='hojas';run('_reqExpHacer()');
+const aoa=libro.sheets[0].ws.aoa;const fs1=aoa.filter(r=>/^\d\d\/\d\d\/\d{4}$/.test(r[0]&&r[0].v));
+es('4 reales + 6 simulados (3 días × 2 turnos)',fs1.length,10);
+es('Filas simuladas en amarillo',fs1.slice(4).every(r=>r.every(c=>c.s.fill&&c.s.fill.fgColor.rgb==='FEF3C7')),true);
+es('Filas reales sin amarillo',fs1.slice(0,4).every(r=>!(r[0].s.fill.fgColor&&r[0].s.fill.fgColor.rgb==='FEF3C7')),true);
+es('Fila "De ellas, simuladas"',aoa.some(r=>r[0]&&r[0].v==='De ellas, simuladas'),true);
+es('Período indica la simulación',/Simulado del 23\/12\/2026 al 25\/12\/2026/.test(aoa[2][0].v),true);
+es('Archivo marcado SIMULADO',libro.file,'Horas_Maquina_EXC_ECOP_001_2026-12-21_2026-12-25_SIMULADO.xlsx');
+es('No se guardó nada en los partes',ctx.DB.partes.some(p=>p.sim),false);
+els.reqSimHasta={value:'2027-01-25'};ctx._toast='';run('_reqExpHacer()');
+es('Más de 30 días avisa',ctx._toast,'La simulación admite máximo 30 días');
+els.reqSimOn={checked:false};
+
 console.log(`\n${ok} OK · ${mal} MAL — ${mal?'HAY FALLAS':'todo bien'}`);
 process.exit(mal?1:0);

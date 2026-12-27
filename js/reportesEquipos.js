@@ -610,6 +610,56 @@ function _reqExpPartes(){
     &&(!fDesde||p.fecha>=fDesde)&&(!fHasta||p.fecha<=fHasta))};
 }
 
+// ── Simulador de días sin parte (solo para el Excel; no se guarda nada) ──
+// Por equipo: promedio de horas de los 2 últimos días con horas, por turno.
+// Cada día simulado = promedio × (1 + 0–25 % al azar), nunca menos que el
+// promedio y nunca más de 10 h por turno. El horómetro sigue al último real.
+const _REQ_SIM_MAX_DIAS=30,_REQ_SIM_TOPE_H=10,_REQ_SIM_DELTA=0.25;
+let _reqRand=Math.random;
+const _reqAddDia=(f,n)=>{const d=new Date(f+'T12:00:00');d.setDate(d.getDate()+n);
+  return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const _reqDifDias=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
+// Último parte real del equipo y promedio por turno de sus 2 últimos días con horas
+function _reqSimBase(eqId){
+  const ps=(DB.partes||[]).filter(p=>p.eqId===eqId&&!p.sim).sort(_reqOrdPartes);
+  if(!ps.length)return null;
+  const conH=ps.filter(p=>+p.ef>0);
+  const fechas=[...new Set(conH.map(p=>p.fecha))].slice(-2);
+  const turnos={};
+  conH.filter(p=>fechas.includes(p.fecha)).forEach(p=>{
+    const t=p.turno==='NOCHE'?'NOCHE':'DIA';
+    (turnos[t]=turnos[t]||{suma:0,n:0,ult:null});
+    turnos[t].suma+=+p.ef;turnos[t].n++;turnos[t].ult=p;
+  });
+  const ult=ps[ps.length-1];
+  return{ult,fechas,turnos:Object.entries(turnos).sort((a,b)=>a[0]==='DIA'?-1:1)
+    .map(([t,v])=>({turno:t,prom:v.suma/v.n,ref:v.ult}))};
+}
+function _reqSimular(eqId,desde,hasta){
+  const B=_reqSimBase(eqId);
+  if(!B||!B.turnos.length)return[];
+  const ini=[desde,_reqAddDia(B.ult.fecha,1)].sort()[1];   // desde el día que falta
+  let hr=+B.ult.hrFin||0;
+  const out=[];
+  for(let f=ini;f<=hasta;f=_reqAddDia(f,1)){
+    B.turnos.forEach(t=>{
+      const pct=_reqRand()*_REQ_SIM_DELTA;
+      let h=Math.round(t.prom*(1+pct)*10)/10;
+      if(h<t.prom)h=Math.ceil(t.prom*10)/10;
+      h=Math.min(_REQ_SIM_TOPE_H,h);
+      const hrIni=+hr.toFixed(1);hr=+(hr+h).toFixed(1);
+      out.push({sim:true,eqId,fecha:f,turno:t.turno,ef:h,im:0,hrIni,hrFin:hr,
+        condicion:'OPERATIVO (TRABAJADO)',areaT:t.ref.areaT||B.ult.areaT||'',act:t.ref.act||B.ult.act||'',
+        observaciones:`Simulado: promedio ${t.prom.toFixed(2)} h + ${Math.round((h/t.prom-1)*100)} %`});
+    });
+  }
+  return out;
+}
+function _reqSimToggle(){
+  const on=(document.getElementById('reqSimOn')||{}).checked;
+  const b=document.getElementById('reqSimBox');if(b)b.style.display=on?'flex':'none';
+}
+
 function exportReporteEquiposXLSX(){
   const{fDesde,fHasta,eqs,partes}=_reqExpPartes();
   const nPorEq={};partes.forEach(p=>{nPorEq[p.eqId]=(nPorEq[p.eqId]||0)+1;});
@@ -634,6 +684,11 @@ function exportReporteEquiposXLSX(){
       <span style="color:var(--muted2);font-size:.68rem">${nPorEq[e.id]} partes</span></label>`;
   }).join('');
   const dmy=f=>f?_reqDmy(f):'—';
+  // Simulador: desde el primer día sin parte de los equipos listados
+  const ultimos=lista.map(e=>{const B=_reqSimBase(e.id);return B?B.ult.fecha:'';}).filter(Boolean).sort();
+  const simDesde=ultimos.length?_reqAddDia(ultimos[0],1):(fHasta||'');
+  const simHasta=fHasta&&fHasta>=simDesde&&_reqDifDias(simDesde,fHasta)<_REQ_SIM_MAX_DIAS?fHasta:(simDesde?_reqAddDia(simDesde,6):'');
+  const INP='background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.3rem .5rem;font-size:.78rem;color-scheme:dark';
   m.innerHTML=`<div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1.4rem 1.6rem;min-width:330px;max-width:420px;width:92vw;box-shadow:0 16px 48px rgba(0,0,0,.7)">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
       <span style="font-weight:700;font-size:.9rem;color:var(--text)">📥 Exportar horas máquina</span>
@@ -658,6 +713,16 @@ function exportReporteEquiposXLSX(){
           <label style="${OPT}"><input type="radio" name="reqExpModo" value="una" style="width:auto;margin:0;accent-color:#10b981"> Todos los equipos en una sola hoja</label>
         </div>
       </div>
+      <div style="border:1px dashed rgba(245,158,11,.45);border-radius:8px;padding:.55rem .7rem;background:rgba(245,158,11,.05)">
+        <label style="${OPT};font-weight:700"><input type="checkbox" id="reqSimOn" onchange="_reqSimToggle()" style="width:auto;margin:0;accent-color:#f59e0b"> 🎲 Simular días sin parte</label>
+        <div id="reqSimBox" style="display:none;flex-direction:column;gap:.45rem;margin-top:.5rem">
+          <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+            <label style="display:flex;flex-direction:column;gap:.2rem;${LBL}">Desde<input type="date" id="reqSimDesde" value="${simDesde}" style="${INP}"></label>
+            <label style="display:flex;flex-direction:column;gap:.2rem;${LBL}">Hasta<input type="date" id="reqSimHasta" value="${simHasta}" style="${INP}"></label>
+          </div>
+          <div style="font-size:.66rem;color:var(--muted2);line-height:1.4">Cada equipo empieza el día siguiente a su último parte. Horas = promedio de sus 2 últimos días con horas (por turno) + 0 a 25 % al azar, máximo 10 h por turno. Máximo 30 días. Las filas simuladas salen en amarillo y <b>no se guardan</b> en GDAR.</div>
+        </div>
+      </div>
     </div>
     <div style="display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.1rem">
       <button onclick="_reqExpCerrar()" style="background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:.4rem 1rem;color:var(--text);cursor:pointer;font-size:.8rem">Cancelar</button>
@@ -680,8 +745,20 @@ function _reqExpHacer(){
   const modo=(document.querySelector('input[name="reqExpModo"]:checked')||{}).value||'hojas';
   const{fDesde,fHasta,eqs,partes}=_reqExpPartes();
   const sel=new Set(ids);
-  const ps=partes.filter(p=>sel.has(p.eqId)).sort(_reqOrdPartes);
-  const periodo=(fDesde?_reqDmy(fDesde):'—')+' al '+(fHasta?_reqDmy(fHasta):'—');
+  let ps=partes.filter(p=>sel.has(p.eqId));
+  let simInfo=null;
+  if((document.getElementById('reqSimOn')||{}).checked){
+    const sD=(document.getElementById('reqSimDesde')||{}).value||'',sH=(document.getElementById('reqSimHasta')||{}).value||'';
+    if(!sD||!sH){toast('Elige las fechas de la simulación',true);return;}
+    if(sH<sD){toast('En la simulación, "Hasta" debe ser igual o posterior a "Desde"',true);return;}
+    if(_reqDifDias(sD,sH)+1>_REQ_SIM_MAX_DIAS){toast(`La simulación admite máximo ${_REQ_SIM_MAX_DIAS} días`,true);return;}
+    const sims=ids.flatMap(id=>_reqSimular(id,sD,sH));
+    ps=ps.concat(sims);
+    simInfo={desde:sD,hasta:sH,n:sims.length};
+  }
+  ps.sort(_reqOrdPartes);
+  const periodo=(fDesde?_reqDmy(fDesde):'—')+' al '+(fHasta?_reqDmy(fHasta):'—')
+    +(simInfo?`   ·   Simulado del ${_reqDmy(simInfo.desde)} al ${_reqDmy(simInfo.hasta)} (filas en amarillo)`:'');
   const hMinMes=+(document.getElementById('reqHminMes')||{}).value||0;
   const wb=XLSX.utils.book_new();
   const usados=new Set();
@@ -701,10 +778,10 @@ function _reqExpHacer(){
     });
   }
   const etq=orden.length===1?orden[0].codigo:`${orden.length}_equipos`;
-  const fname=`Horas_Maquina_${String(etq).replace(/[^a-zA-Z0-9]+/g,'_')}_${fDesde||'inicio'}_${fHasta||'fin'}.xlsx`;
+  const fname=`Horas_Maquina_${String(etq).replace(/[^a-zA-Z0-9]+/g,'_')}_${fDesde||'inicio'}_${simInfo&&simInfo.n?simInfo.hasta+'_SIMULADO':(fHasta||'fin')}.xlsx`;
   XLSX.writeFile(wb,fname);
   _reqExpCerrar();
-  toast(`Excel generado: ${fname}${modo==='hojas'&&orden.length>1?` · ${wb.SheetNames.length} hojas`:''}`);
+  toast(`Excel generado: ${fname}${modo==='hojas'&&orden.length>1?` · ${wb.SheetNames.length} hojas`:''}${simInfo?` · ${simInfo.n} turnos simulados`:''}`);
 }
 
 // Una hoja con los partes dados (un equipo o varios)
@@ -745,9 +822,10 @@ function _reqHojaXLSX(partes,o){
   const cols=['FECHA','TURNO','TIPO DE EQUIPO','CÓDIGO',lblIni,lblFin,lblTrab,'UNID.','HORAS MÍNIMAS','ÁREA DE TRABAJO','DESCRIPCIÓN DEL TRABAJO','OBSERVACIONES'];
   wsData.push(cols.map(c=>({v:c,t:'s',s:{font:{bold:true,color:{rgb:HDRT},sz:8},fill:{fgColor:{rgb:HDR}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:HBOR}})));
 
-  let totEf=0,totKm=0,nErr=0;
+  let totEf=0,totKm=0,nErr=0,totSim=0;
   partes.forEach(p=>{
     const eq=eqDe(p);
+    if(p.sim)totSim+=+p.ef||0;
     const esVM=eq?.tipo==='Vehículo Menor';
     let ini,fin,trab,unid;
     if(esVM){
@@ -762,7 +840,7 @@ function _reqHojaXLSX(partes,o){
       unid='h';totEf+=trab;
     }
     const marca=_reqMarcaHmin(p,eq);
-    wsData.push([
+    const fila=[
       S(_reqDmy(p.fecha),false,SUBBG,'334155','center',true),
       S(p.turno||'',false,'','334155','center',true),
       S(eq?eq.sub||eq.tipo||'':'',false,'','334155','center',true),
@@ -775,7 +853,9 @@ function _reqHojaXLSX(partes,o){
       S(p.areaT||'—',false,'','334155','left',true),
       S(p.act||'—',false,'','334155','left',true),
       S(p.observaciones||'—',false,'','334155','left',true),
-    ]);
+    ];
+    if(p.sim)fila.forEach(c=>{c.s=Object.assign({},c.s,{fill:{fgColor:{rgb:'FEF3C7'}}});});
+    wsData.push(fila);
   });
 
   wsData.push(R(NC));
@@ -785,6 +865,7 @@ function _reqHojaXLSX(partes,o){
   const hMinMes=+o.hMinMes||0;
   const stanby=hMinMes>0?parseFloat(Math.max(0,hMinMes-totEf).toFixed(2)):0;
   if(totEf>0||!totKm)wsData.push(filaTot('Hs Efectivas Total',totEf,'0f6b3d'));
+  if(totSim>0)wsData.push(filaTot('De ellas, simuladas',totSim,'b45309'));
   if(totKm>0)wsData.push(filaTot('Km Recorridos Total',totKm,'7c3aed'));
   if(hMinMes>0&&totEf>0){
     wsData.push(filaTot('Hs Stanby a Pagar',stanby,'5b21b6'));
