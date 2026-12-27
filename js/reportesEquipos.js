@@ -306,16 +306,55 @@ function openDrillDown(eqId, codigo, color, periodo){
 // ══ REPORTE DE EQUIPOS ══
 let _reqCache=[];
 
-function _reqOnTipoChange(){
-  const tipo=(document.getElementById('reqFiltTipo')||{}).value||'';
-  const codSel=document.getElementById('reqFiltCod');
-  if(codSel){
-    const eqsFilt=(DB.equipos||[]).filter(e=>!tipo||e.tipo===tipo);
-    codSel.innerHTML='<option value="">— Todos —</option>'+
-      eqsFilt.sort((a,b)=>a.codigo.localeCompare(b.codigo))
-        .map(e=>`<option value="${e.id}">${e.codigo}${e.placa?' ['+e.placa+']':''}</option>`).join('');
+// Filtros en cascada por chips (como el Dashboard): Tipo → Subtipo → Equipo
+let _reqTipo=null,_reqSub=null,_reqEqId=null;
+const _reqEqDe=id=>(DB.equipos||[]).find(e=>e.id===id);
+const _reqSubDe=e=>String((e&&e.sub)||'Otros').toUpperCase();
+function _reqSelTipo(t){if(_reqTipo===t){_reqTipo=null;}else{_reqTipo=t;}_reqSub=null;_reqEqId=null;rReporteEquipos();}
+function _reqSelSub(s){if(_reqSub===s){_reqSub=null;}else{_reqSub=s;}_reqEqId=null;rReporteEquipos();}
+function _reqSelEq(id){_reqEqId=_reqEqId===id?null:id;rReporteEquipos();}
+function _reqLimpiarChips(){_reqTipo=null;_reqSub=null;_reqEqId=null;rReporteEquipos();}
+// ¿El equipo entra con los chips elegidos?
+function _reqPasaChips(e){
+  if(!e)return false;
+  if(_reqEqId)return e.id===_reqEqId;
+  if(_reqSub)return e.tipo===_reqTipo&&_reqSubDe(e)===_reqSub;
+  if(_reqTipo)return e.tipo===_reqTipo;
+  return true;
+}
+// Arma los chips con las horas efectivas de los partes del rango y corrige
+// una selección que ya no tiene partes (p. ej. al cambiar las fechas).
+function _reqChipsHtml(partes){
+  const T={};
+  partes.forEach(p=>{
+    const e=_reqEqDe(p.eqId);if(!e)return;
+    const t=e.tipo||'Otros',s=_reqSubDe(e),ef=Math.max(0,+p.ef||0);
+    T[t]=T[t]||{ef:0,subs:{}};T[t].ef+=ef;
+    const S=T[t].subs[s]=T[t].subs[s]||{ef:0,eqs:{}};S.ef+=ef;
+    (S.eqs[e.id]=S.eqs[e.id]||{eq:e,ef:0}).ef+=ef;
+  });
+  if(_reqTipo&&!T[_reqTipo]){_reqTipo=null;_reqSub=null;_reqEqId=null;}
+  if(_reqSub&&(!_reqTipo||!T[_reqTipo].subs[_reqSub])){_reqSub=null;_reqEqId=null;}
+  if(_reqEqId&&!(_reqSub&&T[_reqTipo].subs[_reqSub].eqs[_reqEqId]))_reqEqId=null;
+  const h=v=>Number(v||0).toLocaleString('es-PE',{maximumFractionDigits:1})+' h';
+  const q=v=>String(v).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');
+  const LBL='font-size:.64rem;color:var(--muted2);text-transform:uppercase;letter-spacing:.07em;font-weight:700;align-self:center';
+  if(!partes.length)return`<div style="display:flex;gap:.35rem;align-items:center"><span style="${LBL}">Tipo de equipo:</span><span style="font-size:.74rem;color:var(--muted2)">Sin partes en el rango de fechas</span></div>`;
+  const todos=`<button onclick="_reqLimpiarChips()" style="display:inline-flex;align-items:center;padding:.35rem .8rem;border-radius:20px;cursor:pointer;font-size:.76rem;font-weight:700;border:1.5px solid ${!_reqTipo?'#06b6d4':'var(--border)'};background:${!_reqTipo?'rgba(6,182,212,.15)':'var(--panel2)'};color:${!_reqTipo?'#06b6d4':'var(--muted2)'}">Todos</button>`;
+  const tipos=Object.entries(T).sort((a,b)=>b[1].ef-a[1].ef).map(([t,d])=>{const on=_reqTipo===t;
+    return`<button onclick="_reqSelTipo('${q(t)}')" style="display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .8rem;border-radius:20px;cursor:pointer;font-size:.76rem;font-weight:700;border:1.5px solid ${on?'#06b6d4':'var(--border)'};background:${on?'rgba(6,182,212,.18)':'var(--panel2)'};color:${on?'#06b6d4':'var(--text)'}">${_reqEsc(t)} <span style="font-family:monospace;font-size:.68rem;font-weight:900;color:${on?'#06b6d4':'var(--muted2)'}">${h(d.ef)}</span>${on?' ✕':''}</button>`;}).join('');
+  let subs='',eqs='';
+  if(_reqTipo){
+    subs=`<div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.5rem;padding:.55rem .7rem;background:rgba(139,92,246,.05);border:1px dashed rgba(139,92,246,.4);border-radius:9px"><span style="${LBL}">↳ Subtipo:</span>`
+      +Object.entries(T[_reqTipo].subs).sort((a,b)=>b[1].ef-a[1].ef).map(([s,d])=>{const on=_reqSub===s;
+        return`<button onclick="_reqSelSub('${q(s)}')" style="display:inline-flex;align-items:center;gap:.35rem;padding:.3rem .7rem;border-radius:18px;cursor:pointer;font-size:.73rem;font-weight:700;border:1.5px solid ${on?'#8b5cf6':'var(--border)'};background:${on?'rgba(139,92,246,.2)':'var(--panel2)'};color:${on?'#a78bfa':'var(--text)'}">${_reqEsc(s)} <span style="font-family:monospace;font-size:.64rem;font-weight:900;color:${on?'#a78bfa':'var(--muted2)'}">${h(d.ef)}</span>${on?' ✕':''}</button>`;}).join('')+'</div>';
   }
-  rReporteEquipos();
+  if(_reqTipo&&_reqSub){
+    eqs=`<div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.5rem;padding:.55rem .7rem;background:rgba(6,182,212,.05);border:1px dashed rgba(6,182,212,.35);border-radius:9px"><span style="${LBL}">↳ ${_reqEsc(_reqSub)}:</span>`
+      +Object.values(T[_reqTipo].subs[_reqSub].eqs).sort((a,b)=>String(a.eq.codigo||'').localeCompare(String(b.eq.codigo||''),'es',{numeric:true})).map(n=>{const on=_reqEqId===n.eq.id;
+        return`<button onclick="_reqSelEq(${+n.eq.id})" style="display:inline-flex;align-items:center;gap:.35rem;padding:.25rem .65rem;border-radius:16px;cursor:pointer;font-size:.7rem;font-weight:700;font-family:monospace;border:1.5px solid ${on?'#06b6d4':'var(--border)'};background:${on?'#06b6d4':'var(--panel2)'};color:${on?'#fff':'var(--text)'}">${_reqEsc(n.eq.codigo||'')} <span style="font-size:.62rem;font-weight:900;color:${on?'rgba(255,255,255,.75)':'var(--muted2)'}">${h(n.ef)}</span>${on?' ✕':''}</button>`;}).join('')+'</div>';
+  }
+  return`<div style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center"><span style="${LBL}">Tipo de equipo:</span>${todos}${tipos}</div>${subs}${eqs}`;
 }
 
 // Utilización: solo mide los equipos de producción (línea amarilla y blanca).
@@ -367,12 +406,16 @@ const _REQ_HMIN_COL={SUP:'0f6b3d',SI:'1d4ed8',NO:'dc2626'};
 
 function rReporteEquipos(){
   const TIPOS_EQ=['Línea Amarilla','Línea Blanca','Vehículo Menor','Equipos Menores'];
-  const fTipo=(document.getElementById('reqFiltTipo')||{}).value||'';
-  const fCodId=(document.getElementById('reqFiltCod')||{}).value||'';
-  const eqs=(DB.equipos||[]).filter(e=>TIPOS_EQ.includes(e.tipo)&&(!fTipo||e.tipo===fTipo));
-  const fEq=fCodId?+fCodId||0:0;
   const fDesde=(document.getElementById('reqFiltDesde')||{}).value||'';
   const fHasta=(document.getElementById('reqFiltHasta')||{}).value||'';
+  // Chips Tipo → Subtipo → Equipo (con las horas del rango de fechas)
+  const partesRango=(DB.partes||[]).filter(p=>{const e=_reqEqDe(p.eqId);
+    return e&&TIPOS_EQ.includes(e.tipo)&&(!fDesde||p.fecha>=fDesde)&&(!fHasta||p.fecha<=fHasta);});
+  const chipsEl=document.getElementById('reqChips');
+  const chipsHtml=_reqChipsHtml(partesRango);           // valida la selección
+  if(chipsEl)chipsEl.innerHTML=chipsHtml;
+  const fEq=_reqEqId||0;
+  const fTipo=_reqTipo||(fEq?(_reqEqDe(fEq)||{}).tipo||'':'');
   const hMinDia=+(document.getElementById('reqHmin')||{}).value||0;
   const hMinMes=+(document.getElementById('reqHminMes')||{}).value||0;
   const _esVMFilt=fTipo==='Vehículo Menor';
@@ -382,11 +425,7 @@ function rReporteEquipos(){
   if(_hdrFin)_hdrFin.textContent=_esVMFilt?'Km Final':'Hr Final';
   if(_hdrTrab)_hdrTrab.textContent=_esVMFilt?'Km Recorridos':'Hs Trabajadas';
 
-  let partes=[...(DB.partes||[])];
-  if(fEq)partes=partes.filter(p=>p.eqId===fEq);
-  else partes=partes.filter(p=>eqs.some(e=>e.id===p.eqId));
-  if(fDesde)partes=partes.filter(p=>p.fecha>=fDesde);
-  if(fHasta)partes=partes.filter(p=>p.fecha<=fHasta);
+  let partes=partesRango.filter(p=>_reqPasaChips(_reqEqDe(p.eqId)));
   partes=[...partes].sort((a,b)=>a.fecha.localeCompare(b.fecha)
     ||((a.turno==='NOCHE'?1:0)-(b.turno==='NOCHE'?1:0))||((+a.id||0)-(+b.id||0)));
   _reqCache=partes;
@@ -553,21 +592,123 @@ function rReporteEquipos(){
   if(typeof _notifActualizarBotones==='function')_notifActualizarBotones();
 }
 
-function exportReporteEquiposXLSX(){
-  if(!_reqCache||!_reqCache.length){toast('Sin datos para exportar',true);return;}
-  const hMinDia=+(document.getElementById('reqHmin')||{}).value||0;
-  const hMinMes=+(document.getElementById('reqHminMes')||{}).value||0;
-  const fEq=+(document.getElementById('reqFiltEq')||{}).value||0;
+// ══ EXPORTAR EXCEL ═══════════════════════════════════════════════════════════
+// Se eligen los equipos (solo Línea Amarilla y Línea Blanca) y se descarga un
+// solo archivo: una hoja por equipo, o todos juntos en una hoja.
+const _reqEsc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _REQ_EXP_TIPOS=['Línea Amarilla','Línea Blanca'];
+const _reqOrdPartes=(a,b)=>a.fecha.localeCompare(b.fecha)
+  ||((a.turno==='NOCHE'?1:0)-(b.turno==='NOCHE'?1:0))||((+a.id||0)-(+b.id||0));
+const _reqDmy=f=>{const m=String(f||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(f||'');};
+
+// Partes del rango de fechas de la pantalla, solo de equipos LA / LB
+function _reqExpPartes(){
   const fDesde=(document.getElementById('reqFiltDesde')||{}).value||'';
   const fHasta=(document.getElementById('reqFiltHasta')||{}).value||'';
-  const eqNom=fEq?(DB.equipos.find(e=>e.id===fEq)||{}).codigo||'':' (Todos)';
-  const periodo=(fDesde||'—')+' al '+(fHasta||'—');
-  // Los vehículos menores no llevan horómetro: se miden por kilometraje.
-  // Sin esta distinción el Excel restaba km contra horas en cero y salían negativos.
-  const fTipoX=(document.getElementById('reqFiltTipo')||{}).value||'';
-  const _esVMX=fTipoX==='Vehículo Menor';
-  const _mixto=!fTipoX;   // exportación con tipos mezclados
+  const eqs=new Map((DB.equipos||[]).filter(e=>_REQ_EXP_TIPOS.includes(e.tipo)).map(e=>[e.id,e]));
+  return{fDesde,fHasta,eqs,partes:(DB.partes||[]).filter(p=>eqs.has(p.eqId)
+    &&(!fDesde||p.fecha>=fDesde)&&(!fHasta||p.fecha<=fHasta))};
+}
 
+function exportReporteEquiposXLSX(){
+  const{fDesde,fHasta,eqs,partes}=_reqExpPartes();
+  const nPorEq={};partes.forEach(p=>{nPorEq[p.eqId]=(nPorEq[p.eqId]||0)+1;});
+  const lista=[...eqs.values()].filter(e=>nPorEq[e.id])
+    .sort((a,b)=>_REQ_EXP_TIPOS.indexOf(a.tipo)-_REQ_EXP_TIPOS.indexOf(b.tipo)
+      ||String(a.sub||'').localeCompare(String(b.sub||''))||String(a.codigo||'').localeCompare(String(b.codigo||''),'es',{numeric:true}));
+  if(!lista.length){toast('No hay partes de Línea Amarilla ni Línea Blanca en el rango de fechas',true);return;}
+  // Preselección: lo que se ve filtrado en pantalla
+  const algunoPasa=lista.some(e=>_reqPasaChips(e));
+  const marcado=e=>!algunoPasa||_reqPasaChips(e);
+  let m=document.getElementById('reqExportModal');
+  if(!m){m=document.createElement('div');m.id='reqExportModal';document.body.appendChild(m);}
+  m.style.cssText='display:flex;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;align-items:center;justify-content:center';
+  const LBL='font-size:.65rem;color:var(--muted2);text-transform:uppercase;letter-spacing:.05em';
+  const OPT='display:flex;align-items:center;gap:.35rem;cursor:pointer;text-transform:none;letter-spacing:0;font-size:.78rem;color:var(--text)';
+  let grupo='';
+  const filas=lista.map(e=>{
+    const cab=e.tipo!==grupo?(grupo=e.tipo,`<div style="font-size:.62rem;font-weight:800;color:var(--ceq);text-transform:uppercase;letter-spacing:.05em;padding:.35rem .3rem .15rem">${_reqEsc(e.tipo)}</div>`):'';
+    return cab+`<label style="${OPT};padding:.2rem .3rem;justify-content:space-between">
+      <span style="display:flex;align-items:center;gap:.4rem"><input type="checkbox" class="reqExpEq" value="${e.id}" ${marcado(e)?'checked':''} onchange="_reqExpContar()" style="width:auto;margin:0;accent-color:#10b981">
+      <b class="mono">${_reqEsc(e.codigo||'')}</b> <span style="color:var(--muted2);font-size:.72rem">${_reqEsc(e.sub||'')}</span></span>
+      <span style="color:var(--muted2);font-size:.68rem">${nPorEq[e.id]} partes</span></label>`;
+  }).join('');
+  const dmy=f=>f?_reqDmy(f):'—';
+  m.innerHTML=`<div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1.4rem 1.6rem;min-width:330px;max-width:420px;width:92vw;box-shadow:0 16px 48px rgba(0,0,0,.7)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
+      <span style="font-weight:700;font-size:.9rem;color:var(--text)">📥 Exportar horas máquina</span>
+      <button onclick="_reqExpCerrar()" style="background:none;border:none;color:var(--muted2);cursor:pointer;font-size:1.1rem">✕</button>
+    </div>
+    <div style="font-size:.72rem;color:var(--muted2);margin-bottom:.9rem">Período: ${dmy(fDesde)} al ${dmy(fHasta)} · Línea Amarilla y Línea Blanca</div>
+    <div style="display:flex;flex-direction:column;gap:.8rem">
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:.3rem">
+          <label style="${LBL}">Equipos <span id="reqExpN" style="text-transform:none;letter-spacing:0"></span></label>
+          <span style="display:flex;gap:.6rem">
+            <button type="button" onclick="_reqExpMarcar(true)" style="background:none;border:none;color:#10b981;cursor:pointer;font-size:.68rem;padding:0">Todos</button>
+            <button type="button" onclick="_reqExpMarcar(false)" style="background:none;border:none;color:#10b981;cursor:pointer;font-size:.68rem;padding:0">Ninguno</button>
+          </span>
+        </div>
+        <div style="max-height:260px;overflow-y:auto;background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:.2rem .3rem">${filas}</div>
+      </div>
+      <div>
+        <label style="${LBL};display:block;margin-bottom:.3rem">Formato</label>
+        <div style="display:flex;flex-direction:column;gap:.35rem">
+          <label style="${OPT}"><input type="radio" name="reqExpModo" value="hojas" checked style="width:auto;margin:0;accent-color:#10b981"> Una hoja por equipo</label>
+          <label style="${OPT}"><input type="radio" name="reqExpModo" value="una" style="width:auto;margin:0;accent-color:#10b981"> Todos los equipos en una sola hoja</label>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.1rem">
+      <button onclick="_reqExpCerrar()" style="background:var(--panel2);border:1px solid var(--border);border-radius:7px;padding:.4rem 1rem;color:var(--text);cursor:pointer;font-size:.8rem">Cancelar</button>
+      <button onclick="_reqExpHacer()" style="background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.4);border-radius:7px;padding:.4rem 1rem;color:#10b981;cursor:pointer;font-size:.8rem;font-weight:700">📥 Exportar</button>
+    </div>
+  </div>`;
+  _reqExpContar();
+}
+function _reqExpCerrar(){const m=document.getElementById('reqExportModal');if(m)m.style.display='none';}
+function _reqExpSel(){return[...document.querySelectorAll('.reqExpEq')].filter(c=>c.checked).map(c=>+c.value);}
+function _reqExpMarcar(v){document.querySelectorAll('.reqExpEq').forEach(c=>{c.checked=v;});_reqExpContar();}
+function _reqExpContar(){
+  const n=document.getElementById('reqExpN');
+  if(n)n.textContent=`· ${_reqExpSel().length} de ${document.querySelectorAll('.reqExpEq').length}`;
+}
+
+function _reqExpHacer(){
+  const ids=_reqExpSel();
+  if(!ids.length){toast('Marca al menos un equipo',true);return;}
+  const modo=(document.querySelector('input[name="reqExpModo"]:checked')||{}).value||'hojas';
+  const{fDesde,fHasta,eqs,partes}=_reqExpPartes();
+  const sel=new Set(ids);
+  const ps=partes.filter(p=>sel.has(p.eqId)).sort(_reqOrdPartes);
+  const periodo=(fDesde?_reqDmy(fDesde):'—')+' al '+(fHasta?_reqDmy(fHasta):'—');
+  const hMinMes=+(document.getElementById('reqHminMes')||{}).value||0;
+  const wb=XLSX.utils.book_new();
+  const usados=new Set();
+  const nombreHoja=t=>{
+    const base=String(t||'Equipo').replace(/[\[\]:*?\/\\]/g,'-').trim().substring(0,31)||'Equipo';
+    let n=base,i=2;while(usados.has(n.toLowerCase()))n=(base.substring(0,27)+' ('+(i++)+')');
+    usados.add(n.toLowerCase());return n;
+  };
+  const orden=ids.map(id=>eqs.get(id)).filter(Boolean);
+  if(modo==='una'){
+    XLSX.utils.book_append_sheet(wb,_reqHojaXLSX(ps,{titulo:orden.length===1?orden[0].codigo:`${orden.length} equipos`,eq:orden.length===1?orden[0]:null,periodo,fDesde,fHasta,hMinMes}),nombreHoja(orden.length===1?orden[0].codigo:'Equipos'));
+  }else{
+    orden.forEach(eq=>{
+      const pe=ps.filter(p=>p.eqId===eq.id);
+      if(!pe.length)return;
+      XLSX.utils.book_append_sheet(wb,_reqHojaXLSX(pe,{titulo:eq.codigo,eq,periodo,fDesde,fHasta,hMinMes}),nombreHoja(eq.codigo));
+    });
+  }
+  const etq=orden.length===1?orden[0].codigo:`${orden.length}_equipos`;
+  const fname=`Horas_Maquina_${String(etq).replace(/[^a-zA-Z0-9]+/g,'_')}_${fDesde||'inicio'}_${fHasta||'fin'}.xlsx`;
+  XLSX.writeFile(wb,fname);
+  _reqExpCerrar();
+  toast(`Excel generado: ${fname}${modo==='hojas'&&orden.length>1?` · ${wb.SheetNames.length} hojas`:''}`);
+}
+
+// Una hoja con los partes dados (un equipo o varios)
+function _reqHojaXLSX(partes,o){
   const S=(v,bold,bg,color,align,border)=>({v,t:'s',s:{
     font:{bold:!!bold,color:{rgb:color||'111111'},sz:9},
     fill:bg?{fgColor:{rgb:bg}}:{},
@@ -580,36 +721,36 @@ function exportReporteEquiposXLSX(){
     alignment:{horizontal:align||'right',vertical:'center'},
     border:{top:{style:'thin',color:{rgb:'94a3b8'}},bottom:{style:'thin',color:{rgb:'94a3b8'}},left:{style:'thin',color:{rgb:'94a3b8'}},right:{style:'thin',color:{rgb:'94a3b8'}}}
   }});
-
   const HBOR={top:{style:'thin',color:{rgb:'94a3b8'}},bottom:{style:'thin',color:{rgb:'94a3b8'}},left:{style:'thin',color:{rgb:'94a3b8'}},right:{style:'thin',color:{rgb:'94a3b8'}}};
   const HDR='1E3A5F',HDRT='FFFFFF',SUBBG='EFF6FF',TOTBG='DBEAFE';
-
-  const NC=12;              // total de columnas (se agregó UNID.)
+  const NC=12;
   const R=n=>Array(n).fill(S(''));
+  const eqDe=p=>(DB.equipos||[]).find(e=>e.id===p.eqId);
+  const nVM=partes.filter(p=>(eqDe(p)||{}).tipo==='Vehículo Menor').length;
+  const soloKm=nVM&&nVM===partes.length,mixto=nVM&&nVM<partes.length;
   const wsData=[];
-  // Header info rows
   wsData.push([S('REPORTE DE EQUIPOS – VALORIZACIÓN',true,HDR,HDRT,'center'),...Array(NC-1).fill(S('',false,HDR,HDRT))]);
-  wsData.push([S(`Equipo: ${eqNom}`,true),...R(NC-1)]);
-  wsData.push([S(`Período: ${periodo}`),...R(NC-1)]);
-  {const eqF=fEq?DB.equipos.find(e=>e.id===fEq):null;const hm=+(eqF&&eqF.hrsMinVenta)||0;
-  const fRef=fHasta||fDesde||(_reqCache[0]&&_reqCache[0].fecha)||'';const dD=hm&&fRef?hm/_reqDiasPeriodo(fRef):0;
-  wsData.push([S(hm?`Horas mínimas del cliente: ${hm} h/mes · ${dD.toFixed(2)} h/día · ${(dD/2).toFixed(2)} h/turno   |   SUP = superó · SI = standby (se reconoce) · NO = falla mecánica`:`Horas mínimas: según Hrs Mín. Venta de cada equipo (mínimo del turno = mínimo diario ÷ 2)   |   SUP = superó · SI = standby (se reconoce) · NO = falla mecánica`),...R(NC-1)]);}
+  wsData.push([S(`Equipo: ${o.titulo||''}${o.eq?` · ${o.eq.sub||''} · ${o.eq.tipo||''}`:''}`,true),...R(NC-1)]);
+  wsData.push([S(`Período: ${o.periodo}`),...R(NC-1)]);
+  {const hm=+(o.eq&&o.eq.hrsMinVenta)||0;
+   const fRef=o.fHasta||o.fDesde||(partes[0]&&partes[0].fecha)||'';const dD=hm&&fRef?hm/_reqDiasPeriodo(fRef):0;
+   const leyenda='SUP = superó · SI = standby (se reconoce) · NO = falla mecánica';
+   wsData.push([S(hm?`Horas mínimas del cliente: ${hm} h/mes · ${dD.toFixed(2)} h/día · ${(dD/2).toFixed(2)} h/turno   |   ${leyenda}`
+     :o.eq?`Horas mínimas: el equipo no tiene Hrs Mín. Venta en el Máster   |   ${leyenda}`
+     :`Horas mínimas: según Hrs Mín. Venta de cada equipo (mínimo del turno = mínimo diario ÷ 2)   |   ${leyenda}`),...R(NC-1)]);}
   wsData.push(R(NC));
-
-  // Encabezados: cambian según el tipo filtrado (horómetro vs. kilometraje)
-  const lblIni=_esVMX?'KM INICIAL':(_mixto?'HR / KM INICIAL':'HR INICIAL');
-  const lblFin=_esVMX?'KM FINAL':(_mixto?'HR / KM FINAL':'HR FINAL');
-  const lblTrab=_esVMX?'KM RECORRIDOS':(_mixto?'HS TRAB. / KM REC.':'HS TRABAJADAS');
+  const lblIni=soloKm?'KM INICIAL':(mixto?'HR / KM INICIAL':'HORA INICIAL');
+  const lblFin=soloKm?'KM FINAL':(mixto?'HR / KM FINAL':'HORA FINAL');
+  const lblTrab=soloKm?'KM RECORRIDOS':(mixto?'HS TRAB. / KM REC.':'HORAS TRABAJADAS');
   const cols=['FECHA','TURNO','TIPO DE EQUIPO','CÓDIGO',lblIni,lblFin,lblTrab,'UNID.','HORAS MÍNIMAS','ÁREA DE TRABAJO','DESCRIPCIÓN DEL TRABAJO','OBSERVACIONES'];
   wsData.push(cols.map(c=>({v:c,t:'s',s:{font:{bold:true,color:{rgb:HDRT},sz:8},fill:{fgColor:{rgb:HDR}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:HBOR}})));
 
   let totEf=0,totKm=0,nErr=0;
-  _reqCache.forEach(p=>{
-    const eq=DB.equipos.find(e=>e.id===p.eqId);
+  partes.forEach(p=>{
+    const eq=eqDe(p);
     const esVM=eq?.tipo==='Vehículo Menor';
     let ini,fin,trab,unid;
     if(esVM){
-      // Kilometraje: nunca se resta al revés
       ini=+p.kmIni||0;fin=+p.kmFin||0;
       trab=fin>ini?fin-ini:0;
       unid='km';totKm+=trab;
@@ -622,9 +763,9 @@ function exportReporteEquiposXLSX(){
     }
     const marca=_reqMarcaHmin(p,eq);
     wsData.push([
-      S(p.fecha,false,SUBBG,'334155','center',true),
+      S(_reqDmy(p.fecha),false,SUBBG,'334155','center',true),
       S(p.turno||'',false,'','334155','center',true),
-      S(eq?eq.tipo||eq.sub||'':'',false,'','334155','center',true),
+      S(eq?eq.sub||eq.tipo||'':'',false,'','334155','center',true),
       S(eq?eq.codigo:'',true,'','1e6196','center',true),
       N(ini,false,SUBBG,'334155','right'),
       N(fin,false,SUBBG,'334155','right'),
@@ -637,11 +778,11 @@ function exportReporteEquiposXLSX(){
     ]);
   });
 
-  // Footer totals — una fila por unidad de medida
   wsData.push(R(NC));
   const filaTot=(etiqueta,valor,color)=>[S(etiqueta,true,TOTBG,'1e3a5f','right',true),...Array(5).fill(S('',false,TOTBG)),
     ({v:parseFloat(Number(valor).toFixed(2)),t:'n',s:{font:{bold:true,color:{rgb:color},sz:10,name:'Consolas'},fill:{fgColor:{rgb:TOTBG}},alignment:{horizontal:'right'},border:HBOR}}),
     ...Array(NC-7).fill(S('',false,TOTBG))];
+  const hMinMes=+o.hMinMes||0;
   const stanby=hMinMes>0?parseFloat(Math.max(0,hMinMes-totEf).toFixed(2)):0;
   if(totEf>0||!totKm)wsData.push(filaTot('Hs Efectivas Total',totEf,'0f6b3d'));
   if(totKm>0)wsData.push(filaTot('Km Recorridos Total',totKm,'7c3aed'));
@@ -657,21 +798,15 @@ function exportReporteEquiposXLSX(){
   }
 
   const ws=XLSX.utils.aoa_to_sheet(wsData);
-  ws['!cols']=[{wch:12},{wch:9},{wch:18},{wch:12},{wch:12},{wch:12},{wch:15},{wch:7},{wch:9},{wch:18},{wch:32},{wch:22}];
+  ws['!cols']=[{wch:12},{wch:9},{wch:18},{wch:14},{wch:12},{wch:12},{wch:15},{wch:7},{wch:10},{wch:18},{wch:40},{wch:30}];
   ws['!merges']=[
     {s:{r:0,c:0},e:{r:0,c:NC-1}},
     {s:{r:1,c:0},e:{r:1,c:NC-1}},
     {s:{r:2,c:0},e:{r:2,c:NC-1}},
     {s:{r:3,c:0},e:{r:3,c:NC-1}},
   ];
-  ws['!rows']=[{hpt:18},{hpt:14},{hpt:14},{hpt:14},{hpt:6},{hpt:20}];
-
-  const wb=XLSX.utils.book_new();
-  const sheetName=('Reporte_'+(eqNom||'Equipos')).substring(0,31);
-  XLSX.utils.book_append_sheet(wb,ws,sheetName);
-  const fname=`Reporte_Equipos_${(eqNom||'todos').replace(/[^a-zA-Z0-9]/g,'_')}_${fDesde||'inicio'}_${fHasta||'fin'}.xlsx`;
-  XLSX.writeFile(wb,fname);
-  toast('Excel generado: '+fname);
+  ws['!rows']=[{hpt:18},{hpt:14},{hpt:14},{hpt:14},{hpt:6},{hpt:24}];
+  return ws;
 }
 
 function _renderDrillDown(){
