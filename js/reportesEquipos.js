@@ -341,6 +341,30 @@ function _reqTabSwitch(t){
     b.style.fontWeight=sel?'800':'500';
   });
 }
+// ── Horas mínimas del CLIENTE por turno (misma regla que Corte de Equipos) ──
+// Mínimo diario = Hrs Mín. Venta del equipo ÷ días del período 21→20 de la fecha.
+// Cada fila es un turno: se compara contra la mitad del mínimo diario.
+//   SUP → superó el mínimo del turno · SI → no llegó, pero en standby (se reconoce)
+//   NO  → no llegó por falla mecánica / inoperatividad
+function _reqDiasPeriodo(fecha){
+  const d=new Date(fecha+'T12:00:00');
+  let y=d.getFullYear(),m=d.getMonth();
+  if(d.getDate()<21){m--;if(m<0){m=11;y--;}}
+  return Math.round((new Date(y,m+1,20)-new Date(y,m,21))/864e5)+1;
+}
+function _reqHminDiaEq(eq,fecha){
+  const mes=+(eq&&eq.hrsMinVenta)||0;
+  return mes>0&&fecha?mes/_reqDiasPeriodo(fecha):0;
+}
+function _reqMarcaHmin(p,eq){
+  const hminDia=_reqHminDiaEq(eq,p.fecha);
+  if(hminDia<=0)return'—';
+  const horas=+p.ef>0?+p.ef:Math.max(0,+((+p.hrFin||0)-(+p.hrIni||0)).toFixed(2));
+  const inop=_ceInop(String(p.condicion||'OPERATIVO').toUpperCase(),(p.observaciones||'')+' '+(p.act||''),p.im);
+  return _ceMarcaHmin(horas,hminDia,inop);
+}
+const _REQ_HMIN_COL={SUP:'0f6b3d',SI:'1d4ed8',NO:'dc2626'};
+
 function rReporteEquipos(){
   const TIPOS_EQ=['Línea Amarilla','Línea Blanca','Vehículo Menor','Equipos Menores'];
   const fTipo=(document.getElementById('reqFiltTipo')||{}).value||'';
@@ -363,7 +387,8 @@ function rReporteEquipos(){
   else partes=partes.filter(p=>eqs.some(e=>e.id===p.eqId));
   if(fDesde)partes=partes.filter(p=>p.fecha>=fDesde);
   if(fHasta)partes=partes.filter(p=>p.fecha<=fHasta);
-  partes=[...partes].sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  partes=[...partes].sort((a,b)=>a.fecha.localeCompare(b.fecha)
+    ||((a.turno==='NOCHE'?1:0)-(b.turno==='NOCHE'?1:0))||((+a.id||0)-(+b.id||0)));
   _reqCache=partes;
 
   // KPIs
@@ -467,8 +492,9 @@ function rReporteEquipos(){
         const ef=+p.ef||0;
         const esVM=eq?.tipo==='Vehículo Menor';
         const kmIni=+p.kmIni||0,kmFin=+p.kmFin||0,kmRec=kmFin>kmIni?kmFin-kmIni:0;
-        const cumple=hMinDia>0?(esVM?kmRec>=hMinDia:ef>=hMinDia):null;
-        const hminCell=cumple===null?'—':cumple?'<span style="color:#10b981;font-weight:700">SI</span>':'<span style="color:#ef4444;font-weight:600">NO</span>';
+        const marca=_reqMarcaHmin(p,eq);
+        const hminTit=_reqHminDiaEq(eq,p.fecha)>0?`Mínimo del turno: ${(_reqHminDiaEq(eq,p.fecha)/2).toFixed(2)} h (${eq.hrsMinVenta} h/mes)`:'Sin Hrs Mín. Venta en el Máster';
+        const hminCell=marca==='—'?`<span title="${hminTit}">—</span>`:`<span title="${hminTit}" style="color:#${{SUP:'10b981',SI:'60a5fa',NO:'ef4444'}[marca]};font-weight:700">${marca}</span>`;
         const colIni=esVM?(kmIni>0?fmtN(kmIni)+' km':'—'):(+p.hrIni||+p.hrIni===0?parseFloat((+p.hrIni).toFixed(1)):'—');
         const colFin=esVM?(kmFin>0?fmtN(kmFin)+' km':'—'):(+p.hrFin||+p.hrFin===0?parseFloat((+p.hrFin).toFixed(1)):'—');
         const colTrab=esVM?(kmRec>0?fmtN(kmRec)+' km':'—'):(ef>0?parseFloat(ef.toFixed(2))+'h':'—');
@@ -565,35 +591,36 @@ function exportReporteEquiposXLSX(){
   wsData.push([S('REPORTE DE EQUIPOS – VALORIZACIÓN',true,HDR,HDRT,'center'),...Array(NC-1).fill(S('',false,HDR,HDRT))]);
   wsData.push([S(`Equipo: ${eqNom}`,true),...R(NC-1)]);
   wsData.push([S(`Período: ${periodo}`),...R(NC-1)]);
-  wsData.push([S(`Hs Mínimas/día: ${hMinDia}h   |   Hmin Mes: ${hMinMes}h`),...R(NC-1)]);
+  {const eqF=fEq?DB.equipos.find(e=>e.id===fEq):null;const hm=+(eqF&&eqF.hrsMinVenta)||0;
+  const fRef=fHasta||fDesde||(_reqCache[0]&&_reqCache[0].fecha)||'';const dD=hm&&fRef?hm/_reqDiasPeriodo(fRef):0;
+  wsData.push([S(hm?`Horas mínimas del cliente: ${hm} h/mes · ${dD.toFixed(2)} h/día · ${(dD/2).toFixed(2)} h/turno   |   SUP = superó · SI = standby (se reconoce) · NO = falla mecánica`:`Horas mínimas: según Hrs Mín. Venta de cada equipo (mínimo del turno = mínimo diario ÷ 2)   |   SUP = superó · SI = standby (se reconoce) · NO = falla mecánica`),...R(NC-1)]);}
   wsData.push(R(NC));
 
   // Encabezados: cambian según el tipo filtrado (horómetro vs. kilometraje)
   const lblIni=_esVMX?'KM INICIAL':(_mixto?'HR / KM INICIAL':'HR INICIAL');
   const lblFin=_esVMX?'KM FINAL':(_mixto?'HR / KM FINAL':'HR FINAL');
   const lblTrab=_esVMX?'KM RECORRIDOS':(_mixto?'HS TRAB. / KM REC.':'HS TRABAJADAS');
-  const cols=['FECHA','TURNO','TIPO DE EQUIPO','CÓDIGO',lblIni,lblFin,lblTrab,'UNID.','MÍNIMO','ÁREA DE TRABAJO','DESCRIPCIÓN DEL TRABAJO','OBSERVACIONES'];
+  const cols=['FECHA','TURNO','TIPO DE EQUIPO','CÓDIGO',lblIni,lblFin,lblTrab,'UNID.','HORAS MÍNIMAS','ÁREA DE TRABAJO','DESCRIPCIÓN DEL TRABAJO','OBSERVACIONES'];
   wsData.push(cols.map(c=>({v:c,t:'s',s:{font:{bold:true,color:{rgb:HDRT},sz:8},fill:{fgColor:{rgb:HDR}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:HBOR}})));
 
   let totEf=0,totKm=0,nErr=0;
   _reqCache.forEach(p=>{
     const eq=DB.equipos.find(e=>e.id===p.eqId);
     const esVM=eq?.tipo==='Vehículo Menor';
-    let ini,fin,trab,unid,cumple;
+    let ini,fin,trab,unid;
     if(esVM){
       // Kilometraje: nunca se resta al revés
       ini=+p.kmIni||0;fin=+p.kmFin||0;
       trab=fin>ini?fin-ini:0;
       unid='km';totKm+=trab;
-      cumple=hMinDia>0?trab>=hMinDia:null;
     }else{
       ini=+p.hrIni||0;fin=+p.hrFin||0;
       const ef=+p.ef||0;
       trab=ef>0?ef:0;                       // horómetro inconsistente no resta
       if(ef<0)nErr++;
       unid='h';totEf+=trab;
-      cumple=hMinDia>0?trab>=hMinDia:null;
     }
+    const marca=_reqMarcaHmin(p,eq);
     wsData.push([
       S(p.fecha,false,SUBBG,'334155','center',true),
       S(p.turno||'',false,'','334155','center',true),
@@ -603,7 +630,7 @@ function exportReporteEquiposXLSX(){
       N(fin,false,SUBBG,'334155','right'),
       ({v:parseFloat(trab.toFixed(2)),t:'n',s:{font:{bold:true,color:{rgb:trab>0?'0f6b3d':'94a3b8'},sz:9,name:'Consolas'},fill:{fgColor:{rgb:'f0fdf4'}},alignment:{horizontal:'right',vertical:'center'},border:HBOR}}),
       S(unid,false,'','64748b','center',true),
-      S(cumple===null?'—':cumple?'SI':'NO',true,'',cumple===null?'64748b':cumple?'0f6b3d':'dc2626','center',true),
+      S(marca,true,'',_REQ_HMIN_COL[marca]||'64748b','center',true),
       S(p.areaT||'—',false,'','334155','left',true),
       S(p.act||'—',false,'','334155','left',true),
       S(p.observaciones||'—',false,'','334155','left',true),
