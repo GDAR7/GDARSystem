@@ -297,7 +297,39 @@ function _viaCalc(){
   const sub=cant*punit;
   document.getElementById('viaSub').textContent=`SubTotal: S/ ${sub.toFixed(2)} sin IGV · S/ ${(sub*1.18).toFixed(2)} inc. IGV`;
 }
+// ── Alta segura ──────────────────────────────────────────────────────────
+// El ID de un registro nuevo se calcula con el mayor ID de la BASE (no solo con
+// lo que tiene cargado esta pestaña) y se INSERTA, no se hace upsert. Así, si
+// otra pestaña u otra persona ya usó ese número, la base lo rechaza en vez de
+// reemplazar el registro guardado, y se reintenta con el siguiente libre.
+async function _viaInsertar(r){
+  const tabla=SUPA_TABLES.viaticos;
+  let ultimo=null;
+  for(let i=0;i<8;i++){
+    let maxBase=0;
+    try{
+      const{data,error}=await supa.from(tabla).select('id').order('id',{ascending:false}).limit(1);
+      if(error)return error;
+      maxBase=data&&data[0]?+data[0].id||0:0;
+    }catch(e){return e;}
+    const maxLocal=(DB.viaticos||[]).reduce((m,x)=>Math.max(m,+x.id||0),0);
+    r.id=Math.max(maxBase,maxLocal,ultimo||0)+1;
+    try{
+      const{error}=await supa.from(tabla).insert(toSnake(r));
+      if(!error){if(DB.nx&&DB.nx.via!==undefined)DB.nx.via=r.id+1;return null;}
+      if(error.code!=='23505')return error;          // 23505 = ese ID ya existe: probar el siguiente
+      ultimo=r.id;
+    }catch(e){return e;}
+  }
+  return new Error('No se encontró un ID libre. Recargue la página e intente de nuevo.');
+}
+let _viaGuardando=false;
 async function _viaSave(){
+  if(_viaGuardando)return;                            // evita doble clic = registro doble
+  _viaGuardando=true;
+  try{await _viaSaveCore();}finally{_viaGuardando=false;}
+}
+async function _viaSaveCore(){
   const g=id=>(document.getElementById(id).value||'').trim();
   const desc=g('viaDesc');
   const cant=+document.getElementById('viaCant').value||0;
@@ -320,16 +352,24 @@ async function _viaSave(){
     const{data:urlData}=supa.storage.from(_VIA_BUCKET).getPublicUrl(path);
     pdfUrl=urlData.publicUrl;pdfName=file.name;
   }
-  const r=editing?existing:{id:nidSeguro('via','viaticos')};
-  if(!editing)DB.viaticos.push(r);
+  const r=editing?existing:{};
   r.proyecto=g('viaProy');r.moneda=g('viaMoneda');r.fecha=g('viaFecha');r.tipoCp=g('viaTipoCp');
   r.serie=g('viaSerie').toUpperCase();r.correlativo=g('viaCorrel');r.ruc=g('viaRuc');r.proveedor=g('viaProv');
   r.codigo=g('viaCod').toUpperCase();r.nombreCodif=g('viaCodif');
-  r.itemFac=g('viaItemFac')||String((DB.viaticos||[]).filter(x=>x.serie===r.serie&&x.correlativo===r.correlativo).length).padStart(2,'0');
+  r.itemFac=g('viaItemFac')||String((DB.viaticos||[]).filter(x=>x.serie===r.serie&&x.correlativo===r.correlativo).length+(editing?0:1)).padStart(2,'0');
   r.desc=desc;r.cantidad=cant;r.unidad=g('viaUnd');r.precioUnit=punit;r.importe=+(cant*punit).toFixed(2);
   r.tc=+document.getElementById('viaTc').value||0;r.edp=g('viaEdp');r.obs=g('viaObs');
   if(pdfUrl){r.pdfUrl=pdfUrl;r.pdfName=pdfName;}
-  syncSheet('saveViatico',r);
+  if(editing)syncSheet('saveViatico',r);
+  else{
+    const e=await _viaInsertar(r);
+    if(e){
+      const _p=pdfUrl&&_viaStoragePath(pdfUrl);
+      if(_p){try{await supa.storage.from(_VIA_BUCKET).remove([_p]);}catch(x){}}
+      toast('No se guardó: '+(e.message||e),true);return;
+    }
+    DB.viaticos.push(r);
+  }
   closeM('mViatico');rViaticos();
   toast(editing?'Registro actualizado':'Registro guardado');
 }

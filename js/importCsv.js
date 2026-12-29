@@ -326,13 +326,11 @@ async function _riConfirmar(){
     // Ítem de factura correlativo dentro de su comprobante, como en el formulario
     const itemFac=rec.itemFac||String((DB.viaticos||[])
       .filter(x=>x.serie===rec.serie&&x.correlativo===rec.correlativo).length+1).padStart(2,'0');
-    const r={id:nidSeguro('via','viaticos'),...rec,itemFac};
-    DB.viaticos.push(r);
-    const e=await supaUpsert('viaticos',r);
-    if(e){
-      DB.viaticos=DB.viaticos.filter(x=>x.id!==r.id);
-      fallos++;ultimoError=e.message||String(e);
-    }else ok++;
+    // Alta segura (js/reembolsables_otros.js): nunca reemplaza un registro existente
+    const r={...rec,itemFac};
+    const e=await _viaInsertar(r);
+    if(e){fallos++;ultimoError=e.message||String(e);}
+    else{DB.viaticos.push(r);ok++;}
     if(prog&&(i%5===0||i===cola.length-1))
       prog.textContent=`Importando ${i+1} de ${cola.length}...  ✓ ${ok}${fallos?'  ✕ '+fallos:''}`;
   }
