@@ -285,6 +285,7 @@ function doLogout(){
   // navegador y con el, el acceso a los datos.
   if(typeof AUTH_MODO!=='undefined'&&AUTH_MODO==='supabase'&&typeof supa!=='undefined')
     try{supa.auth.signOut();}catch(e){}
+  if(typeof _chCerrarSesion==='function')_chCerrarSesion();   // 💬 corta el chat
   CU=null;
   document.getElementById('appShell').style.display='none';
   document.getElementById('loginScreen').style.display='flex';
@@ -317,6 +318,7 @@ function launchApp(){
   setPage(_cuModuloUnico()||'dashboard');
   loadSheetsData();
   if(typeof _avCargar==='function')_avCargar();   // 🔔 avisos automáticos
+  if(typeof _chIniciar==='function')_chIniciar(); // 💬 chat (js/chat.js)
 }
 
 // ── Usuario de un solo módulo ───────────────────────────────────────────────
