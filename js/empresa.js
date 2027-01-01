@@ -20,7 +20,11 @@ const EMPRESA={
   logo:'09.-ERP/Imagenes/ECOSERMO-LOGO.png',  // relativa a index.html
   // Textos fijos de la Hoja de movimiento de personal (Roster → 📄 Hoja de movimiento)
   hojaMov:{unidad:'UCHUCCHACUA - OYON',area:'PROYECTO R3',regimen:'ATIPICO',
-           subtitulo:'Unidad Minera Uchucchacua · Lima - Oyón'}  // subtítulo del diseño moderno
+           subtitulo:'Unidad Minera Uchucchacua · Lima - Oyón'},  // subtítulo del diseño moderno
+  // Encabezado y firmas del Daily Report (Control de Proyecto → Daily Report)
+  dailyReport:{obra:'RELAVERA R3 COTA 4416: RECRECIMIENTO DEL DIQUE ETAPA 2 FASE 4',
+               cliente:'BUENAVENTURA',rev:'Rev. 0 - 16/08/2024',codigo:'R3-UCHUCCH-OYON',
+               inicio:'2026-06-01'}   // desde aquí se cuentan los "Días ejecutados"
 };
 
 // ── Base de datos propia de esta empresa ──────────────────────────────────

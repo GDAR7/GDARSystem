@@ -1,444 +1,442 @@
-// ══ DAILY REPORT ══
-function rDailyReport(){
-  const elD=document.getElementById('drFecha');
-  if(elD&&!elD.value)elD.value=today();
-  const fecha=elD?elD.value:today();
-  if(typeof tarAsegurar==='function')tarAsegurar(fecha,rDailyReport);   // tareaje por tramos
+// ══════════════════════════════════════════════════════════════════════════
+//  CONTROL DE PROYECTO · DAILY REPORT (D.R.)
+//
+//  La hoja diaria que se entrega al cliente, armada con lo que ya está en
+//  GDAR (antes se hacía en Power BI). En pantalla va con los colores de GDAR;
+//  "Imprimir / PDF" la saca en UNA hoja A3 vertical, en blanco.
+//
+//  De dónde sale cada bloque:
+//   · Personal (4 tablas + indicadores) ........ Tareaje del día (DB.tareaje)
+//   · Equipos del día, horas por turno, por
+//     código y por tipo .......................... partes de Línea Amarilla y Blanca
+//   · Horas acumuladas por equipo .............. partes del corte (21 → 20)
+//     hasta la fecha, contra las horas mínimas del Máster (hrs_min_venta):
+//     H. mín. mes = las del mes; H. mín. corte = la parte de los días que van
+//   · Inoperatividad acumulada ................. horas inoperativas (im) del corte
+//   · Producción m³ ............................ viajes de los partes × capacidad
+//     del volquete (Máster) × 0.80 de llenado; "sin material" no suma
+//   · Vehículos menores, equipos menores,
+//     luminarias, inoperativos, observaciones .... partes del día
+//   · Comentarios .............................. comentarios_dia, ámbito 'dr'
+//   · Firmas ................................... DB.firmas (las del EDP)
+//   · Textos fijos del encabezado .............. EMPRESA.dailyReport (js/empresa.js)
+//
+//  Prefijo _dr.
+// ══════════════════════════════════════════════════════════════════════════
 
-  // Proyectos (solo DB.proyectos, no frentes)
-  const drProyEl=document.getElementById('drProy');
-  if(drProyEl){
-    const curP=drProyEl.value;
-    drProyEl.innerHTML='<option value="">— Todos los proyectos —</option>'+
-      (DB.proyectos||[]).map(p=>`<option value="${p.codigo}"${p.codigo===curP?' selected':''}>[${p.codigo}] ${p.nombre}</option>`).join('');
-    if(curP)drProyEl.value=curP;
-  }
-  const proy=drProyEl?drProyEl.value:'';
+const _DR_LLENADO=0.8,_DR_CAP_DEF=15,_DR_AMBITO='dr',_DR_LS='gdar_dr_firmas';
+const _DR_LA='Línea Amarilla',_DR_LB='Línea Blanca',_DR_VM='Vehículo Menor',_DR_EM='Equipos Menores';
+let _drComEdit=null;
 
-  // Inicio fijo (proyecto) – se lee del campo pero siempre tiene valor por defecto
-  const iniEl=document.getElementById('drInicio');
-  if(iniEl&&!iniEl.value)iniEl.value='2026-06-01';
-  const inicio=iniEl?iniEl.value:'2026-06-01';
+const _drE=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const _drN=(v,d=2)=>(+v||0).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const _drP2=n=>String(n).padStart(2,'0');
+const _drISO=d=>d.getFullYear()+'-'+_drP2(d.getMonth()+1)+'-'+_drP2(d.getDate());
+const _drDMY=f=>String(f).slice(8,10)+'/'+String(f).slice(5,7)+'/'+String(f).slice(0,4);
+const _drCfg=()=>(typeof EMPRESA!=='undefined'&&EMPRESA.dailyReport)||{};
+const _drEmp=()=>(typeof EMPRESA!=='undefined'&&EMPRESA.nombre)||'';
+function _drDias(a,b){return Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);}
 
-  // Fecha de corte (acumulado equipos + personal) – default día 20 del mes actual
-  const corteEl=document.getElementById('drCorte');
-  if(corteEl&&!corteEl.value){
-    const _n=new Date();
-    corteEl.value=`${_n.getFullYear()}-${String(_n.getMonth()+1).padStart(2,'0')}-20`;
-  }
-  const corte=corteEl?corteEl.value:fecha;
+// Corte 21 → 20 que contiene la fecha
+function _drPeriodo(f){
+  const d=new Date(f+'T12:00:00');
+  const ini=new Date(d.getFullYear(),d.getMonth()+(d.getDate()>=21?0:-1),21,12);
+  const fin=new Date(ini.getFullYear(),ini.getMonth()+1,20,12);
+  const I=_drISO(ini),F=_drISO(fin);
+  return{ini:I,fin:F,dias:_drDias(I,F)+1,van:Math.min(_drDias(I,F)+1,_drDias(I,f)+1)};
+}
+const _drTurno=p=>/noche|^n$/i.test(String(p.turno||''))?'NOCHE':'DIA';
+function _drEstado(p){
+  const c=String(p.condicion||'').toUpperCase();
+  if(c.includes('INOP'))return'inop';
+  if(c.includes('STAND')||c.includes('STBY'))return'stby';
+  return'trab';
+}
+const _drCorto=c=>String(c||'').replace(/\s+ECOP?-/i,' - ');
+const _drSinMat=m=>!String(m||'').trim()||/^sin\s+material$/i.test(String(m).trim());
 
-  // Días ejecutados (desde inicio hasta la fecha del reporte diario)
-  let diasEjec=1;
-  if(inicio&&fecha>=inicio){const d1=new Date(inicio+'T12:00:00'),d2=new Date(fecha+'T12:00:00');diasEjec=Math.max(1,Math.round((d2-d1)/86400000)+1);}
-  // Días en período de corte
-  let diasCorte=1;
-  if(inicio&&corte>=inicio){const d1=new Date(inicio+'T12:00:00'),d2=new Date(corte+'T12:00:00');diasCorte=Math.max(1,Math.round((d2-d1)/86400000)+1);}
-  const corteFmt=corte?new Date(corte+'T12:00:00').toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit',year:'numeric'}):'';
+// ── Personal: a qué tabla va cada trabajador ──────────────────────────────
+const _DR_CAT={'Operador LA':'opLA','Operador LB':'opLA','Conductor VM':'cond','Personal Piso':'MOD',
+  'SSOMA':'MOI','PCO':'MOI','Administrativo':'MOI','Operaciones':'MOI'};
+function _drGrupo(p){
+  if(_DR_CAT[p.cat])return _DR_CAT[p.cat];
+  const c=String(p.cargo||'').toUpperCase();
+  if(/\bOP\.?\s*(VOLQUETE|RODILLO|RETROEX|MOTONIV|EXCAVAD|CARGAD|TRACTOR|BULLDOZER|COMPACTAD)/.test(c))return'opLA';
+  if(/(CISTERNA|COASTER|CAMIONETA|CONDUCTOR|COND\.)/.test(c))return'cond';
+  if(/(^OPERARIO|PEÓN|^PEON|OFICIAL\s+DE|VIGIA|VIGÍA|GUARDIAN|AYUDANTE DE CISTERNA)/.test(c))return'MOD';
+  return'MOI';
+}
+const _DR_TIPOS=['DL','DM','F','P','S','TD','TN','A5','DLT','LP','LM','LF','V','R'];
+// Indicadores del pie de personal (todo lo demás cae en Licencias / D.M.)
+const _DR_KPI=[
+  {k:'dl',l:'Días libres',t:['DL'],c:'#94a3b8'},
+  {k:'pd',l:'P.T. día + A5',t:['TD','A5','DLT'],c:'#3b82f6'},
+  {k:'pn',l:'P.T. noche',t:['TN'],c:'#6366f1'},
+  {k:'li',l:'Licencias / D.M.',t:null,c:'#14b8a6'},
+  {k:'fa',l:'Faltas / Permisos',t:['F','P','S'],c:'#ef4444'}
+];
 
-  // Header
-  const fechaDisp=new Date(fecha+'T12:00:00').toLocaleDateString('es-PE',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  const hEl=document.getElementById('drHeader');
-  const proyNomDR=proy?(DB.proyectos||[]).find(p=>p.codigo===proy)?.nombre||proy:'REPORTE GENERAL';
-  if(hEl)hEl.innerHTML=`
-    <div style="background:linear-gradient(135deg,#052e16,#064e3b);border:1px solid #10b98125;border-radius:10px;padding:.9rem 1.3rem;display:flex;justify-content:space-between;align-items:center;gap:1rem">
-      <div style="flex:1">
-        <div style="font-size:.58rem;letter-spacing:.18em;color:#10b981;text-transform:uppercase;margin-bottom:.2rem">DAILY REPORT – D.R.</div>
-        <div style="font-size:1rem;font-weight:800;color:#fff;line-height:1.3">${proyNomDR}</div>
-        <div style="font-size:.75rem;color:#94a3b8;margin-top:.3rem;text-transform:capitalize">${fechaDisp}</div>
-      </div>
-      <div style="display:flex;gap:1.2rem;align-items:center;flex-shrink:0">
-        <div style="text-align:center">
-          <div style="font-size:.52rem;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em">Días Ejecutados</div>
-          <div style="font-size:2.8rem;font-weight:900;color:#10b981;line-height:1">${diasEjec}</div>
-          <div style="font-size:.55rem;color:#475569">desde ${new Date(inicio+'T12:00:00').toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit'})}</div>
-        </div>
-        <div style="width:1px;height:48px;background:#10b98130"></div>
-        <div style="text-align:center">
-          <div style="font-size:.52rem;color:#f59e0b;text-transform:uppercase;letter-spacing:.08em">Período de Corte</div>
-          <div style="font-size:2.8rem;font-weight:900;color:#f59e0b;line-height:1">${diasCorte}</div>
-          <div style="font-size:.55rem;color:#475569">hasta ${corteFmt}</div>
-        </div>
-      </div>
-    </div>`;
+// ── Todos los datos del reporte ───────────────────────────────────────────
+function _drDatos(fecha,proy){
+  const cfg=_drCfg(),inicio=cfg.inicio||'2026-06-01',per=_drPeriodo(fecha);
+  const EQ=new Map((DB.equipos||[]).map(e=>[+e.id,e]));
+  const delProy=e=>!proy||!e.proyecto||e.proyecto===proy;
+  const eqDe=p=>{const e=EQ.get(+p.eqId);return e&&delProy(e)?e:null;};
+  const esLinea=e=>e.tipo===_DR_LA||e.tipo===_DR_LB;
+  const esLum=e=>/luminaria/i.test(e.sub||'');
+  const dia=(DB.partes||[]).filter(p=>p.fecha===fecha&&eqDe(p)).map(p=>({p,e:eqDe(p)}));
+  const ordEq=(a,b)=>(_drTurno(a.p)==='DIA'?0:1)-(_drTurno(b.p)==='DIA'?0:1)||String(a.e.sub||'').localeCompare(String(b.e.sub||''),'es')||String(a.e.codigo).localeCompare(String(b.e.codigo),'es');
+  const lineas=dia.filter(x=>esLinea(x.e)).sort(ordEq);
 
-  // Tareaje del día
-  let tarDia=(DB.tareaje||[]).filter(r=>r.fecha===fecha);
-  if(proy)tarDia=tarDia.filter(r=>!r.proy||r.proy===proy);
-
-  // Mapa directo: p.cat → grupo de tabla
-  const _catMap={
-    'Operador LA':'opLA','Operador LB':'opLA',
-    'Conductor VM':'condEM',
-    'Personal Piso':'MOD',
-    'SSOMA':'MOI','PCO':'MOI','Administrativo':'MOI','Operaciones':'MOI'
-  };
-  // Fallback por cargo cuando p.cat no coincide con ningún valor conocido
-  const _catFallback=cargo=>{
-    const c=(cargo||'').toUpperCase();
-    if(/\bOP\.?\s*(VOLQUETE|RODILLO|RETROEX|MOTONIL|EXCAVAD|CARGAD|TRACTOR|BULLDOZER|COMPACTAD)/i.test(c))return'opLA';
-    if(/(CISTERNA|COASTER|CAMIONETA|CONDUCTOR|COND\.)/i.test(c))return'condEM';
-    if(/(^OPERARIO|PEÓN|^PEON|OFICIAL\s+DE\s+MOV|SUP\.?\s*TEC)/i.test(c))return'MOD';
-    return null;
-  };
-  // Orden canónico de tipos
-  const _TIPO_ORDER=['DL','TD','TN','DLT','A5','P','F','S','DM','LP','LM','LF','V','R'];
-
-  const groups={MOI:{},MOD:{},opLA:{},condEM:{}};
-  tarDia.forEach(r=>{
-    const pers=(DB.personal||[]).find(p=>p.id===r.personalId);if(!pers)return;
-    const cat=_catMap[pers.cat]||_catFallback(pers.cargo);
-    if(!cat)return;
-    if(!groups[cat][pers.cargo])groups[cat][pers.cargo]={};
-    const t=r.tipo;if(t){groups[cat][pers.cargo][t]=(groups[cat][pers.cargo][t]||0)+1;}
+  // Horas por turno y por código
+  const turno={DIA:0,NOCHE:0},cod=new Map(),tipo=new Map();
+  lineas.forEach(({p,e})=>{
+    const t=_drTurno(p),h=+p.ef||0;turno[t]+=h;
+    const c=cod.get(e.codigo)||{l:_drCorto(e.codigo),a:0,b:0};c[t==='DIA'?'a':'b']+=h;cod.set(e.codigo,c);
+    const s=e.sub||e.tipo,q=tipo.get(s)||{l:s,ha:0,na:0,hb:0,nb:0};
+    if(t==='DIA'){q.ha+=h;q.na++;}else{q.hb+=h;q.nb++;}tipo.set(s,q);
   });
+  const porCodigo=[...cod.values()].sort((x,y)=>(y.a+y.b)-(x.a+x.b)||x.l.localeCompare(y.l,'es'));
+  const porTipo=[...tipo.values()].map(q=>({l:q.l,a:q.na?q.ha/q.na:0,b:q.nb?q.hb/q.nb:0,na:q.na,nb:q.nb})).sort((x,y)=>(y.a+y.b)-(x.a+x.b));
 
-  // Cols dinámicos: solo los tipos que realmente ocurrieron en cada grupo
-  const _dynCols=data=>{
-    const present=new Set();
-    Object.values(data).forEach(v=>Object.keys(v).forEach(k=>{if(v[k]>0)present.add(k);}));
-    return _TIPO_ORDER.filter(t=>present.has(t));
-  };
-
-  // Tabla de personal
-  const _persTable=(title,data,color)=>{
-    const cols=_dynCols(data);
-    const rows=Object.entries(data).filter(([,v])=>Object.values(v).some(n=>n>0));
-    const tot={};cols.forEach(c=>tot[c]=0);
-    rows.forEach(([,v])=>cols.forEach(c=>tot[c]+=(v[c]||0)));
-    const grand=cols.reduce((s,c)=>s+tot[c],0);
-    return`<div style="background:var(--panel2);border:1px solid var(--border);border-radius:8px;overflow:hidden">
-      <div style="background:${color}18;border-bottom:1px solid ${color}28;padding:.33rem .65rem">
-        <div style="font-size:.59rem;font-weight:700;color:${color};text-transform:uppercase;letter-spacing:.09em">${title}</div>
-      </div>
-      <table style="width:100%;border-collapse:collapse;font-size:.63rem">
-        <thead><tr style="background:${color}10">
-          <th style="padding:.25rem .5rem;text-align:left;color:var(--muted2);font-size:.56rem">CARGO</th>
-          ${cols.map(c=>`<th style="padding:.25rem .35rem;text-align:center;color:${color};font-size:.58rem">${c}</th>`).join('')}
-          <th style="padding:.25rem .35rem;text-align:center;color:#f59e0b;font-size:.58rem">Tot.</th>
-        </tr></thead>
-        <tbody>${rows.length?rows.map(([cargo,v])=>{const t=cols.reduce((s,c)=>s+(v[c]||0),0);return`<tr style="border-bottom:1px solid var(--border)20">
-          <td style="padding:.23rem .5rem;color:var(--text)">${cargo}</td>
-          ${cols.map(c=>`<td style="padding:.23rem .35rem;text-align:center;color:${(v[c]||0)?'var(--text)':'#334155'}">${v[c]||''}</td>`).join('')}
-          <td style="padding:.23rem .35rem;text-align:center;font-weight:700;color:#f59e0b">${t}</td>
-        </tr>`;}).join(''):`<tr><td colspan="${cols.length+2}" style="padding:.5rem;text-align:center;color:var(--muted2);font-size:.6rem">Sin registros</td></tr>`}</tbody>
-        ${rows.length?`<tfoot><tr style="background:${color}10;font-weight:700">
-          <td style="padding:.25rem .5rem;color:${color};font-size:.59rem">Total</td>
-          ${cols.map(c=>`<td style="padding:.25rem .35rem;text-align:center;color:${color};font-size:.59rem">${tot[c]||''}</td>`).join('')}
-          <td style="padding:.25rem .35rem;text-align:center;color:#f59e0b;font-size:.59rem">${grand}</td>
-        </tr></tfoot>`:''}
-      </table>
-    </div>`;
-  };
-  const _el=n=>document.getElementById(n);
-  if(_el('drTableMOI'))_el('drTableMOI').innerHTML=_persTable('Personal M.O. Indirecta',groups.MOI,'#645fef');
-  if(_el('drTableMOD'))_el('drTableMOD').innerHTML=_persTable('Personal M.O. Directa',groups.MOD,'#dc5049cb');
-  if(_el('drTableOpLA'))_el('drTableOpLA').innerHTML=_persTable('Operadores L. Amarilla y Volquetes',groups.opLA,'#f59e0b');
-  if(_el('drTableCondEM'))_el('drTableCondEM').innerHTML=_persTable('Conductores Equip. Menores',groups.condEM,'#06b6d4');
-
-  // PT Summary — calculado desde groups para coincidir con las tablas
-  const ptCount={};
-  Object.values(groups).forEach(grp=>Object.values(grp).forEach(tipos=>Object.entries(tipos).forEach(([t,n])=>{ptCount[t]=(ptCount[t]||0)+n;})));
-  const ptTotal=Object.values(ptCount).reduce((s,v)=>s+v,0);
-  const _TIPO_LBL={DL:'P.T. Libre',TD:'P.T. Día',TN:'P.T. Noche',A5:'Anexo 5',P:'Permiso',F:'Falta',S:'Suspensión',DM:'Descanso M.',DLT:'DL c/Trabajo',LP:'Lic. Paternidad',LM:'Lic. Maternidad',LF:'Lic. Fallecim.',V:'Vacaciones',R:'Retiro'};
-  const _TIPO_COL={DL:'#ef4444',TD:'#f59e0b',TN:'#8b5cf6',A5:'#06b6d4',P:'#10b981',F:'#dc2626',S:'#92400e',DM:'#64748b',DLT:'#0ea5e9',LP:'#ec4899',LM:'#ec4899',LF:'#475569',V:'#14b8a6',R:'#f97316'};
-  const ptItems=_TIPO_ORDER.filter(t=>ptCount[t]>0).map(t=>({l:_TIPO_LBL[t]||t,v:ptCount[t],c:_TIPO_COL[t]||'#94a3b8'}));
-  if(_el('drSummary'))_el('drSummary').innerHTML=`<div style="display:flex;gap:.5rem;flex-wrap:wrap">
-    ${[...ptItems,{l:'Total',v:ptTotal,c:'#10b981'}]
-    .map(k=>`<div style="background:var(--panel2);border:1px solid var(--border);border-bottom:3px solid ${k.c};border-radius:8px;padding:.45rem .9rem;min-width:85px;flex:1;text-align:center">
-      <div style="font-size:.58rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted2)">${k.l}</div>
-      <div style="font-size:2rem;font-weight:900;color:${k.c};line-height:1.1">${k.v}</div>
-    </div>`).join('')}
-  </div>`;
-
-  // Equipos del día (Línea Amarilla + Línea Blanca filtrados por proyecto del equipo)
-  const eqsLA=(DB.equipos||[]).filter(e=>(e.tipo==='Línea Amarilla'||e.tipo==='Línea Blanca')&&(!proy||!e.proyecto||e.proyecto===proy));
-  let partesLA=(DB.partes||[]).filter(p=>p.fecha===fecha&&eqsLA.some(e=>e.id===p.eqId));
-  // Helper: horas efectivas del parte
-  const _efFU=p=>(+p.ef||0);
-
-  if(_el('tbDREquipos')){
-    _el('tbDREquipos').innerHTML=!partesLA.length
-      ?'<tr><td colspan="9" style="text-align:center;padding:1rem;color:var(--muted2);font-size:.7rem">Sin partes de equipo registrados para esta fecha.</td></tr>'
-      :partesLA.map(p=>{
-        const eq=(DB.equipos||[]).find(e=>e.id===p.eqId);
-        const ef=+p.ef||0;
-        const cC=(p.condicion||'').toUpperCase().includes('INOP')?'#ef4444':(p.condicion||'').toUpperCase().includes('STBY')||p.condicion==='STBY'?'#f59e0b':'#10b981';
-        return`<tr>
-          <td class="mono" style="color:var(--ceq);font-weight:700">${eq?eq.codigo:'—'}</td>
-          <td style="color:${cC};font-size:.62rem;font-weight:700">${(p.condicion||'OP').substring(0,4).toUpperCase()}</td>
-          <td class="mono" style="font-weight:700;color:#10b981">${ef>0?parseFloat(ef.toFixed(3))+'h':'—'}</td>
-          <td><span class="badge b-blue" style="font-size:.58rem">${p.turno||'—'}</span></td>
-          <td style="max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${p.areaT||''}">${p.areaT||'—'}</td>
-          <td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${p.frenteT||''}">${p.frenteT||'—'}</td>
-          <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${p.act||''}">${p.act||'—'}</td>
-          <td class="mono" style="color:var(--muted2);font-size:.65rem">${+p.hrIni>0?parseFloat((+p.hrIni).toFixed(1)):'—'}</td>
-          <td class="mono" style="color:var(--muted2);font-size:.65rem">${+p.hrFin>0?parseFloat((+p.hrFin).toFixed(1)):'—'}</td>
-        </tr>`;
-      }).join('');
-  }
-
-  // Helper: barra horizontal
-  const _barH=(cid,items,color)=>{
-    const cel=_el(cid);if(!cel)return;
-    if(!items.length){cel.innerHTML='<div style="color:var(--muted2);font-size:.7rem;padding:.4rem">Sin datos</div>';return;}
-    const maxV=Math.max(...items.map(i=>i.v),0.1);const H=90;
-    cel.innerHTML=`<div style="display:flex;gap:3px;align-items:flex-end;overflow-x:auto;padding-top:18px;min-height:${H+30}px">
-      ${items.map(i=>{const bH=Math.max(4,Math.round((i.v/maxV)*H));return`<div style="flex:1;min-width:30px;max-width:65px;text-align:center">
-        <div style="font-size:.5rem;color:${color};margin-bottom:2px">${i.v.toFixed(1)}</div>
-        <div style="height:${bH}px;background:${color};border-radius:3px 3px 0 0;margin:0 auto;max-width:36px"></div>
-        <div style="font-size:.49rem;color:var(--muted2);margin-top:3px;word-break:break-all;line-height:1.2">${i.l}</div>
-      </div>`;}).join('')}
-    </div>`;
-  };
-
-  // Chart 1: Horas por turno
-  const byTurno={};
-  partesLA.forEach(p=>{const t=p.turno||'DIA';if(!byTurno[t])byTurno[t]=0;byTurno[t]+=_efFU(p);});
-  const totHs=Object.values(byTurno).reduce((s,v)=>s+v,0);
-  if(_el('drChartTurnoBody')){
-    if(!Object.keys(byTurno).length){_el('drChartTurnoBody').innerHTML='<div style="color:var(--muted2);font-size:.7rem">Sin datos</div>';}
-    else{_el('drChartTurnoBody').innerHTML=`
-      <div style="text-align:center;margin-bottom:.6rem">
-        <div style="font-size:2.2rem;font-weight:900;color:#10b981;line-height:1">${totHs.toFixed(1)}</div>
-        <div style="font-size:.58rem;color:var(--muted2)">${Object.entries(byTurno).map(([t,v])=>`${v.toFixed(1)}h ${t}`).join(' · ')}</div>
-      </div>
-      <div style="display:flex;gap:.4rem;flex-wrap:wrap">
-        ${Object.entries(byTurno).map(([t,v])=>`<div style="flex:1;background:#10b98115;border:1px solid #10b98128;border-radius:6px;padding:.35rem .6rem;text-align:center">
-          <div style="font-size:.58rem;color:var(--muted2)">${t}</div>
-          <div style="font-size:1rem;font-weight:800;color:#10b981">${v.toFixed(1)}h</div>
-          <div style="font-size:.54rem;color:#64748b">${totHs>0?Math.round(v/totHs*100):0}%</div>
-        </div>`).join('')}
-      </div>`;}
-  }
-
-  // Chart 2: Horas por código del día
-  const byCod={};
-  partesLA.forEach(p=>{const eq=(DB.equipos||[]).find(e=>e.id===p.eqId);const k=eq?eq.codigo:'?';if(!byCod[k])byCod[k]=0;byCod[k]+=_efFU(p);});
-  _barH('drChartCodigoBody',Object.entries(byCod).map(([l,v])=>({l,v})),'#06b6d4');
-
-  // Chart 3: Promedio horas por tipo de equipo
-  const byTipo={},byTipoCnt={};
-  partesLA.forEach(p=>{const eq=(DB.equipos||[]).find(e=>e.id===p.eqId);const k=eq?eq.sub||eq.tipo||'?':'?';if(!byTipo[k]){byTipo[k]=0;byTipoCnt[k]=0;}byTipo[k]+=_efFU(p);byTipoCnt[k]++;});
-  _barH('drChartTipoBody',Object.entries(byTipo).map(([l,v])=>({l,v:byTipoCnt[l]>0?parseFloat((v/byTipoCnt[l]).toFixed(2)):0})),'#f59e0b');
-
-  // Chart 4: Horas acumuladas (inicio → corte)
-  const partesAcum=(DB.partes||[]).filter(p=>{
-    const eq=(DB.equipos||[]).find(e=>e.id===p.eqId);
-    if(!eq||eq.tipo!=='Línea Amarilla'&&eq.tipo!=='Línea Blanca')return false;
-    if(proy&&eq.proyecto&&eq.proyecto!==proy)return false;
-    if(inicio&&p.fecha<inicio)return false;
-    return p.fecha<=(corte||fecha);
+  // Acumulado del corte hasta la fecha
+  const enCorte=(DB.partes||[]).filter(p=>p.fecha>=per.ini&&p.fecha<=fecha&&eqDe(p));
+  const acu=new Map(),inop=new Map();
+  enCorte.forEach(p=>{
+    const e=eqDe(p);
+    if(esLinea(e)){const a=acu.get(e.id)||{e,h:0};a.h+=+p.ef||0;acu.set(e.id,a);}
+    if(+p.im>0){const a=inop.get(e.id)||{e,h:0};a.h+=+p.im;inop.set(e.id,a);}
   });
-  const byAcum={};
-  partesAcum.forEach(p=>{const eq=(DB.equipos||[]).find(e=>e.id===p.eqId);const k=eq?eq.codigo:'?';if(!byAcum[k])byAcum[k]=0;byAcum[k]+=_efFU(p);});
-  _barH('drChartAcumBody',Object.entries(byAcum).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([l,v])=>({l,v:parseFloat(v.toFixed(2))})),'#8b5cf6');
+  (DB.equipos||[]).filter(e=>esLinea(e)&&delProy(e)&&+e.hrsMinVenta>0&&!/desmovil/i.test(e.status||'')&&!acu.has(e.id)).forEach(e=>acu.set(e.id,{e,h:0}));
+  const acumulado=[...acu.values()].sort((x,y)=>String(x.e.sub||'').localeCompare(String(y.e.sub||''),'es')||String(x.e.codigo).localeCompare(String(y.e.codigo),'es'))
+    .map(({e,h})=>({l:_drCorto(e.codigo),sub:e.sub||e.tipo,h,mes:+e.hrsMinVenta||0,corte:(+e.hrsMinVenta||0)*per.van/per.dias}));
+  const inoperatividad=[...inop.values()].sort((x,y)=>y.h-x.h).map(({e,h})=>({l:_drCorto(e.codigo),v:h}));
 
-  // Vehículos Menores
-  const eqsVM=(DB.equipos||[]).filter(e=>e.tipo==='Vehículo Menor');
-  const partesVM=(DB.partes||[]).filter(p=>p.fecha===fecha&&eqsVM.some(e=>e.id===p.eqId));
-  if(_el('tbDRVehMen')){
-    const srcVM=partesVM.length?partesVM:eqsVM.slice(0,6);
-    _el('tbDRVehMen').innerHTML=!srcVM.length
-      ?'<tr><td colspan="4" style="text-align:center;color:var(--muted2);padding:.5rem;font-size:.63rem">Sin registros</td></tr>'
-      :srcVM.map(item=>{const eq=partesVM.length?(DB.equipos||[]).find(e=>e.id===item.eqId):item;
-        return`<tr style="border-bottom:1px solid var(--border)20">
-          <td style="padding:.25rem .5rem;font-size:.64rem">${eq?eq.sub||eq.nombre.split(' ')[0]:'—'}</td>
-          <td style="padding:.25rem .5rem;font-size:.63rem;font-family:monospace;color:var(--ceq)">${eq?(eq.placa||eq.codigo):'—'}</td>
-          <td style="padding:.25rem .5rem">${bge(partesVM.length?(item.condicion||eq?.est||'—'):(eq?.est||'—'))}</td>
-          <td style="padding:.25rem .5rem;font-size:.63rem">${partesVM.length?(item.turno||'—'):'—'}</td>
-        </tr>`;}).join('');
-  }
+  // Producción: viajes × capacidad × llenado
+  const prod=new Map(),destinos=new Set(),porMat=new Map();
+  dia.forEach(({p,e})=>(p.viajes||[]).forEach(v=>{
+    const n=+v.cant||0;if(!n||_drSinMat(v.material))return;
+    const d=String(v.destino||'').trim()||'(sin destino)',m3=n*(+e.capacidadM3||_DR_CAP_DEF)*_DR_LLENADO;
+    destinos.add(d);
+    const r=prod.get(e.codigo)||{cod:e.codigo,d:{}};r.d[d]=r.d[d]||{v:0,m3:0};r.d[d].v+=n;r.d[d].m3+=m3;prod.set(e.codigo,r);
+    const mat=String(v.material).trim().toUpperCase(),k=porMat.get(d)||{};k[mat]=(k[mat]||0)+m3;porMat.set(d,k);
+  }));
+  const dest=[...destinos].sort((a,b)=>a.localeCompare(b,'es'));
+  const produccion={dest,filas:[...prod.values()].sort((a,b)=>a.cod.localeCompare(b.cod,'es')),porMat:dest.map(d=>({l:d,seg:porMat.get(d)}))};
 
-  // Equipos Menores
-  const eqsEM=(DB.equipos||[]).filter(e=>e.tipo==='Equipos Menores');
-  const partesEM=(DB.partes||[]).filter(p=>p.fecha===fecha&&eqsEM.some(e=>e.id===p.eqId));
-  if(_el('tbDREqMen')){
-    const srcEM=partesEM.length?partesEM:eqsEM.slice(0,6);
-    _el('tbDREqMen').innerHTML=!srcEM.length
-      ?'<tr><td colspan="3" style="text-align:center;color:var(--muted2);padding:.5rem;font-size:.63rem">Sin registros</td></tr>'
-      :srcEM.map(item=>{const eq=partesEM.length?(DB.equipos||[]).find(e=>e.id===item.eqId):item;
-        return`<tr style="border-bottom:1px solid var(--border)20">
-          <td style="padding:.25rem .5rem;font-size:.64rem">${eq?eq.sub||eq.nombre.split(' ')[0]:'—'}</td>
-          <td style="padding:.25rem .5rem;font-size:.63rem;font-family:monospace;color:var(--ceq)">${eq?eq.codigo:'—'}</td>
-          <td style="padding:.25rem .5rem">${bge(partesEM.length?(item.condicion||eq?.est||'—'):(eq?.est||'—'))}</td>
-        </tr>`;}).join('');
-  }
+  // Personal
+  let tar=(DB.tareaje||[]).filter(r=>r.fecha===fecha);
+  if(proy)tar=tar.filter(r=>!r.proy||r.proy===proy);
+  const PER=new Map((DB.personal||[]).map(p=>[+p.id,p]));
+  const grupos={MOI:{},MOD:{},opLA:{},cond:{}},cuenta={};
+  tar.forEach(r=>{
+    const p=PER.get(+r.personalId);if(!p||!r.tipo)return;
+    const g=grupos[_drGrupo(p)],c=String(p.cargo||'—').toUpperCase();
+    g[c]=g[c]||{};g[c][r.tipo]=(g[c][r.tipo]||0)+1;cuenta[r.tipo]=(cuenta[r.tipo]||0)+1;
+  });
+  const usados=new Set(_DR_KPI.flatMap(k=>k.t||[]));
+  const kpis=_DR_KPI.map(k=>({...k,v:Object.entries(cuenta).filter(([t])=>k.t?k.t.includes(t):!usados.has(t)).reduce((s,[,n])=>s+n,0)}));
+  const totalPers=Object.values(cuenta).reduce((s,n)=>s+n,0);
 
-  // Gráfico Equipos Menores
-  if(_el('drChartEqMenBody')){
-    const bySubEM={};
-    const srcGEM=partesEM.length?partesEM:eqsEM;
-    srcGEM.forEach(item=>{const eq=partesEM.length?(DB.equipos||[]).find(e=>e.id===item.eqId):item;const k=eq?eq.sub||eq.nombre.split(' ')[0]:'Otros';if(!bySubEM[k])bySubEM[k]=0;bySubEM[k]++;});
-    const maxEM=Math.max(...Object.values(bySubEM),1);
-    _el('drChartEqMenBody').innerHTML=!Object.keys(bySubEM).length
-      ?'<div style="color:var(--muted2);font-size:.7rem">Sin datos</div>'
-      :`<div style="display:flex;flex-direction:column;gap:.38rem">
-        ${Object.entries(bySubEM).map(([k,v])=>`<div>
-          <div style="display:flex;justify-content:space-between;font-size:.6rem;margin-bottom:2px">
-            <span style="color:var(--muted2)">${k}</span><span style="color:#06b6d4;font-weight:700">${v}</span>
-          </div>
-          <div style="height:7px;background:#06b6d415;border-radius:4px;overflow:hidden">
-            <div style="height:100%;width:${Math.round(v/maxEM*100)}%;background:#06b6d4;border-radius:4px"></div>
-          </div>
-        </div>`).join('')}
-      </div>`;
-  }
+  // Resto de bloques del día
+  const vm=dia.filter(x=>x.e.tipo===_DR_VM).sort(ordEq);
+  const em=dia.filter(x=>x.e.tipo===_DR_EM&&!esLum(x.e)).sort((a,b)=>String(a.e.sub||'').localeCompare(String(b.e.sub||''),'es')||String(a.e.codigo).localeCompare(String(b.e.codigo),'es'));
+  const lum=dia.filter(x=>esLum(x.e)).sort((a,b)=>String(a.e.codigo).localeCompare(String(b.e.codigo),'es'));
+  const emGraf=new Map();
+  dia.filter(x=>x.e.tipo===_DR_EM).forEach(({p,e})=>{const s=e.sub||'Otros',g=emGraf.get(s)||{l:s,trab:0,stby:0,inop:0};g[_drEstado(p)]++;emGraf.set(s,g);});
+  const inoperativos=dia.filter(x=>_drEstado(x.p)==='inop').sort((a,b)=>String(a.e.codigo).localeCompare(String(b.e.codigo),'es'));
+  const observaciones=lineas.filter(x=>String(x.p.observaciones||'').trim()&&_drEstado(x.p)!=='inop');
+  const comentarios=(DB.comentariosDia||[]).filter(c=>String(c.fecha||'')===fecha&&String(c.ambito||'')===_DR_AMBITO).sort((a,b)=>(+a.id||0)-(+b.id||0));
+  const proyObj=proy?(DB.proyectos||[]).find(p=>p.codigo===proy):null;
 
-  // Observaciones
-  if(_el('drObsBody')){
-    const obsItems=[...partesLA,...partesVM,...partesEM].filter(p=>p.observaciones&&p.observaciones.trim());
-    _el('drObsBody').innerHTML=obsItems.length
-      ?obsItems.map(p=>{const eq=(DB.equipos||[]).find(e=>e.id===p.eqId);return`<div style="display:flex;gap:.6rem;padding:.28rem 0;border-bottom:1px solid var(--border)20;font-size:.71rem"><span class="mono" style="color:var(--ceq);font-weight:700;min-width:65px;flex-shrink:0">${eq?eq.codigo:''}</span><span>${p.observaciones}</span></div>`;}).join('')
-      :'<div style="color:var(--muted2);font-size:.72rem">Sin observaciones registradas para esta fecha.</div>';
-  }
+  return{fecha,proy,per,inicio,diasEjec:fecha>=inicio?_drDias(inicio,fecha)+1:0,
+    obra:proyObj?proyObj.nombre:(cfg.obra||(typeof EMPRESA!=='undefined'?EMPRESA.proyecto:'')||''),
+    lineas,turno,total:turno.DIA+turno.NOCHE,porCodigo,porTipo,acumulado,inoperatividad,produccion,
+    grupos,kpis,totalPers,vm,em,lum,emGraf:[...emGraf.values()],inoperativos,observaciones,comentarios};
+}
 
-  // ── MATCH EQUIPOS / OPERADORES EN OBRA ──
-  const matchEl=_el('drMatchBody');
-  if(matchEl){
-    const eqsActivos=(DB.equipos||[]).filter(e=>(e.est==='Operativo'||e.status==='Operativo')&&e.status!=='Desmovilizado'&&e.tipo!=='Equipos Menores'&&(!proy||!e.proyecto||e.proyecto===proy));
-    const opsHoyIds=new Set(tarDia.filter(r=>['TD','TN','A5','DLT'].includes(r.tipo)).map(r=>r.personalId));
-    const opsHoy=(DB.personal||[]).filter(p=>opsHoyIds.has(p.id));
-    const eqBySub={};
-    eqsActivos.forEach(e=>{
-      const k=(e.sub||'').trim()||(e.nombre||'').split(' ').slice(0,2).join(' ')||'—';
-      eqBySub[k]=(eqBySub[k]||0)+1;
+// ── Gráficos (SVG: se ven igual en pantalla y en el PDF) ──────────────────
+const _drTxt=(x,y,t,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" style="font-size:${o.s||9}px;fill:${o.c||'var(--tx)'};font-weight:${o.w||400}">${_drE(t)}</text>`;
+function _drEtq(x,y,l){const p=String(l).split(' - ');return _drTxt(x,y,p[0],{c:'var(--mu)',s:8.5})+(p[1]?_drTxt(x,y+10,p[1],{c:'var(--mu)',s:8.5}):'');}
+const _drVacio=t=>`<div class="drh-vacio">${_drE(t||'Sin datos para esta fecha.')}</div>`;
+// Barras apiladas día (abajo) + noche (arriba), total encima
+function _drSvgApiladas(L){
+  if(!L.length)return _drVacio();
+  const slot=44,H=158,top=18,bot=28,W=Math.max(320,L.length*slot+12),max=Math.max(1,...L.map(i=>i.a+i.b)),k=(H-top-bot)/max;
+  let s='';
+  L.forEach((i,n)=>{
+    const x=6+n*slot+7,w=slot-14,ya=H-bot-i.a*k,yb=ya-i.b*k;
+    if(i.a>0)s+=`<rect x="${x}" y="${ya}" width="${w}" height="${i.a*k}" rx="2" style="fill:var(--dia)"><title>${_drE(i.l)} · Día ${_drN(i.a)} h</title></rect>`;
+    if(i.b>0)s+=`<rect x="${x}" y="${yb}" width="${w}" height="${Math.max(0,i.b*k-1.5)}" rx="2" style="fill:var(--noche)"><title>${_drE(i.l)} · Noche ${_drN(i.b)} h</title></rect>`;
+    if(i.a*k>13)s+=_drTxt(x+w/2,ya+i.a*k/2+3,_drN(i.a),{s:8,c:'#fff',w:700});
+    if(i.b*k>13)s+=_drTxt(x+w/2,yb+i.b*k/2+3,_drN(i.b),{s:8,c:'#fff',w:700});
+    s+=_drTxt(x+w/2,yb-4,_drN(i.a+i.b,1),{s:9,w:700,c:'var(--ac)'})+_drEtq(x+w/2,H-bot+11,i.l);
+  });
+  return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Horas por código y turno">${s}</svg>`;
+}
+// Barras agrupadas día / noche
+function _drSvgAgrupadas(L){
+  if(!L.length)return _drVacio();
+  const slot=Math.max(78,Math.floor(880/Math.max(1,L.length))),H=170,top=18,bot=26,W=Math.max(320,L.length*slot+12),max=Math.max(1,...L.flatMap(i=>[i.a,i.b])),k=(H-top-bot)/max;
+  let s='';
+  L.forEach((i,n)=>{
+    const x0=6+n*slot+9,w=(slot-22)/2;
+    [[i.a,'var(--dia)',0,'Día',i.na],[i.b,'var(--noche)',1,'Noche',i.nb]].forEach(([v,c,j,t,cnt])=>{
+      if(!cnt)return;const x=x0+j*(w+4),y=H-bot-v*k;
+      s+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,v*k)}" rx="2" style="fill:${c}"><title>${_drE(i.l)} · ${t} ${_drN(v)} h</title></rect>`+_drTxt(x+w/2,y-4,_drN(v),{s:8.5,w:700});
     });
-    const _eqIco=sub=>{
-      const s=(sub||'').toLowerCase();
-      if(s.includes('volquete'))return{i:'🚛',c:'#f59e0b'};
-      if(s.includes('retroex'))return{i:'⛏️',c:'#8b5cf6'};
-      if(s.includes('excavad'))return{i:'🏗️',c:'#ef4444'};
-      if(s.includes('motonil'))return{i:'🚧',c:'#06b6d4'};
-      if(s.includes('rodillo'))return{i:'🛞',c:'#84cc16'};
-      if(s.includes('cargad'))return{i:'🚜',c:'#10b981'};
-      if(s.includes('bulldoz')||s.includes('tractor'))return{i:'🚜',c:'#f97316'};
-      if(s.includes('combustib'))return{i:'⛽',c:'#dc2626'};
-      if(s.includes('cistern')||s.includes('agua'))return{i:'🚰',c:'#3b82f6'};
-      if(s.includes('compact'))return{i:'🛞',c:'#6b7280'};
-      if(s.includes('coaster'))return{i:'🚌',c:'#a78bfa'};
-      if(s.includes('camionet'))return{i:'🚙',c:'#fb923c'};
-      if(s.includes('camion'))return{i:'🚚',c:'#64748b'};
-      return{i:'🔧',c:'#94a3b8'};
-    };
-    const matchRows=Object.entries(eqBySub).map(([sub,eqCnt])=>{
-      const opCnt=opsHoy.filter(p=>(p.cargo||'').toLowerCase().includes(sub.toLowerCase())).length;
-      return{sub,eqCnt,opCnt,diff:opCnt-eqCnt};
-    }).sort((a,b)=>a.sub.localeCompare(b.sub));
-    const _icoRow=(ico,n,col)=>{
-      const s=Math.min(n,7);
-      const extra=n>7?`<span style="font-size:.58rem;color:${col};font-weight:700">+${n-7}</span>`:'';
-      return Array(s).fill(`<span style="font-size:1rem">${ico}</span>`).join('')+extra+
-        `<span style="font-size:.95rem;font-weight:800;color:${col};margin-left:4px">${n}</span>`;
-    };
-    matchEl.innerHTML=!matchRows.length
-      ?'<div style="color:var(--muted2);font-size:.75rem">Sin equipos activos en el maestro.</div>'
-      :`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.5rem">
-        ${matchRows.map(({sub,eqCnt,opCnt,diff})=>{
-          const{i,c}=_eqIco(sub);
-          const st=diff===0
-            ?{lbl:'✅ Completo',bd:'#10b981',bg:'rgba(16,185,129,.07)'}
-            :diff<0
-            ?{lbl:`🔴 Falta ${Math.abs(diff)} op.`,bd:'#ef4444',bg:'rgba(239,68,68,.07)'}
-            :{lbl:`🟡 Sobran ${diff} op.`,bd:'#f59e0b',bg:'rgba(245,158,11,.07)'};
-          return`<div style="border:2px solid ${st.bd};border-radius:10px;padding:.6rem .75rem;background:${st.bg}">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.45rem">
-              <span style="font-size:.7rem;font-weight:700;color:var(--text)">${i} ${sub.toUpperCase()}</span>
-              <span style="font-size:.55rem;font-weight:700;color:${st.bd};white-space:nowrap">${st.lbl}</span>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:.3rem;align-items:center">
-              <div style="text-align:center;padding:.3rem .4rem;background:${c}18;border-radius:6px">
-                <div style="font-size:.5rem;color:${c};font-weight:600;text-transform:uppercase;margin-bottom:2px">Equipos</div>
-                <div>${_icoRow(i,eqCnt,c)}</div>
-              </div>
-              <div style="font-size:.65rem;color:var(--muted2);text-align:center;font-weight:600">vs</div>
-              <div style="text-align:center;padding:.3rem .4rem;background:#f59e0b18;border-radius:6px">
-                <div style="font-size:.5rem;color:#d97706;font-weight:600;text-transform:uppercase;margin-bottom:2px">Operadores</div>
-                <div>${opCnt?_icoRow('👷',opCnt,'#f59e0b'):'<span style="font-size:.6rem;color:#ef4444">Sin op.</span>'}</div>
-              </div>
-            </div>
-          </div>`;
-        }).join('')}
-      </div>`;
-  }
+    s+=_drTxt(x0+(slot-22)/2+2,H-bot+12,i.l,{c:'var(--mu)',s:8.5});
+  });
+  return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Promedio de horas por tipo de equipo">${s}</svg>`;
+}
+// Acumulado por equipo con H. mín. mes (discontinua) y H. mín. corte (punteada)
+const _DR_PAL=['#3b82f6','#f59e0b','#10b981','#8b5cf6','#ec4899','#06b6d4','#f97316','#84cc16','#a78bfa'];
+function _drColoresSub(L){const subs=[...new Set(L.map(i=>i.sub))].sort((a,b)=>a.localeCompare(b,'es'));return new Map(subs.map((s,i)=>[s,_DR_PAL[i%_DR_PAL.length]]));}
+function _drSvgAcumulado(L,col){
+  if(!L.length)return _drVacio('Sin horas en el corte.');
+  const slot=34,H=168,top=20,bot=28,W=Math.max(320,L.length*slot+12),max=Math.max(1,...L.flatMap(i=>[i.h,i.mes])),k=(H-top-bot)/max;
+  let s='';
+  L.forEach((i,n)=>{
+    const x=6+n*slot+6,w=slot-12,y=H-bot-i.h*k;
+    s+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,i.h*k)}" rx="2" style="fill:${col.get(i.sub)}"><title>${_drE(i.l)} · ${_drN(i.h)} h de ${_drN(i.mes)} mín.</title></rect>`;
+    if(i.mes>0){const ym=H-bot-i.mes*k,yc=H-bot-i.corte*k;
+      s+=`<line x1="${x-4}" x2="${x+w+4}" y1="${ym}" y2="${ym}" style="stroke:var(--mu);stroke-width:1.2;stroke-dasharray:4 3"/>`+_drTxt(x+w/2,ym-3,_drN(i.mes,0),{s:7.5,c:'var(--mu)'});
+      s+=`<line x1="${x-4}" x2="${x+w+4}" y1="${yc}" y2="${yc}" style="stroke:#ef4444;stroke-width:1.4;stroke-dasharray:1.5 2"/>`;}
+    s+=_drTxt(x+w/2,Math.min(y-4,H-bot-4),_drN(i.h,1),{s:8.5,w:700})+_drEtq(x+w/2,H-bot+11,i.l);
+  });
+  return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Horas acumuladas por equipo">${s}</svg>`;
+}
+function _drSvgDona(a,b){
+  const t=a+b;if(!t)return _drVacio();
+  const R=54,r=34,cx=70,cy=66,arco=(f0,f1,c)=>{const p=f=>[cx+R*Math.sin(2*Math.PI*f),cy-R*Math.cos(2*Math.PI*f)],q=f=>[cx+r*Math.sin(2*Math.PI*f),cy-r*Math.cos(2*Math.PI*f)];
+    const[x0,y0]=p(f0),[x1,y1]=p(f1),[x2,y2]=q(f1),[x3,y3]=q(f0),g=f1-f0>.5?1:0;
+    return`<path d="M${x0} ${y0}A${R} ${R} 0 ${g} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${g} 0 ${x3} ${y3}Z" style="fill:${c};stroke:var(--bg);stroke-width:2"/>`;};
+  const fa=a/t;let s=fa>=1?`<circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" style="fill:none;stroke:var(--dia);stroke-width:${R-r}"/>`:fa<=0?`<circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" style="fill:none;stroke:var(--noche);stroke-width:${R-r}"/>`:arco(0,fa,'var(--dia)')+arco(fa,1,'var(--noche)');
+  s+=_drTxt(cx,cy+2,_drN(t,1),{s:15,w:800})+_drTxt(cx,cy+14,'horas',{s:8,c:'var(--mu)'});
+  const ley=(y,c,l,v)=>`<rect x="140" y="${y-8}" width="9" height="9" rx="2" style="fill:${c}"/>`+_drTxt(154,y,l,{a:'start',s:9.5,w:700})+_drTxt(154,y+12,`${_drN(v)} h · ${(v/t*100).toFixed(1)}%`,{a:'start',s:9,c:'var(--mu)'});
+  return`<svg class="drh-svg" viewBox="0 0 250 134" role="img" aria-label="Horas por turno">${s}${ley(50,'var(--dia)','Día',a)}${ley(86,'var(--noche)','Noche',b)}</svg>`;
+}
+// Barras horizontales (cada fila puede tener segmentos)
+function _drSvgHoriz(L,col,uni){
+  if(!L.length)return _drVacio();
+  const fila=24,W=420,lab=130,H=L.length*fila+8,max=Math.max(1,...L.map(i=>Object.values(i.seg).reduce((s,v)=>s+v,0))),k=(W-lab-50)/max;
+  let s='';
+  L.forEach((i,n)=>{
+    const y=4+n*fila;let x=lab;
+    s+=_drTxt(lab-6,y+14,i.l,{a:'end',s:9});
+    Object.entries(i.seg).forEach(([m,v])=>{if(!v)return;s+=`<rect x="${x}" y="${y+3}" width="${Math.max(1,v*k-1)}" height="${fila-8}" rx="2" style="fill:${col(m)}"><title>${_drE(i.l)} · ${_drE(m)}: ${_drN(v,uni==='u'?0:2)}</title></rect>`;x+=v*k;});
+    const tot=Object.values(i.seg).reduce((s2,v)=>s2+v,0);s+=_drTxt(x+5,y+14,uni==='u'?String(tot):_drN(tot,0),{a:'start',s:9,w:700});
+  });
+  return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img">${s}</svg>`;
+}
+function _drSvgBarrasSimples(L,color){
+  if(!L.length)return _drVacio('Sin horas inoperativas en el corte.');
+  const slot=60,H=150,top=18,bot=24,W=Math.max(200,L.length*slot+12),max=Math.max(1,...L.map(i=>i.v)),k=(H-top-bot)/max;
+  let s='';
+  L.forEach((i,n)=>{const x=6+n*slot+10,w=slot-20,y=H-bot-i.v*k;
+    s+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,i.v*k)}" rx="2" style="fill:${color}"/>`+_drTxt(x+w/2,y-4,_drN(i.v),{s:9,w:700})+_drTxt(x+w/2,H-bot+12,i.l,{s:8.5,c:'var(--mu)'});});
+  return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Horas acumuladas de inoperatividad">${s}</svg>`;
 }
 
+// ── La hoja ───────────────────────────────────────────────────────────────
+const _drCard=(titulo,c,cuerpo,cls='')=>`<section class="drh-card ${cls}" style="--c:${c}"><h3>${titulo}</h3>${cuerpo}</section>`;
+const _drLey=L=>`<div class="drh-ley">${L.map(([c,l,dash])=>`<span><i style="${dash?`border-top:2px ${dash} ${c};background:none;height:0`:`background:${c}`}"></i>${_drE(l)}</span>`).join('')}</div>`;
+const _DR_COND_C={trab:'var(--ok)',stby:'var(--warn)',inop:'var(--bad)'};
+const _drCondCorta=c=>String(c||'—').toUpperCase().replace(/INOPERATIVO/g,'INOP').replace(/OPERATIVO/g,'OP').replace(/STANDBY/g,'STBY').replace(/TRABAJADO/g,'TRAB.');
+const _drCondTxt=p=>`<span class="cnd" style="color:${_DR_COND_C[_drEstado(p)]}" title="${_drE(p.condicion||'')}">${_drE(_drCondCorta(p.condicion))}</span>`;
+
+function _drPersTabla(titulo,c,data){
+  const filas=Object.entries(data).sort((a,b)=>a[0].localeCompare(b[0],'es'));
+  const cols=_DR_TIPOS.filter(t=>filas.some(([,v])=>v[t]));
+  const tot={};cols.forEach(t=>tot[t]=filas.reduce((s,[,v])=>s+(v[t]||0),0));
+  const gran=cols.reduce((s,t)=>s+tot[t],0);
+  const cuerpo=filas.length?`<table class="drh-t drh-pers"><thead><tr><th>Cargo</th>${cols.map(t=>`<th>${t}</th>`).join('')}<th>Total</th></tr></thead>
+    <tbody>${filas.map(([cg,v])=>`<tr><td>${_drE(cg)}</td>${cols.map(t=>`<td class="n">${v[t]||''}</td>`).join('')}<td class="n b">${cols.reduce((s,t)=>s+(v[t]||0),0)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td>${cols.map(t=>`<td class="n">${tot[t]||''}</td>`).join('')}<td class="n">${gran}</td></tr></tfoot></table>`:_drVacio('Sin tareaje.');
+  return _drCard(titulo,c,cuerpo);
+}
+function _drFirmas(){try{return JSON.parse(localStorage.getItem(_DR_LS)||'{}')||{};}catch(e){return{};}}
+function _drFirmaDe(k){const id=_drFirmas()[k];return id?(DB.firmas||[]).find(f=>+f.id===+id)||null:null;}
+function _drElegirFirma(k,id){const s=_drFirmas();if(id)s[k]=+id;else delete s[k];try{localStorage.setItem(_DR_LS,JSON.stringify(s));}catch(e){}rDailyReport();}
+function _drUrl(r){if(!r)return'';if(/^(https?:|data:)/i.test(r))return r;return String(window.location.href).split(/[?#]/)[0].replace(/[^\/\\]+$/,'')+r;}
+
+function _drHoja(D,impreso){
+  const cfg=_drCfg(),emp=_drEmp(),col=_drColoresSub(D.acumulado);
+  const logo=typeof EMPRESA!=='undefined'&&EMPRESA.logo?`<img class="drh-logo" src="${_drE(_drUrl(EMPRESA.logo))}" alt="${_drE(emp)}" onerror="this.remove()">`:'';
+  const cab=`<header class="drh-cab">
+    <div class="drh-cab-i">${logo}<div class="drh-kpi" style="--c:var(--ac)"><small>Días ejecutados</small><b>${D.diasEjec} días</b></div>
+      <div class="drh-kpi" style="--c:var(--ac)"><small>Fecha</small><b>${_drDMY(D.fecha)}</b></div></div>
+    <div class="drh-cab-c"><div class="drh-tit">DAILY REPORT <span>D.R.</span></div><div class="drh-obra">“${_drE(D.obra)}”</div></div>
+    <div class="drh-cab-d"><span>${_drE(cfg.rev||'')}</span><span>${_drE(cfg.codigo||'')}</span></div></header>`;
+
+  const G=D.grupos;
+  const kpis=`<div class="drh-kpis">${D.kpis.map(k=>`<div class="drh-kpi" style="--c:${k.c}"><small>${k.l}</small><b>${k.v}</b></div>`).join('')}<div class="drh-kpi" style="--c:var(--ac)"><small>Total</small><b>${D.totalPers}</b></div></div>`;
+  const personal=`<div class="drh-pgrid">${_drPersTabla('Personal M. O. Indirecta','#6366f1',G.MOI)}${_drPersTabla('Personal M. O. Directa','#ef4444',G.MOD)}
+    ${_drPersTabla('Conductores equipos menores','#06b6d4',G.cond)}${_drPersTabla('Operadores de L. Amarilla y Volquetes','#f59e0b',G.opLA)}</div>${kpis}`;
+
+  const P=D.produccion;
+  const prodT=P.filas.length?`<table class="drh-t"><thead><tr><th rowspan="2">Código</th>${P.dest.map(d=>`<th colspan="2">${_drE(d)}</th>`).join('')}<th colspan="2">Total</th></tr>
+    <tr>${P.dest.map(()=>'<th>Viajes</th><th>m³</th>').join('')}<th>Viajes</th><th>m³</th></tr></thead>
+    <tbody>${P.filas.map(r=>{const tv=Object.values(r.d).reduce((s,x)=>s+x.v,0),tm=Object.values(r.d).reduce((s,x)=>s+x.m3,0);
+      return`<tr><td class="cod">${_drE(r.cod)}</td>${P.dest.map(d=>`<td class="n">${r.d[d]?r.d[d].v:''}</td><td class="n">${r.d[d]?_drN(r.d[d].m3):''}</td>`).join('')}<td class="n b">${tv}</td><td class="n b">${_drN(tm)}</td></tr>`;}).join('')}</tbody>
+    <tfoot><tr><td>Total</td>${P.dest.map(d=>{const v=P.filas.reduce((s,r)=>s+(r.d[d]?r.d[d].v:0),0),m=P.filas.reduce((s,r)=>s+(r.d[d]?r.d[d].m3:0),0);return`<td class="n">${v}</td><td class="n">${_drN(m)}</td>`;}).join('')}
+      <td class="n">${P.filas.reduce((s,r)=>s+Object.values(r.d).reduce((a,x)=>a+x.v,0),0)}</td><td class="n">${_drN(P.filas.reduce((s,r)=>s+Object.values(r.d).reduce((a,x)=>a+x.m3,0),0))}</td></tr></tfoot></table>
+    <p class="drh-nota">m³ = viajes × capacidad del volquete × ${_DR_LLENADO*100}% de llenado. No cuentan los viajes sin material.</p>`:_drVacio('Sin viajes con material en los partes del día.');
+  const mats=[...new Set(P.porMat.flatMap(x=>Object.keys(x.seg)))].sort();
+  const colMat=m=>_DR_PAL[mats.indexOf(m)%_DR_PAL.length];
+  const prodG=P.porMat.length?_drLey(mats.map(m=>[colMat(m),m]))+_drSvgHoriz(P.porMat,colMat):_drVacio();
+
+  const eqT=D.lineas.length?`<table class="drh-t drh-eq"><thead><tr><th>T. de equipo</th><th>Código</th><th>Condición</th><th>H. efect.</th><th>Turno</th><th>Área</th><th>Frente</th><th>Descrip. actividades</th></tr></thead>
+    <tbody>${D.lineas.map(({p,e})=>`<tr class="${_drTurno(p)==='NOCHE'?'noche':''}"><td>${_drE(e.sub||e.tipo)}</td><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td class="n b">${_drN(p.ef)}</td><td>${_drTurno(p)}</td><td>${_drE(p.areaT||'')}</td><td>${_drE(p.frenteT||'')}</td><td>${_drE(p.act||'')}</td></tr>`).join('')}</tbody></table>
+    <p class="drh-nota">STBY = Standby · OP = Operativo · INOP = Inoperativo</p>`:_drVacio('Sin partes de Línea Amarilla ni Línea Blanca para esta fecha.');
+  const obsG=new Map();D.observaciones.forEach(({p,e})=>{const t=String(p.observaciones).trim().replace(/^[-–•\s]+/,''),k=t.toLowerCase(),g=obsG.get(k)||{t,c:[]};if(!g.c.includes(e.codigo))g.c.push(e.codigo);obsG.set(k,g);});
+  const obsT=obsG.size?`<table class="drh-t"><thead><tr><th>Observación</th><th>Equipos</th></tr></thead><tbody>${[...obsG.values()].sort((a,b)=>b.c.length-a.c.length).map(g=>`<tr><td>${_drE(g.t)}</td><td class="drh-cods">${g.c.map(c=>_drE(_drCorto(c))).join(', ')}</td></tr>`).join('')}</tbody></table>`:_drVacio('Sin observaciones en los partes.');
+  const inopT=D.inoperativos.length?`<table class="drh-t"><thead><tr><th>Código</th><th>Condición</th><th>Descripción / observación</th></tr></thead><tbody>${D.inoperativos.map(({p,e})=>`<tr><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td>${_drE(p.observaciones||p.act||'')}</td></tr>`).join('')}</tbody></table>`:_drVacio('Ningún equipo inoperativo.');
+
+  const vmT=D.vm.length?`<table class="drh-t"><thead><tr><th>Tipo de equipo</th><th>Código</th><th>Turno</th><th>Condición</th><th>Actividades</th></tr></thead><tbody>${D.vm.map(({p,e})=>`<tr><td>${_drE(e.sub||'')}</td><td class="cod">${_drE(e.codigo)}</td><td>${_drTurno(p)}</td><td>${_drCondTxt(p)}</td><td>${_drE(p.act||'')}</td></tr>`).join('')}</tbody></table>`:_drVacio();
+  const emT=D.em.length?`<table class="drh-t"><thead><tr><th>Tipo de equipo</th><th>Código</th><th>Condición</th><th>Actividades</th></tr></thead><tbody>${D.em.map(({p,e})=>`<tr><td>${_drE(e.sub||'')}</td><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td>${_drE(p.act||'')}</td></tr>`).join('')}</tbody></table>`:_drVacio();
+  const lumT=D.lum.length?`<table class="drh-t"><thead><tr><th>Código</th><th>Condición</th><th>Hr. inicio</th><th>Hr. fin</th><th>H. efect.</th></tr></thead><tbody>${D.lum.map(({p,e})=>{const h=+p.ef>0?+p.ef:Math.max(0,(+p.hrFin||0)-(+p.hrIni||0));return`<tr><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td class="n">${+p.hrIni?_drN(p.hrIni):''}</td><td class="n">${+p.hrFin?_drN(p.hrFin):''}</td><td class="n b">${_drN(h)}</td></tr>`;}).join('')}</tbody></table>`:_drVacio();
+  const emG=D.emGraf.length?_drLey([['var(--ok)','Trabajado'],['var(--warn)','Standby'],['var(--bad)','Inoperativo']])+_drSvgHoriz(D.emGraf.map(g=>({l:g.l,seg:{Trabajado:g.trab,Standby:g.stby,Inoperativo:g.inop}})),m=>({Trabajado:'var(--ok)',Standby:'var(--warn)',Inoperativo:'var(--bad)'})[m],'u'):_drVacio();
+
+  const coms=D.comentarios.length?`<ul class="drh-coms">${D.comentarios.map(c=>`<li>${c.eqId?`<b>${_drE((DB.equipos||[]).find(e=>+e.id===+c.eqId)?.codigo||'')}:</b> `:''}${_drE(c.texto)}${impreso?'':` <span class="drh-pant"><button type="button" onclick="_drComEditar(${+c.id})" title="Editar">✏️</button><button type="button" onclick="_drComBorrar(${+c.id})" title="Quitar">🗑</button></span>`}</li>`).join('')}</ul>`:(impreso?'<div class="drh-lineas"><i></i><i></i><i></i></div>':'');
+  const comEd=impreso?'':`<div class="drh-pant drh-comed"><textarea id="drComTxt" rows="2" maxlength="600" placeholder="Escribe un comentario del día (se guarda y sale en el PDF)"></textarea><button type="button" class="drh-btn" id="drComBtn" onclick="_drComGuardar()">${_drComEdit==null?'＋ Agregar':'💾 Guardar cambios'}</button></div>`;
+
+  const FT=[['cp',`C. DE PROYECTOS - ${emp}`],['res',`RESIDENTE O SUPER. - ${emp}`],['cli',`REPRESENTANTE SPONSOR - ${cfg.cliente||'CLIENTE'}`]];
+  const firmas=`<div class="drh-firmas">${FT.map(([k,t])=>{const f=_drFirmaDe(k),url=f&&(f.imgUrl||f.img_url);
+    return`<div class="drh-firma"><div class="drh-fimg">${url?`<img src="${_drE(_drUrl(url))}" alt="" onerror="this.remove()">`:''}</div><div class="drh-fl"></div><div class="drh-fn">${_drE(f?f.nombre:'')}</div><b>${_drE(t)}</b>
+      ${impreso?'':`<select class="drh-pant" onchange="_drElegirFirma('${k}',this.value)" aria-label="Firma ${_drE(t)}"><option value="">— Sin firma (solo la línea) —</option>${(DB.firmas||[]).map(x=>`<option value="${+x.id}"${f&&+f.id===+x.id?' selected':''}>${_drE(x.nombre)}${x.rol?' · '+_drE(x.rol):''}</option>`).join('')}</select>`}</div>`;}).join('')}</div>`;
+
+  const per=D.per;
+  return`<div class="drh${impreso?' claro':''}">${cab}
+  <div class="drh-fila drh-f1"><div class="drh-col">${personal}${_drCard('Producción de material movido m³','#10b981',prodT)}${_drCard('Producción por destino y material (m³)','#10b981',prodG)}</div>
+    <div class="drh-col">${_drCard(`Horas trabajadas del día · <span class="drh-big">${_drN(D.total)}</span> h`,'#3b82f6',eqT)}<div class="drh-fila drh-f1b">${_drCard('Observaciones','#f59e0b',obsT)}${_drCard('Equipos inoperativos','#ef4444',inopT)}</div></div></div>
+  <div class="drh-fila drh-f2">${_drCard('Horas acumuladas de inoperatividad','#ef4444',`<small class="drh-sub">Corte ${_drDMY(per.ini)} hasta la fecha</small>`+_drSvgBarrasSimples(D.inoperatividad,'var(--bad)'))}
+    ${_drCard('Horas por turno','#3b82f6',_drSvgDona(D.turno.DIA,D.turno.NOCHE))}
+    ${_drCard('Horas trabajadas promedio del día por tipo de equipo','#3b82f6',_drLey([['var(--dia)','Prom. H. efectivas día'],['var(--noche)','Prom. H. efectivas noche']])+_drSvgAgrupadas(D.porTipo))}</div>
+  ${_drCard('Horas trabajadas por código de equipo y turno del día','#3b82f6',_drLey([['var(--dia)','Día'],['var(--noche)','Noche']])+_drSvgApiladas(D.porCodigo))}
+  ${_drCard(`Horas acumuladas trabajadas por código de equipo (${_drDMY(per.ini).replace(/\//g,'-')} hasta la fecha)`,'#8b5cf6',_drLey([...col].map(([s,c])=>[c,s]).concat([['var(--mu)','H. mín. mes','dashed'],['#ef4444',`H. mín. corte (${per.van}/${per.dias} días)`,'dotted']]))+_drSvgAcumulado(D.acumulado,col))}
+  <div class="drh-fila drh-f4">${_drCard('Vehículos menores','#06b6d4',vmT)}${_drCard('Equipos menores','#14b8a6',emT)}${_drCard('Luminarias','#eab308',lumT)}${_drCard('Gráfico de equipos menores','#14b8a6',emG)}</div>
+  ${_drCard('Comentarios / observaciones','#94a3b8',coms+comEd)}
+  ${firmas}</div>`;
+}
+
+// ── Pantalla ──────────────────────────────────────────────────────────────
+function rDailyReport(){
+  const root=document.getElementById('drRoot');if(!root)return;
+  let f=document.getElementById('drFecha'),p=document.getElementById('drProy');
+  const fecha=f&&f.value?f.value:(typeof today==='function'?today():_drISO(new Date()));
+  const proy=p?p.value:'';
+  if(typeof tarAsegurar==='function')tarAsegurar(fecha,rDailyReport);   // tareaje por tramos
+  _drEstilos();
+  const D=_drDatos(fecha,proy);
+  const opts=(DB.proyectos||[]).map(x=>`<option value="${_drE(x.codigo)}"${x.codigo===proy?' selected':''}>[${_drE(x.codigo)}] ${_drE(x.nombre)}</option>`).join('');
+  root.innerHTML=`<div class="drh-barra">
+      <label>Fecha<input type="date" id="drFecha" value="${fecha}" onchange="rDailyReport()"></label>
+      <label>Proyecto<select id="drProy" onchange="rDailyReport()"><option value="">— Todos los proyectos —</option>${opts}</select></label>
+      <span class="drh-info">Inicio ${_drDMY(D.inicio)} · corte ${_drDMY(D.per.ini)} → ${_drDMY(D.per.fin)}</span>
+      <button type="button" class="drh-btn drh-imp" onclick="printDailyReport()">🖨️ Imprimir / PDF (A3)</button>
+    </div><div class="drh-scroll">${_drHoja(D,false)}</div>`;
+  if(_drComEdit!=null){const c=(DB.comentariosDia||[]).find(x=>+x.id===+_drComEdit),t=document.getElementById('drComTxt');if(c&&t)t.value=c.texto||'';}
+}
+
+// ── Comentarios (comentarios_dia, ámbito 'dr') ────────────────────────────
+async function _drComGuardar(){
+  const t=document.getElementById('drComTxt'),txt=(t&&t.value||'').trim();
+  if(!txt){toast('Escribe el comentario',true);return;}
+  const fecha=(document.getElementById('drFecha')||{}).value;
+  DB.comentariosDia=DB.comentariosDia||[];
+  const nuevo=_drComEdit==null,prev=nuevo?null:DB.comentariosDia.find(c=>+c.id===+_drComEdit);
+  const rec={id:nuevo?nidSeguro('cmd','comentariosDia'):+_drComEdit,ambito:_DR_AMBITO,fecha,eqId:prev?prev.eqId||null:null,texto:txt,
+    creadoPor:(typeof CU!=='undefined'&&CU?String(CU.nombre||CU.codigo||''):'')||null};
+  if(nuevo)DB.comentariosDia.push({...rec});
+  const err=await supaUpsert('comentariosDia',rec);
+  if(err){if(nuevo)DB.comentariosDia=DB.comentariosDia.filter(c=>+c.id!==+rec.id);return;}
+  if(prev)Object.assign(prev,rec);
+  _drComEdit=null;rDailyReport();toast('✓ Comentario '+(nuevo?'agregado':'actualizado'));
+}
+function _drComEditar(id){_drComEdit=+id;rDailyReport();const t=document.getElementById('drComTxt');if(t&&t.focus)t.focus();}
+async function _drComBorrar(id){
+  const c=(DB.comentariosDia||[]).find(x=>+x.id===+id);if(!c)return;
+  if(!confirm('¿Quitar este comentario del Daily Report?\n\n'+(c.texto||'')))return;
+  await supaDelete('comentariosDia',c.id);
+  DB.comentariosDia=(DB.comentariosDia||[]).filter(x=>+x.id!==+c.id);
+  if(+_drComEdit===+c.id)_drComEdit=null;
+  rDailyReport();toast('Comentario quitado');
+}
+
+// ── Imprimir: una hoja A3 vertical ────────────────────────────────────────
 function printDailyReport(){
-  const _fix=h=>(h||'')
-    .replace(/var\(--border\)/g,'#94a3b8').replace(/var\(--muted2\)/g,'#475569')
-    .replace(/var\(--panel2\)/g,'#f1f5f9').replace(/var\(--text\)/g,'#111')
-    .replace(/var\(--ceq\)/g,'#0891b2').replace(/var\(--muted\)/g,'#64748b')
-    .replace(/var\(--border\)20/g,'rgba(148,163,184,.13)').replace(/var\(--border\)28/g,'rgba(148,163,184,.17)')
-    .replace(/ondblclick="[^"]*"/g,'').replace(/onclick="[^"]*"/g,'');
-  const g=id=>{const e=document.getElementById(id);return e?_fix(e.innerHTML):'';};
-  const fecha=(document.getElementById('drFecha')||{}).value||today();
-  const proy=(document.getElementById('drProy')||{}).value||'';
-
-  const body=`
-    ${_fix(document.getElementById('drHeader')?.outerHTML||'')}
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin:.6rem 0">
-      ${g('drTableMOI')}${g('drTableMOD')}${g('drTableOpLA')}${g('drTableCondEM')}
-    </div>
-    ${_fix(document.getElementById('drSummary')?.innerHTML||'')}
-    <div style="border:1px solid #94a3b8;border-radius:7px;overflow:hidden;margin:.6rem 0">
-      <div style="background:#1e3a5f;color:#fff;padding:.35rem .7rem;font-size:.68rem;font-weight:700">Horas Trabajadas por Código de Equipo y Turno del Día</div>
-      <table style="width:100%;border-collapse:collapse;font-size:.65rem">
-        <thead><tr style="background:#dce7f3;font-size:.58rem;text-transform:uppercase">
-          <th style="padding:.28rem .45rem;text-align:left">Código</th><th style="padding:.28rem .35rem">Cond.</th><th style="padding:.28rem .35rem">Horas</th><th style="padding:.28rem .35rem">Turno</th>
-          <th style="padding:.28rem .35rem">Área de Trabajo</th><th style="padding:.28rem .35rem">Frente de Trabajo</th><th style="padding:.28rem .35rem">Descripción de Actividades</th>
-          <th style="padding:.28rem .35rem">Hr Ini</th><th style="padding:.28rem .35rem">Hr Fin</th>
-        </tr></thead>
-        <tbody>${_fix(document.getElementById('tbDREquipos')?.innerHTML||'')}</tbody>
-      </table>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 2fr;gap:.5rem;margin:.6rem 0">
-      <div style="border:1px solid #94a3b8;border-radius:7px;padding:.55rem"><div style="font-size:.63rem;font-weight:700;margin-bottom:.4rem;color:#334155">Horas por Turno</div>${g('drChartTurnoBody')}</div>
-      <div style="border:1px solid #94a3b8;border-radius:7px;padding:.55rem"><div style="font-size:.63rem;font-weight:700;margin-bottom:.4rem;color:#334155">Horas por Código de Equipo – Día</div>${g('drChartCodigoBody')}</div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.6rem 0">
-      <div style="border:1px solid #94a3b8;border-radius:7px;padding:.55rem"><div style="font-size:.63rem;font-weight:700;margin-bottom:.4rem;color:#334155">Hs Promedio por Tipo de Equipo</div>${g('drChartTipoBody')}</div>
-      <div style="border:1px solid #94a3b8;border-radius:7px;padding:.55rem"><div style="font-size:.63rem;font-weight:700;margin-bottom:.4rem;color:#334155">Horas Acumuladas por Código (Inicio → Corte)</div>${g('drChartAcumBody')}</div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;margin:.6rem 0">
-      <div style="border:1px solid #94a3b8;border-radius:7px;overflow:hidden">
-        <div style="background:#dce7f3;padding:.28rem .55rem;font-size:.6rem;font-weight:700">Vehículos Menores</div>
-        <table style="width:100%;border-collapse:collapse;font-size:.6rem"><thead><tr style="background:#f1f5f9"><th style="padding:.22rem .4rem;text-align:left">Tipo</th><th>Placa</th><th>Cond.</th><th>Turno</th></tr></thead>
-        <tbody>${_fix(document.getElementById('tbDRVehMen')?.innerHTML||'')}</tbody></table>
-      </div>
-      <div style="border:1px solid #94a3b8;border-radius:7px;overflow:hidden">
-        <div style="background:#dce7f3;padding:.28rem .55rem;font-size:.6rem;font-weight:700">Equipos Menores</div>
-        <table style="width:100%;border-collapse:collapse;font-size:.6rem"><thead><tr style="background:#f1f5f9"><th style="padding:.22rem .4rem;text-align:left">Tipo</th><th>Código</th><th>Cond.</th></tr></thead>
-        <tbody>${_fix(document.getElementById('tbDREqMen')?.innerHTML||'')}</tbody></table>
-      </div>
-      <div style="border:1px solid #94a3b8;border-radius:7px;padding:.55rem"><div style="font-size:.6rem;font-weight:700;margin-bottom:.35rem">Gráfico Equipos Menores</div>${g('drChartEqMenBody')}</div>
-    </div>
-    <div style="border:1px solid #94a3b8;border-radius:7px;padding:.65rem;margin:.6rem 0">
-      <div style="font-size:.63rem;font-weight:700;margin-bottom:.35rem">Comentarios / Observaciones</div>
-      ${g('drObsBody')}
-    </div>
-    <div style="border:1px solid #94a3b8;border-radius:7px;padding:.65rem;margin:.6rem 0">
-      <div style="font-size:.63rem;font-weight:700;margin-bottom:.45rem">⚖️ Match Equipos / Operadores en Obra</div>
-      <div style="font-size:.6rem;color:#475569">${g('drMatchBody')}</div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.8rem;margin-top:.9rem">
-      ${['C. de Proyectos – ECOSERMO','Residente o Super. – ECOSERMO','Representante Sponsor – BUENAVENTURA']
-        .map(l=>`<div style="border:1px solid #94a3b8;border-radius:6px;padding:.9rem;text-align:center">
-          <div style="height:38px;border-bottom:1px solid #94a3b8;margin-bottom:.4rem"></div>
-          <div style="font-size:.58rem;color:#475569;text-transform:uppercase">${l}</div>
-        </div>`).join('')}
-    </div>`;
-
-  const w=window.open('','_blank','width=1200,height=900');
-  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8">
-    <title>Daily Report – ${fecha}${proy?' – '+proy:''}</title>
-    <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Arial,sans-serif;background:#fff;color:#111;padding:1cm;font-size:9pt}
-    table{border-collapse:collapse;width:100%}th,td{border:1px solid #94a3b8;padding:3px 5px}th{background:#dce7f3;font-weight:700}
-    .badge{display:inline-block;padding:1px 5px;border-radius:3px;font-size:.58rem;font-weight:700}
-    .b-green{background:#dcfce7;color:#166534}.b-red{background:#fee2e2;color:#991b1b}
-    .b-yellow{background:#fef9c3;color:#854d0e}.b-blue{background:#dbeafe;color:#1e40af}
-    .b-cyan{background:#cffafe;color:#155e75}.mono{font-family:'Consolas',monospace}
-    @media print{body{padding:.5cm}@page{size:A4 landscape;margin:.8cm}}</style>
-  </head><body>${body}</body></html>`);
+  const fecha=(document.getElementById('drFecha')||{}).value||_drISO(new Date()),proy=(document.getElementById('drProy')||{}).value||'';
+  const D=_drDatos(fecha,proy),w=window.open('','_blank');
+  if(!w){toast('El navegador bloqueó la ventana de impresión: permite las ventanas emergentes',true);return;}
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Daily Report – ${_drDMY(fecha)}${proy?' – '+_drE(proy):''}</title>
+    <style>@page{size:A3 portrait;margin:7mm}html,body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:'Segoe UI',Arial,sans-serif}${_drCss()}.drh{width:1070px;margin:0 auto}</style></head>
+    <body>${_drHoja(D,true)}<script>window.onload=function(){var d=document.querySelector('.drh'),A=1530,W=1070;for(var i=0;i<4;i++){var z=parseFloat(d.style.zoom)||1,h=d.scrollHeight*z;if(h<=A)break;var nz=z*A/h;d.style.zoom=nz;d.style.width=(W/nz)+'px';}setTimeout(function(){window.print();},350);};<\/script></body></html>`);
   w.document.close();
-  setTimeout(()=>w.print(),900);
 }
+
+// ── Estilos (pantalla oscura / impreso claro) ─────────────────────────────
+function _drEstilos(){
+  if(document.getElementById('drEstilos'))return;
+  const s=document.createElement('style');s.id='drEstilos';
+  s.textContent=_drCss()+`
+  #drRoot{display:flex;flex-direction:column;gap:.7rem}
+  .drh-barra{display:flex;flex-wrap:wrap;gap:.8rem;align-items:flex-end;padding:.6rem .9rem;border:1px solid #10b981;border-radius:10px;background:var(--panel)}
+  .drh-barra label{display:flex;flex-direction:column;gap:.2rem;font-size:.62rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted2)}
+  .drh-barra input,.drh-barra select{background:var(--panel2);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:.35rem .5rem;font-size:.8rem;max-width:280px}
+  .drh-info{font-size:.7rem;color:var(--muted2);margin-left:auto}
+  .drh-scroll{overflow-x:auto}.drh-scroll>.drh{min-width:1060px}
+  .drh-imp{background:#10b981!important;color:#fff!important;border-color:#10b981!important}`;
+  document.head.appendChild(s);
+}
+function _drCss(){return`
+  .drh{--bg:var(--panel,#131623);--bg2:var(--panel2,#171d2e);--bd:var(--border,#1e2740);--tx:var(--text,#fff);--mu:var(--muted2,#6b85a8);
+    --ac:#10b981;--dia:#5aa9ff;--noche:#6470f0;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;
+    display:flex;flex-direction:column;gap:8px;color:var(--tx);font-size:11px;line-height:1.3}
+  .drh.claro{--bg:#fff;--bg2:#f3f6fa;--bd:#cfd8e3;--tx:#0f172a;--mu:#52627a;--ac:#047857;--dia:#3b9cff;--noche:#1f3a93;--ok:#047857;--warn:#b45309;--bad:#b91c1c;font-size:8.6px;line-height:1.2}
+  .drh *{box-sizing:border-box}
+  .drh-cab{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:8px 12px;border:1px solid var(--ac);border-radius:10px;background:var(--bg)}
+  .drh-cab-i{display:flex;gap:8px;align-items:center}.drh-logo{height:38px;max-width:120px;object-fit:contain}
+  .drh-cab-c{text-align:center}.drh-tit{font-size:20px;font-weight:900;letter-spacing:.06em}.drh-tit span{font-size:13px;color:var(--mu);margin-left:6px}
+  .drh-obra{font-size:13px;font-weight:800;color:var(--ac);margin-top:2px;text-wrap:balance}
+  .drh-cab-d{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:10px;font-weight:700;color:var(--mu)}
+  .drh-kpi{border:1.5px solid var(--c);border-radius:8px;padding:4px 10px;background:var(--bg);text-align:center;min-width:80px}
+  .drh-kpi small{display:block;font-size:.78em;text-transform:uppercase;letter-spacing:.06em;color:var(--mu)}
+  .drh-kpi b{display:block;font-size:1.75em;font-weight:900;color:var(--c);line-height:1.15;font-variant-numeric:tabular-nums}
+  .drh-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .drh-fila{display:grid;gap:8px;align-items:start}
+  .drh-f1{grid-template-columns:35% minmax(0,1fr)}.drh-f1b{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.drh-f2{grid-template-columns:15% 22% minmax(0,1fr)}.drh-f4{grid-template-columns:1.25fr 1.1fr 1.1fr .9fr}
+  .drh-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .drh-pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .drh-card{border:1px solid var(--c);border-radius:9px;background:var(--bg);padding:6px 8px;min-width:0;break-inside:avoid}
+  .drh-card h3{margin:0 0 5px;font-size:1em;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--c);text-align:center}
+  .drh-big{font-size:1.35em;color:var(--tx)}
+  .drh-sub{display:block;text-align:center;color:var(--mu);font-size:.9em;margin-bottom:2px}
+  .drh-t{width:100%;border-collapse:collapse;font-size:.92em}
+  .drh-t th{background:var(--bg2);color:var(--mu);font-weight:700;text-transform:uppercase;font-size:.82em;letter-spacing:.03em;padding:3px 4px;text-align:left;border-bottom:1px solid var(--bd)}
+  .drh-t td{padding:2.5px 4px;border-bottom:1px solid color-mix(in srgb,var(--bd) 60%,transparent);vertical-align:top}
+  .drh-t .n{text-align:right;font-variant-numeric:tabular-nums}.drh-t .b{font-weight:800}
+  .drh-t .cod{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .drh-t tfoot td{font-weight:800;background:var(--bg2);border-top:1px solid var(--bd)}
+  .drh-t tr.noche td{background:color-mix(in srgb,var(--noche) 9%,transparent)}
+  .drh-pers td:first-child{font-size:.92em}.drh-pers th:not(:first-child),.drh-pers td:not(:first-child){text-align:center}
+  .drh-eq td:nth-child(7){min-width:150px;max-width:200px}.drh-eq td:nth-child(1){white-space:nowrap}.drh-t .cnd{font-weight:700;white-space:nowrap}.drh-cods{font-weight:700;font-size:.92em}
+  .drh.claro .drh-t td{padding:1.5px 3px}.drh.claro .drh-t th{padding:2px 3px}.drh.claro .drh-card{padding:4px 6px}
+  .drh-nota{margin:4px 0 0;font-size:.85em;color:var(--mu);text-align:center}
+  .drh-svg{display:block;width:100%;height:auto;max-height:260px}
+  .drh-ley{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 12px;font-size:.88em;color:var(--mu);margin-bottom:3px}
+  .drh-ley span{display:inline-flex;align-items:center;gap:4px}.drh-ley i{display:inline-block;width:12px;height:8px;border-radius:2px}
+  .drh-vacio{padding:10px;text-align:center;color:var(--mu);font-size:.95em}
+  .drh-coms{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:3px}
+  .drh-coms button{background:none;border:0;cursor:pointer;font-size:.9em;opacity:.7}
+  .drh-lineas i{display:block;border-bottom:1px solid var(--bd);height:18px}
+  .drh-comed{display:flex;gap:6px;margin-top:6px}.drh-comed textarea{flex:1;resize:vertical;background:var(--bg2);border:1px solid var(--bd);border-radius:6px;color:var(--tx);font:inherit;padding:5px 7px}
+  .drh-btn{background:var(--bg2);border:1px solid var(--bd);border-radius:7px;color:var(--tx);font:inherit;font-weight:700;padding:5px 11px;cursor:pointer}
+  .drh-btn:hover{border-color:var(--ac)}
+  .drh-firmas{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:4px 6px}
+  .drh-firma{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+  .drh-fimg{height:62px;display:flex;align-items:flex-end;justify-content:center}.drh-fimg img{max-height:62px;max-width:200px;object-fit:contain}
+  .drh-fl{width:82%;border-top:1px solid var(--tx)}.drh-fn{font-weight:700;font-size:.95em;min-height:1.2em}.drh-firma b{font-size:.9em;color:var(--mu)}
+  .drh-firma select{margin-top:4px;background:var(--bg2);border:1px solid var(--bd);border-radius:6px;color:var(--tx);font:inherit;padding:3px 5px;max-width:240px}
+  .drh.claro .drh-pant{display:none!important}
+  @media print{.drh-pant{display:none!important}}`;}
