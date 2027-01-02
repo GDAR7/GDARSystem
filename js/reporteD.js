@@ -159,10 +159,10 @@ const _drVacio=t=>`<div class="drh-vacio">${_drE(t||'Sin datos para esta fecha.'
 // Barras apiladas día (abajo) + noche (arriba), total encima
 function _drSvgApiladas(L){
   if(!L.length)return _drVacio();
-  const slot=44,H=158,top=18,bot=28,W=Math.max(320,L.length*slot+12),max=Math.max(1,...L.map(i=>i.a+i.b)),k=(H-top-bot)/max;
+  const slot=34,H=158,top=18,bot=28,W=Math.max(320,L.length*slot+12),max=Math.max(1,...L.map(i=>i.a+i.b)),k=(H-top-bot)/max;
   let s='';
   L.forEach((i,n)=>{
-    const x=6+n*slot+7,w=slot-14,ya=H-bot-i.a*k,yb=ya-i.b*k;
+    const x=6+n*slot+4,w=slot-8,ya=H-bot-i.a*k,yb=ya-i.b*k;
     if(i.a>0)s+=`<rect x="${x}" y="${ya}" width="${w}" height="${i.a*k}" rx="2" style="fill:var(--dia)"><title>${_drE(i.l)} · Día ${_drN(i.a)} h</title></rect>`;
     if(i.b>0)s+=`<rect x="${x}" y="${yb}" width="${w}" height="${Math.max(0,i.b*k-1.5)}" rx="2" style="fill:var(--noche)"><title>${_drE(i.l)} · Noche ${_drN(i.b)} h</title></rect>`;
     if(i.a*k>13)s+=_drTxt(x+w/2,ya+i.a*k/2+3,_drN(i.a),{s:8,c:'#fff',w:700});
@@ -204,7 +204,7 @@ function _drColoresSub(L){
 }
 function _drSvgAcumulado(L,col){
   if(!L.length)return _drVacio('Sin horas en el corte.');
-  const slot=27,H=168,top=20,bot=28,W=Math.max(320,L.length*slot+12),max=Math.max(1,...L.flatMap(i=>[i.h,i.mes])),k=(H-top-bot)/max;
+  const slot=36,H=168,top=20,bot=28,W=Math.max(320,L.length*slot+12),max=Math.max(1,...L.flatMap(i=>[i.h,i.mes])),k=(H-top-bot)/max;
   let s='',linea='',prev=null;
   L.forEach((i,n)=>{
     const x=6+n*slot+4,w=slot-8,y=H-bot-i.h*k;
@@ -330,13 +330,14 @@ function _drHoja(D,impreso){
 
   const per=D.per;
   return`<div class="drh${impreso?' claro':''}">${cab}
-  <div class="drh-fila drh-f1"><div class="drh-col">${personal}${_drCard('Producción de material movido m³','#10b981',prodT)}</div>
-    <div class="drh-col">${_drCard(`Horas trabajadas del día · <span class="drh-big">${_drN(D.total)}</span> h`,'#3b82f6',eqT)}<div class="drh-fila drh-f1b">${_drCard('Observaciones','#f59e0b',obsT)}${_drCard('Equipos inoperativos','#ef4444',inopT)}</div></div></div>
+  <div class="drh-fila drh-f1"><div class="drh-col">${personal}${_drCard('Producción de material movido m³','#10b981',prodT)}${_drCard('Observaciones','#f59e0b',obsT)}</div>
+    <div class="drh-col">${_drCard(`Horas trabajadas del día · <span class="drh-big">${_drN(D.total)}</span> h`,'#3b82f6',eqT)}${_drCard('Equipos inoperativos','#ef4444',inopT)}</div></div>
   <div class="drh-fila drh-f2">${_drCard('Horas acumuladas de inoperatividad','#ef4444',`<small class="drh-sub">Corte ${_drDMY(per.ini)} hasta la fecha</small>`+_drSvgBarrasSimples(D.inoperatividad,'var(--bad)'))}
-    ${_drCard('Horas por turno','#3b82f6',_drSvgDona(D.turno.DIA,D.turno.NOCHE))}
-    ${_drCard('Producción por destino y material (m³)','#10b981',prodG)}</div>
-  ${_drCard('Horas trabajadas por código de equipo y turno del día','#3b82f6',_drLey([['var(--dia)','Día'],['var(--noche)','Noche']])+_drSvgApiladas(D.porCodigo))}
-  <div class="drh-fila drh-f3">${_drCard('Horas trabajadas promedio del día por tipo de equipo','#3b82f6',_drLey([['var(--dia)','Prom. H. efectivas día'],['var(--noche)','Prom. H. efectivas noche']])+_drSvgAgrupadas(D.porTipo))}${_drCard(`Horas acumuladas trabajadas por código de equipo (${_drDMY(per.ini).replace(/\//g,'-')} hasta la fecha)`,'#8b5cf6',_drLey([...col].map(([s,c])=>[c,s]).concat([['var(--bad)','H. mín. mes','dashed']]))+_drSvgAcumulado(D.acumulado,col))}</div>
+    ${_drCard('Producción por destino y material (m³)','#10b981',prodG)}
+    ${_drCard('Horas trabajadas promedio del día por tipo de equipo','#3b82f6',_drLey([['var(--dia)','Prom. H. efectivas día'],['var(--noche)','Prom. H. efectivas noche']])+_drSvgAgrupadas(D.porTipo))}</div>
+  <div class="drh-fila drh-f3">${_drCard('Horas por turno','#3b82f6',_drSvgDona(D.turno.DIA,D.turno.NOCHE))}
+    ${_drCard('Horas trabajadas por código de equipo y turno del día','#3b82f6',_drLey([['var(--dia)','Día'],['var(--noche)','Noche']])+_drSvgApiladas(D.porCodigo))}</div>
+  ${_drCard(`Horas acumuladas trabajadas por código de equipo (${_drDMY(per.ini).replace(/\//g,'-')} hasta la fecha)`,'#8b5cf6',_drLey([...col].map(([s,c])=>[c,s]).concat([['var(--bad)','H. mín. mes','dashed']]))+_drSvgAcumulado(D.acumulado,col))}
   <div class="drh-fila drh-f4">${_drCard('Vehículos menores','#06b6d4',vmT)}${_drCard('Equipos menores','#14b8a6',emT)}${_drCard('Luminarias','#eab308',lumT)}</div>
   ${_drCard('Comentarios / observaciones','#94a3b8',coms+comEd)}
   ${firmas}</div>`;
@@ -429,7 +430,7 @@ function _drCss(){return`
   .drh-kpi b{display:block;font-size:1.75em;font-weight:900;color:var(--c,var(--tit));line-height:1.15;font-variant-numeric:tabular-nums}
   .drh-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.drh-kpis .drh-kpi{padding:3px 4px;min-width:0;display:flex;flex-direction:column;justify-content:space-between}.drh-kpis .drh-kpi small{font-size:.7em;letter-spacing:.04em;line-height:1.15}.drh-kpis .drh-kpi b{font-size:1.55em}
   .drh-fila{display:grid;gap:8px;align-items:start}
-  .drh-f1{grid-template-columns:35% minmax(0,1fr)}.drh-f1b{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.drh-f2{grid-template-columns:26% 26% minmax(0,1fr)}.drh-f3{grid-template-columns:34% minmax(0,1fr)}.drh-f2,.drh-f3{align-items:stretch}.drh-f2>.drh-card,.drh-f3>.drh-card{display:flex;flex-direction:column}.drh-f2 .drh-svg,.drh-f3 .drh-svg{flex:1;min-height:0}.drh-f4{grid-template-columns:1fr 1fr 1fr}
+  .drh-f1{grid-template-columns:35% minmax(0,1fr)}.drh-f1b{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.drh-f2{grid-template-columns:24% minmax(0,1fr) minmax(0,1fr)}.drh-f3{grid-template-columns:24% minmax(0,1fr)}.drh-f2,.drh-f3{align-items:stretch}.drh-f2>.drh-card,.drh-f3>.drh-card{display:flex;flex-direction:column}.drh-f2 .drh-svg,.drh-f3 .drh-svg{flex:1;min-height:0}.drh-f4{grid-template-columns:1fr 1fr 1fr}
   .drh-col{display:flex;flex-direction:column;gap:8px;min-width:0}
   .drh-pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .drh-card{border:1px solid var(--c);border-radius:9px;background:var(--bg);padding:6px 8px;min-width:0;break-inside:avoid}
