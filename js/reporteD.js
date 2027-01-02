@@ -174,15 +174,19 @@ function _drSvgApiladas(L){
 // Barras agrupadas día / noche
 function _drSvgAgrupadas(L){
   if(!L.length)return _drVacio();
-  const slot=Math.max(78,Math.floor(880/Math.max(1,L.length))),H=170,top=18,bot=26,W=Math.max(320,L.length*slot+12),max=Math.max(1,...L.flatMap(i=>[i.a,i.b])),k=(H-top-bot)/max;
+  // Ancho fijo con la proporción del cuadro: así llena su alto, tenga 3 o 10 tipos
+  const W=440,H=180,top=16,bot=30,slot=(W-12)/L.length,max=Math.max(1,...L.flatMap(i=>[i.a,i.b])),k=(H-top-bot)/max;
+  const w=Math.min(26,slot*.36),gap=Math.min(4,slot*.05);
   let s='';
   L.forEach((i,n)=>{
-    const x0=6+n*slot+9,w=(slot-22)/2;
+    const cx=6+n*slot+slot/2,x0=cx-w-gap/2;
     [[i.a,'var(--dia)',0,'Día',i.na],[i.b,'var(--noche)',1,'Noche',i.nb]].forEach(([v,c,j,t,cnt])=>{
-      if(!cnt)return;const x=x0+j*(w+4),y=H-bot-v*k;
-      s+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,v*k)}" rx="2" style="fill:${c}"><title>${_drE(i.l)} · ${t} ${_drN(v)} h</title></rect>`+_drTxt(x+w/2,y-4,_drN(v),{s:8.5,w:700});
+      if(!cnt)return;const x=x0+j*(w+gap),y=H-bot-v*k;
+      s+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,v*k)}" rx="2" style="fill:${c}"><title>${_drE(i.l)} · ${t} ${_drN(v)} h</title></rect>`+_drTxt(x+w/2,y-3,_drN(v),{s:7.5,w:700});
     });
-    s+=_drTxt(x0+(slot-22)/2+2,H-bot+12,i.l,{c:'var(--mu)',s:8.5});
+    // nombre del tipo en dos líneas si es largo
+    const p=String(i.l).split(' '),l1=p.length>1?p[0]:i.l,l2=p.length>1?p.slice(1).join(' '):'';
+    s+=_drTxt(cx,H-bot+11,l1,{c:'var(--mu)',s:8})+(l2?_drTxt(cx,H-bot+21,l2,{c:'var(--mu)',s:8}):'');
   });
   return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Promedio de horas por tipo de equipo">${s}</svg>`;
 }
@@ -425,7 +429,7 @@ function _drCss(){return`
   .drh-kpi b{display:block;font-size:1.75em;font-weight:900;color:var(--c,var(--tit));line-height:1.15;font-variant-numeric:tabular-nums}
   .drh-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   .drh-fila{display:grid;gap:8px;align-items:start}
-  .drh-f1{grid-template-columns:35% minmax(0,1fr)}.drh-f1b{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.drh-f2{grid-template-columns:26% 26% minmax(0,1fr)}.drh-f4{grid-template-columns:1fr 1fr 1fr}
+  .drh-f1{grid-template-columns:35% minmax(0,1fr)}.drh-f1b{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.drh-f2{grid-template-columns:26% 26% minmax(0,1fr)}.drh-f2{align-items:stretch}.drh-f2>.drh-card{display:flex;flex-direction:column}.drh-f2 .drh-svg{flex:1;min-height:0}.drh-f4{grid-template-columns:1fr 1fr 1fr}
   .drh-col{display:flex;flex-direction:column;gap:8px;min-width:0}
   .drh-pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .drh-card{border:1px solid var(--c);border-radius:9px;background:var(--bg);padding:6px 8px;min-width:0;break-inside:avoid}
