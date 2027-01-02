@@ -79,7 +79,7 @@ es('…y al elegir otro, el equipo de OTRO sale',ev("D3.lineas.some(x=>x.e.id===
 
 console.log('\n== Conexión con la página ==');
 const H2=lee('index.html');
-es('la página solo tiene el contenedor y carga v3',/id="page-dailyReport"[\s\S]{0,400}id="drRoot"/.test(H2)&&/reporteD\.js\?v=\d/.test(H2)&&!/drMatchBody|tbDREquipos/.test(H2),true);
+es('la página solo tiene el contenedor y carga v3',/id="page-dailyReport"[\s\S]{0,900}id="drRoot"[\s\S]{0,80}id="druRoot"/.test(H2)&&/drUnirPdf\.js\?v=\d/.test(H2)&&/reporteD\.js\?v=\d/.test(H2)&&!/drMatchBody|tbDREquipos/.test(H2),true);
 
 console.log(`\n${mal?'✗ '+mal+' FALLAS':'OK todo bien'}  ·  ${ok}/${ok+mal}`);
 process.exitCode=mal?1:0;

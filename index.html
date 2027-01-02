@@ -1633,7 +1633,9 @@
     <div class="ph-title" style="color:#10b981">Daily Report – D.R.</div>
     <div class="ph-sub">Reporte diario de personal, equipos y producción para el cliente</div>
   </div>
+  <div class="dr-tabs"><button type="button" class="dr-tab active" id="drTabRep" onclick="drTab(1)">📄 Daily Report</button><button type="button" class="dr-tab" id="drTabPdf" onclick="drTab(2)">📎 Unir PDF</button></div>
   <div id="drRoot"></div>
+  <div id="druRoot" style="display:none"></div>
 </div>
 
 <!-- DATA DE INGRESOS – FRENTES DE TRABAJO -->
@@ -3390,6 +3392,7 @@
 <script src="js/corteEquipos.js?v=18"></script>
 <script src="js/flotaKpi.js?v=3"></script>
 <script src="js/reporteD.js?v=11"></script>
+<script src="js/drUnirPdf.js?v=1"></script>
 <script src="js/lps.js?v=4"></script>
 <script src="js/lpsA3.js?v=1"></script>
 <script src="js/pizarra.js?v=4"></script>
