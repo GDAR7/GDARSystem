@@ -188,49 +188,74 @@ function _drSvgAgrupadas(L){
 }
 // Acumulado por equipo con H. mín. mes (discontinua) y H. mín. corte (punteada)
 const _DR_PAL=['#3b82f6','#f59e0b','#10b981','#8b5cf6','#ec4899','#06b6d4','#f97316','#84cc16','#a78bfa'];
-function _drColoresSub(L){const subs=[...new Set(L.map(i=>i.sub))].sort((a,b)=>a.localeCompare(b,'es'));return new Map(subs.map((s,i)=>[s,_DR_PAL[i%_DR_PAL.length]]));}
+// Color fijo por tipo de equipo (igual todos los días); los tipos nuevos toman un color libre
+const _DR_COLTIPO={'cargador frontal':'#84cc16','cisterna de agua':'#f59e0b','excavadora':'#10b981','motoniveladora':'#8b5cf6',
+  'retroexcavadora':'#ec4899','rodillo':'#06b6d4','tractor oruga':'#f97316','volquete':'#3b82f6'};
+function _drColoresSub(L){
+  const subs=[...new Set(L.map(i=>i.sub))].sort((a,b)=>a.localeCompare(b,'es')),m=new Map(),usados=new Set();
+  subs.forEach(s=>{const c=_DR_COLTIPO[String(s||'').trim().toLowerCase()];if(c){m.set(s,c);usados.add(c);}});
+  const libres=['#a78bfa','#eab308','#14b8a6','#f43f5e','#64748b'].concat(_DR_PAL).filter(c=>!usados.has(c));let j=0;
+  subs.forEach(s=>{if(!m.has(s))m.set(s,libres[j++%libres.length]);});
+  return m;
+}
 function _drSvgAcumulado(L,col){
   if(!L.length)return _drVacio('Sin horas en el corte.');
   const slot=34,H=168,top=20,bot=28,W=Math.max(320,L.length*slot+12),max=Math.max(1,...L.flatMap(i=>[i.h,i.mes])),k=(H-top-bot)/max;
-  let s='';
+  let s='',linea='',prev=null;
   L.forEach((i,n)=>{
     const x=6+n*slot+6,w=slot-12,y=H-bot-i.h*k;
     s+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,i.h*k)}" rx="2" style="fill:${col.get(i.sub)}"><title>${_drE(i.l)} · ${_drN(i.h)} h de ${_drN(i.mes)} mín.</title></rect>`;
-    if(i.mes>0){const ym=H-bot-i.mes*k;
-      s+=`<line x1="${x-4}" x2="${x+w+4}" y1="${ym}" y2="${ym}" style="stroke:var(--bad);stroke-width:1.3;stroke-dasharray:4 3"/>`+_drTxt(x+w/2,ym-3,_drN(i.mes,0),{s:7.5,c:'var(--bad)',w:700});}
     s+=_drTxt(x+w/2,Math.min(y-4,H-bot-4),_drN(i.h,1),{s:8.5,w:700})+_drEtq(x+w/2,H-bot+11,i.l);
+    // H. mín. mes: una sola línea escalonada; el valor solo donde cambia
+    const x0=6+n*slot,x1=x0+slot;
+    if(i.mes>0){const ym=H-bot-i.mes*k;
+      linea+=prev&&prev.n===n-1?`L${x0} ${ym}L${x1} ${ym}`:`M${x0} ${ym}L${x1} ${ym}`;
+      if(!prev||prev.n!==n-1||prev.mes!==i.mes)s+=_drTxt(x0+1,ym-2.5,_drN(i.mes,0),{a:'start',s:7,c:'var(--bad)',w:700});
+      prev={n,mes:i.mes};}
   });
+  if(linea)s+=`<path d="${linea}" style="fill:none;stroke:var(--bad);stroke-width:1.2;stroke-dasharray:3 2"/>`;
   return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Horas acumuladas por equipo">${s}</svg>`;
 }
 function _drSvgDona(a,b){
   const t=a+b;if(!t)return _drVacio();
-  const R=54,r=34,cx=70,cy=66,arco=(f0,f1,c)=>{const p=f=>[cx+R*Math.sin(2*Math.PI*f),cy-R*Math.cos(2*Math.PI*f)],q=f=>[cx+r*Math.sin(2*Math.PI*f),cy-r*Math.cos(2*Math.PI*f)];
-    const[x0,y0]=p(f0),[x1,y1]=p(f1),[x2,y2]=q(f1),[x3,y3]=q(f0),g=f1-f0>.5?1:0;
+  const R=62,r=36,cx=125,cy=96,m=(R+r)/2,pt=(rad,f)=>[cx+rad*Math.sin(2*Math.PI*f),cy-rad*Math.cos(2*Math.PI*f)];
+  const arco=(f0,f1,c)=>{const[x0,y0]=pt(R,f0),[x1,y1]=pt(R,f1),[x2,y2]=pt(r,f1),[x3,y3]=pt(r,f0),g=f1-f0>.5?1:0;
     return`<path d="M${x0} ${y0}A${R} ${R} 0 ${g} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${g} 0 ${x3} ${y3}Z" style="fill:${c};stroke:var(--bg);stroke-width:2"/>`;};
-  const fa=a/t;let s=fa>=1?`<circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" style="fill:none;stroke:var(--dia);stroke-width:${R-r}"/>`:fa<=0?`<circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" style="fill:none;stroke:var(--noche);stroke-width:${R-r}"/>`:arco(0,fa,'var(--dia)')+arco(fa,1,'var(--noche)');
-  s+=_drTxt(cx,cy+2,_drN(t,1),{s:15,w:800})+_drTxt(cx,cy+14,'horas',{s:8,c:'var(--mu)'});
-  const ley=(y,c,l,v)=>`<rect x="140" y="${y-8}" width="9" height="9" rx="2" style="fill:${c}"/>`+_drTxt(154,y,l,{a:'start',s:9.5,w:700})+_drTxt(154,y+12,`${_drN(v)} h · ${(v/t*100).toFixed(1)}%`,{a:'start',s:9,c:'var(--mu)'});
-  return`<svg class="drh-svg" viewBox="0 0 250 134" role="img" aria-label="Horas por turno">${s}${ley(50,'var(--dia)','Día',a)}${ley(86,'var(--noche)','Noche',b)}</svg>`;
+  const fa=a/t;let s=fa>=1?`<circle cx="${cx}" cy="${cy}" r="${m}" style="fill:none;stroke:var(--dia);stroke-width:${R-r}"/>`:fa<=0?`<circle cx="${cx}" cy="${cy}" r="${m}" style="fill:none;stroke:var(--noche);stroke-width:${R-r}"/>`:arco(0,fa,'var(--dia)')+arco(fa,1,'var(--noche)');
+  // horas dentro de cada parte (si la parte alcanza)
+  if(fa>.06){const[x,y]=pt(m,fa/2);s+=_drTxt(x,y+3,_drN(a),{s:8.5,w:700,c:'#0f172a'});}
+  if(fa<.94){const[x,y]=pt(m,fa+(1-fa)/2);s+=_drTxt(x,y+3,_drN(b),{s:8.5,w:700,c:'#fff'});}
+  s+=_drTxt(cx,cy+4,_drN(t,1),{s:19,w:800})+_drTxt(cx,cy+17,'horas',{s:8.5,c:'var(--mu)'});
+  // leyenda arriba
+  const ley=(x,c,l,v,tc)=>`<rect x="${x}" y="6" width="10" height="10" rx="2" style="fill:${c}"/>`+_drTxt(x+14,15,l,{a:'start',s:10.5,w:700,c:tc})+_drTxt(x+18+l.length*7,15,`${_drN(v)} h · ${(v/t*100).toFixed(1)}%`,{a:'start',s:9,c:tc});
+  return`<svg class="drh-svg" viewBox="0 0 250 164" role="img" aria-label="Horas por turno">${ley(4,'var(--dia)','Día',a,'var(--diatx)')}${ley(128,'var(--noche)','Noche',b,'var(--tx)')}${s}</svg>`;
 }
-// Barras horizontales (cada fila puede tener segmentos)
+// Texto claro u oscuro según el color de fondo
+function _drTxtSobre(hex){const h=String(hex).replace('#','');if(h.length!==6)return'#fff';const n=parseInt(h,16),l=(.299*(n>>16)+.587*(n>>8&255)+.114*(n&255))/255;return l>.6?'#0f172a':'#fff';}
+// Barras horizontales (cada fila puede tener segmentos, con su valor dentro)
 function _drSvgHoriz(L,col,uni){
   if(!L.length)return _drVacio();
-  const fila=24,W=420,lab=130,H=L.length*fila+8,max=Math.max(1,...L.map(i=>Object.values(i.seg).reduce((s,v)=>s+v,0))),k=(W-lab-50)/max;
+  const fila=22,W=420,lab=138,H=L.length*fila+8,max=Math.max(1,...L.map(i=>Object.values(i.seg).reduce((s,v)=>s+v,0))),k=(W-lab-44)/max;
+  const fmt=v=>uni==='u'?String(v):_drN(v,0);
   let s='';
   L.forEach((i,n)=>{
     const y=4+n*fila;let x=lab;
-    s+=_drTxt(lab-6,y+14,i.l,{a:'end',s:9});
-    Object.entries(i.seg).forEach(([m,v])=>{if(!v)return;s+=`<rect x="${x}" y="${y+3}" width="${Math.max(1,v*k-1)}" height="${fila-8}" rx="2" style="fill:${col(m)}"><title>${_drE(i.l)} · ${_drE(m)}: ${_drN(v,uni==='u'?0:2)}</title></rect>`;x+=v*k;});
-    const tot=Object.values(i.seg).reduce((s2,v)=>s2+v,0);s+=_drTxt(x+5,y+14,uni==='u'?String(tot):_drN(tot,0),{a:'start',s:9,w:700});
+    s+=_drTxt(lab-6,y+13,i.l,{a:'end',s:9.5});
+    Object.entries(i.seg).forEach(([m,v])=>{if(!v)return;const w=Math.max(1,v*k-1.5),c=col(m);
+      s+=`<rect x="${x}" y="${y+3}" width="${w}" height="${fila-7}" rx="2" style="fill:${c}"><title>${_drE(i.l)} · ${_drE(m)}: ${fmt(v)}</title></rect>`;
+      if(w>=18)s+=_drTxt(x+w/2,y+12.5,fmt(v),{s:7,w:700,c:_drTxtSobre(c)});
+      x+=v*k;});
+    const tot=Object.values(i.seg).reduce((s2,v)=>s2+v,0);s+=_drTxt(x+5,y+13,fmt(tot),{a:'start',s:10,w:800});
   });
   return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img">${s}</svg>`;
 }
+// Inoperatividad: barras angostas, valor arriba, código en dos líneas
 function _drSvgBarrasSimples(L,color){
   if(!L.length)return _drVacio('Sin horas inoperativas en el corte.');
-  const slot=60,H=150,top=18,bot=24,W=Math.max(200,L.length*slot+12),max=Math.max(1,...L.map(i=>i.v)),k=(H-top-bot)/max;
+  const slot=22,H=150,top=16,bot=26,W=Math.max(250,L.length*slot+12),max=Math.max(1,...L.map(i=>i.v)),k=(H-top-bot)/max;
   let s='';
-  L.forEach((i,n)=>{const x=6+n*slot+10,w=slot-20,y=H-bot-i.v*k;
-    s+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,i.v*k)}" rx="2" style="fill:${color}"/>`+_drTxt(x+w/2,y-4,_drN(i.v),{s:9,w:700})+_drTxt(x+w/2,H-bot+12,i.l,{s:8.5,c:'var(--mu)'});});
+  L.forEach((i,n)=>{const x=6+n*slot+3,w=slot-6,y=H-bot-i.v*k;
+    s+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,i.v*k)}" rx="1.5" style="fill:${color}"><title>${_drE(i.l)} · ${_drN(i.v)} h</title></rect>`+_drTxt(x+w/2,y-3,_drN(i.v),{s:6.5,w:700})+_drEtq(x+w/2,H-bot+10,i.l);});
   return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Horas acumuladas de inoperatividad">${s}</svg>`;
 }
 
@@ -400,7 +425,7 @@ function _drCss(){return`
   .drh-kpi b{display:block;font-size:1.75em;font-weight:900;color:var(--c,var(--tit));line-height:1.15;font-variant-numeric:tabular-nums}
   .drh-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   .drh-fila{display:grid;gap:8px;align-items:start}
-  .drh-f1{grid-template-columns:35% minmax(0,1fr)}.drh-f1b{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.drh-f2{grid-template-columns:15% 22% minmax(0,1fr)}.drh-f4{grid-template-columns:1fr 1fr 1fr}
+  .drh-f1{grid-template-columns:35% minmax(0,1fr)}.drh-f1b{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.drh-f2{grid-template-columns:26% 26% minmax(0,1fr)}.drh-f4{grid-template-columns:1fr 1fr 1fr}
   .drh-col{display:flex;flex-direction:column;gap:8px;min-width:0}
   .drh-pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .drh-card{border:1px solid var(--c);border-radius:9px;background:var(--bg);padding:6px 8px;min-width:0;break-inside:avoid}
