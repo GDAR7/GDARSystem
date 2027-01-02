@@ -10,8 +10,7 @@
 //   · Equipos del día, horas por turno, por
 //     código y por tipo .......................... partes de Línea Amarilla y Blanca
 //   · Horas acumuladas por equipo .............. partes del corte (21 → 20)
-//     hasta la fecha, contra las horas mínimas del Máster (hrs_min_venta):
-//     H. mín. mes = las del mes; H. mín. corte = la parte de los días que van
+//     hasta la fecha, contra las horas mínimas del mes del Máster (hrs_min_venta)
 //   · Inoperatividad acumulada ................. horas inoperativas (im) del corte
 //   · Producción m³ ............................ viajes de los partes × capacidad
 //     del volquete (Máster) × 0.80 de llenado; "sin material" no suma
@@ -69,11 +68,11 @@ function _drGrupo(p){
 const _DR_TIPOS=['DL','DM','F','P','S','TD','TN','A5','DLT','LP','LM','LF','V','R'];
 // Indicadores del pie de personal (todo lo demás cae en Licencias / D.M.)
 const _DR_KPI=[
-  {k:'dl',l:'Días libres',t:['DL'],c:'#94a3b8'},
-  {k:'pd',l:'P.T. día + A5',t:['TD','A5','DLT'],c:'#3b82f6'},
-  {k:'pn',l:'P.T. noche',t:['TN'],c:'#6366f1'},
-  {k:'li',l:'Licencias / D.M.',t:null,c:'#14b8a6'},
-  {k:'fa',l:'Faltas / Permisos',t:['F','P','S'],c:'#ef4444'}
+  {k:'dl',l:'Días libres',t:['DL'],c:'var(--kdl)'},
+  {k:'pd',l:'P.T. día + A5',t:['TD','A5','DLT'],c:'var(--kpd)'},
+  {k:'pn',l:'P.T. noche',t:['TN'],c:'var(--kpn)'},
+  {k:'li',l:'Licencias / D.M.',t:null,c:'var(--kli)'},
+  {k:'fa',l:'Faltas / Permisos',t:['F','P','S'],c:'var(--kfa)'}
 ];
 
 // ── Todos los datos del reporte ───────────────────────────────────────────
@@ -142,8 +141,6 @@ function _drDatos(fecha,proy){
   const vm=dia.filter(x=>x.e.tipo===_DR_VM).sort(ordEq);
   const em=dia.filter(x=>x.e.tipo===_DR_EM&&!esLum(x.e)).sort((a,b)=>String(a.e.sub||'').localeCompare(String(b.e.sub||''),'es')||String(a.e.codigo).localeCompare(String(b.e.codigo),'es'));
   const lum=dia.filter(x=>esLum(x.e)).sort((a,b)=>String(a.e.codigo).localeCompare(String(b.e.codigo),'es'));
-  const emGraf=new Map();
-  dia.filter(x=>x.e.tipo===_DR_EM).forEach(({p,e})=>{const s=e.sub||'Otros',g=emGraf.get(s)||{l:s,trab:0,stby:0,inop:0};g[_drEstado(p)]++;emGraf.set(s,g);});
   const inoperativos=dia.filter(x=>_drEstado(x.p)==='inop').sort((a,b)=>String(a.e.codigo).localeCompare(String(b.e.codigo),'es'));
   const observaciones=lineas.filter(x=>String(x.p.observaciones||'').trim()&&_drEstado(x.p)!=='inop');
   const comentarios=(DB.comentariosDia||[]).filter(c=>String(c.fecha||'')===fecha&&String(c.ambito||'')===_DR_AMBITO).sort((a,b)=>(+a.id||0)-(+b.id||0));
@@ -152,7 +149,7 @@ function _drDatos(fecha,proy){
   return{fecha,proy,per,inicio,diasEjec:fecha>=inicio?_drDias(inicio,fecha)+1:0,
     obra:proyObj?proyObj.nombre:(cfg.obra||(typeof EMPRESA!=='undefined'?EMPRESA.proyecto:'')||''),
     lineas,turno,total:turno.DIA+turno.NOCHE,porCodigo,porTipo,acumulado,inoperatividad,produccion,
-    grupos,kpis,totalPers,vm,em,lum,emGraf:[...emGraf.values()],inoperativos,observaciones,comentarios};
+    grupos,kpis,totalPers,vm,em,lum,inoperativos,observaciones,comentarios};
 }
 
 // ── Gráficos (SVG: se ven igual en pantalla y en el PDF) ──────────────────
@@ -199,9 +196,8 @@ function _drSvgAcumulado(L,col){
   L.forEach((i,n)=>{
     const x=6+n*slot+6,w=slot-12,y=H-bot-i.h*k;
     s+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(1,i.h*k)}" rx="2" style="fill:${col.get(i.sub)}"><title>${_drE(i.l)} · ${_drN(i.h)} h de ${_drN(i.mes)} mín.</title></rect>`;
-    if(i.mes>0){const ym=H-bot-i.mes*k,yc=H-bot-i.corte*k;
-      s+=`<line x1="${x-4}" x2="${x+w+4}" y1="${ym}" y2="${ym}" style="stroke:var(--mu);stroke-width:1.2;stroke-dasharray:4 3"/>`+_drTxt(x+w/2,ym-3,_drN(i.mes,0),{s:7.5,c:'var(--mu)'});
-      s+=`<line x1="${x-4}" x2="${x+w+4}" y1="${yc}" y2="${yc}" style="stroke:#ef4444;stroke-width:1.4;stroke-dasharray:1.5 2"/>`;}
+    if(i.mes>0){const ym=H-bot-i.mes*k;
+      s+=`<line x1="${x-4}" x2="${x+w+4}" y1="${ym}" y2="${ym}" style="stroke:var(--bad);stroke-width:1.3;stroke-dasharray:4 3"/>`+_drTxt(x+w/2,ym-3,_drN(i.mes,0),{s:7.5,c:'var(--bad)',w:700});}
     s+=_drTxt(x+w/2,Math.min(y-4,H-bot-4),_drN(i.h,1),{s:8.5,w:700})+_drEtq(x+w/2,H-bot+11,i.l);
   });
   return`<svg class="drh-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Horas acumuladas por equipo">${s}</svg>`;
@@ -239,11 +235,10 @@ function _drSvgBarrasSimples(L,color){
 }
 
 // ── La hoja ───────────────────────────────────────────────────────────────
-const _drCard=(titulo,c,cuerpo,cls='')=>`<section class="drh-card ${cls}" style="--c:${c}"><h3>${titulo}</h3>${cuerpo}</section>`;
+const _drCard=(titulo,c,cuerpo,cls='')=>`<section class="drh-card ${cls}" style="--c:var(--marco)"><h3>${titulo}</h3>${cuerpo}</section>`;
 const _drLey=L=>`<div class="drh-ley">${L.map(([c,l,dash])=>`<span><i style="${dash?`border-top:2px ${dash} ${c};background:none;height:0`:`background:${c}`}"></i>${_drE(l)}</span>`).join('')}</div>`;
-const _DR_COND_C={trab:'var(--ok)',stby:'var(--warn)',inop:'var(--bad)'};
 const _drCondCorta=c=>String(c||'—').toUpperCase().replace(/INOPERATIVO/g,'INOP').replace(/OPERATIVO/g,'OP').replace(/STANDBY/g,'STBY').replace(/TRABAJADO/g,'TRAB.');
-const _drCondTxt=p=>`<span class="cnd" style="color:${_DR_COND_C[_drEstado(p)]}" title="${_drE(p.condicion||'')}">${_drE(_drCondCorta(p.condicion))}</span>`;
+const _drCondTxt=p=>`<span class="cnd"${_drEstado(p)==='inop'?' style="color:var(--bad)"':''} title="${_drE(p.condicion||'')}">${_drE(_drCondCorta(p.condicion))}</span>`;
 
 function _drPersTabla(titulo,c,data){
   const filas=Object.entries(data).sort((a,b)=>a[0].localeCompare(b[0],'es'));
@@ -264,41 +259,39 @@ function _drHoja(D,impreso){
   const cfg=_drCfg(),emp=_drEmp(),col=_drColoresSub(D.acumulado);
   const logo=typeof EMPRESA!=='undefined'&&EMPRESA.logo?`<img class="drh-logo" src="${_drE(_drUrl(EMPRESA.logo))}" alt="${_drE(emp)}" onerror="this.remove()">`:'';
   const cab=`<header class="drh-cab">
-    <div class="drh-cab-i">${logo}<div class="drh-kpi" style="--c:var(--ac)"><small>Días ejecutados</small><b>${D.diasEjec} días</b></div>
-      <div class="drh-kpi" style="--c:var(--ac)"><small>Fecha</small><b>${_drDMY(D.fecha)}</b></div></div>
-    <div class="drh-cab-c"><div class="drh-tit">DAILY REPORT <span>D.R.</span></div><div class="drh-obra">“${_drE(D.obra)}”</div></div>
+    <div class="drh-cab-i">${logo}<div class="drh-fd"><div><small>Fecha</small><b>${_drDMY(D.fecha)}</b></div><div><small>Días ejecutados</small><b>${D.diasEjec} días</b></div></div></div>
+    <div class="drh-cab-c"><div class="drh-tit">DAILY REPORT</div><div class="drh-obra">“${_drE(D.obra)}”</div></div>
     <div class="drh-cab-d"><span>${_drE(cfg.rev||'')}</span><span>${_drE(cfg.codigo||'')}</span></div></header>`;
 
   const G=D.grupos;
-  const kpis=`<div class="drh-kpis">${D.kpis.map(k=>`<div class="drh-kpi" style="--c:${k.c}"><small>${k.l}</small><b>${k.v}</b></div>`).join('')}<div class="drh-kpi" style="--c:var(--ac)"><small>Total</small><b>${D.totalPers}</b></div></div>`;
+  const kpis=`<div class="drh-kpis">${D.kpis.map(k=>`<div class="drh-kpi" style="--c:${k.c}"><small>${k.l}</small><b>${k.v}</b></div>`).join('')}<div class="drh-kpi" style="--c:var(--ktot)"><small>Total</small><b>${D.totalPers}</b></div></div>`;
   const personal=`<div class="drh-pgrid">${_drPersTabla('Personal M. O. Indirecta','#6366f1',G.MOI)}${_drPersTabla('Personal M. O. Directa','#ef4444',G.MOD)}
     ${_drPersTabla('Conductores equipos menores','#06b6d4',G.cond)}${_drPersTabla('Operadores de L. Amarilla y Volquetes','#f59e0b',G.opLA)}</div>${kpis}`;
 
   const P=D.produccion;
-  const prodT=P.filas.length?`<table class="drh-t"><thead><tr><th rowspan="2">Código</th>${P.dest.map(d=>`<th colspan="2">${_drE(d)}</th>`).join('')}<th colspan="2">Total</th></tr>
-    <tr>${P.dest.map(()=>'<th>Viajes</th><th>m³</th>').join('')}<th>Viajes</th><th>m³</th></tr></thead>
-    <tbody>${P.filas.map(r=>{const tv=Object.values(r.d).reduce((s,x)=>s+x.v,0),tm=Object.values(r.d).reduce((s,x)=>s+x.m3,0);
-      return`<tr><td class="cod">${_drE(r.cod)}</td>${P.dest.map(d=>`<td class="n">${r.d[d]?r.d[d].v:''}</td><td class="n">${r.d[d]?_drN(r.d[d].m3):''}</td>`).join('')}<td class="n b">${tv}</td><td class="n b">${_drN(tm)}</td></tr>`;}).join('')}</tbody>
-    <tfoot><tr><td>Total</td>${P.dest.map(d=>{const v=P.filas.reduce((s,r)=>s+(r.d[d]?r.d[d].v:0),0),m=P.filas.reduce((s,r)=>s+(r.d[d]?r.d[d].m3:0),0);return`<td class="n">${v}</td><td class="n">${_drN(m)}</td>`;}).join('')}
-      <td class="n">${P.filas.reduce((s,r)=>s+Object.values(r.d).reduce((a,x)=>a+x.v,0),0)}</td><td class="n">${_drN(P.filas.reduce((s,r)=>s+Object.values(r.d).reduce((a,x)=>a+x.m3,0),0))}</td></tr></tfoot></table>
-    <p class="drh-nota">m³ = viajes × capacidad del volquete × ${_DR_LLENADO*100}% de llenado. No cuentan los viajes sin material.</p>`:_drVacio('Sin viajes con material en los partes del día.');
+  const m3=v=>(+v||0).toLocaleString('en-US',{maximumFractionDigits:1});
+  const sumV=r=>Object.values(r.d).reduce((s,x)=>s+x.v,0),sumM=r=>Object.values(r.d).reduce((s,x)=>s+x.m3,0);
+  const totV=P.filas.reduce((s,r)=>s+sumV(r),0);
+  const prodT=P.filas.length?`<table class="drh-t drh-prod"><thead><tr><th>Código</th>${P.dest.map(d=>`<th>${_drE(d)}</th>`).join('')}<th>Total</th></tr></thead>
+    <tbody>${P.filas.map(r=>`<tr><td class="cod">${_drE(r.cod)}</td>${P.dest.map(d=>`<td${r.d[d]?` title="${r.d[d].v} viajes"`:''}>${r.d[d]?m3(r.d[d].m3):''}</td>`).join('')}<td class="b tot" title="${sumV(r)} viajes">${m3(sumM(r))}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td>${P.dest.map(d=>`<td>${m3(P.filas.reduce((s,r)=>s+(r.d[d]?r.d[d].m3:0),0))}</td>`).join('')}<td class="tot">${m3(P.filas.reduce((s,r)=>s+sumM(r),0))}</td></tr></tfoot></table>
+    <p class="drh-nota">${totV} viajes con material. m³ = viajes × capacidad del volquete × ${_DR_LLENADO*100}% de llenado. No cuentan los viajes sin material.</p>`:_drVacio('Sin viajes con material en los partes del día.');
   const mats=[...new Set(P.porMat.flatMap(x=>Object.keys(x.seg)))].sort();
   const colMat=m=>_DR_PAL[mats.indexOf(m)%_DR_PAL.length];
   const prodG=P.porMat.length?_drLey(mats.map(m=>[colMat(m),m]))+_drSvgHoriz(P.porMat,colMat):_drVacio();
 
   const eqT=D.lineas.length?`<table class="drh-t drh-eq"><thead><tr><th>T. de equipo</th><th>Código</th><th>Condición</th><th>H. efect.</th><th>Turno</th><th>Área</th><th>Frente</th><th>Descrip. actividades</th></tr></thead>
-    <tbody>${D.lineas.map(({p,e})=>`<tr class="${_drTurno(p)==='NOCHE'?'noche':''}"><td>${_drE(e.sub||e.tipo)}</td><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td class="n b">${_drN(p.ef)}</td><td>${_drTurno(p)}</td><td>${_drE(p.areaT||'')}</td><td>${_drE(p.frenteT||'')}</td><td>${_drE(p.act||'')}</td></tr>`).join('')}</tbody></table>
+    <tbody>${D.lineas.map(({p,e})=>`<tr class="${_drEstado(p)==='inop'?'inop':_drTurno(p)==='NOCHE'?'noche':'dia'}"><td>${_drE(e.sub||e.tipo)}</td><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td class="n b">${_drN(p.ef)}</td><td>${_drTurno(p)}</td><td>${_drE(p.areaT||'')}</td><td>${_drE(p.frenteT||'')}</td><td>${_drE(p.act||'')}</td></tr>`).join('')}</tbody></table>
     <p class="drh-nota">STBY = Standby · OP = Operativo · INOP = Inoperativo</p>`:_drVacio('Sin partes de Línea Amarilla ni Línea Blanca para esta fecha.');
   const obsG=new Map();D.observaciones.forEach(({p,e})=>{const t=String(p.observaciones).trim().replace(/^[-–•\s]+/,''),k=t.toLowerCase(),g=obsG.get(k)||{t,c:[]};if(!g.c.includes(e.codigo))g.c.push(e.codigo);obsG.set(k,g);});
   const obsT=obsG.size?`<table class="drh-t"><thead><tr><th>Observación</th><th>Equipos</th></tr></thead><tbody>${[...obsG.values()].sort((a,b)=>b.c.length-a.c.length).map(g=>`<tr><td>${_drE(g.t)}</td><td class="drh-cods">${g.c.map(c=>_drE(_drCorto(c))).join(', ')}</td></tr>`).join('')}</tbody></table>`:_drVacio('Sin observaciones en los partes.');
   const inopT=D.inoperativos.length?`<table class="drh-t"><thead><tr><th>Código</th><th>Condición</th><th>Descripción / observación</th></tr></thead><tbody>${D.inoperativos.map(({p,e})=>`<tr><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td>${_drE(p.observaciones||p.act||'')}</td></tr>`).join('')}</tbody></table>`:_drVacio('Ningún equipo inoperativo.');
 
-  const vmT=D.vm.length?`<table class="drh-t"><thead><tr><th>Tipo de equipo</th><th>Código</th><th>Turno</th><th>Condición</th><th>Actividades</th></tr></thead><tbody>${D.vm.map(({p,e})=>`<tr><td>${_drE(e.sub||'')}</td><td class="cod">${_drE(e.codigo)}</td><td>${_drTurno(p)}</td><td>${_drCondTxt(p)}</td><td>${_drE(p.act||'')}</td></tr>`).join('')}</tbody></table>`:_drVacio();
-  const emT=D.em.length?`<table class="drh-t"><thead><tr><th>Tipo de equipo</th><th>Código</th><th>Condición</th><th>Actividades</th></tr></thead><tbody>${D.em.map(({p,e})=>`<tr><td>${_drE(e.sub||'')}</td><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td>${_drE(p.act||'')}</td></tr>`).join('')}</tbody></table>`:_drVacio();
-  const lumT=D.lum.length?`<table class="drh-t"><thead><tr><th>Código</th><th>Condición</th><th>Hr. inicio</th><th>Hr. fin</th><th>H. efect.</th></tr></thead><tbody>${D.lum.map(({p,e})=>{const h=+p.ef>0?+p.ef:Math.max(0,(+p.hrFin||0)-(+p.hrIni||0));return`<tr><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td class="n">${+p.hrIni?_drN(p.hrIni):''}</td><td class="n">${+p.hrFin?_drN(p.hrFin):''}</td><td class="n b">${_drN(h)}</td></tr>`;}).join('')}</tbody></table>`:_drVacio();
-  const emG=D.emGraf.length?_drLey([['var(--ok)','Trabajado'],['var(--warn)','Standby'],['var(--bad)','Inoperativo']])+_drSvgHoriz(D.emGraf.map(g=>({l:g.l,seg:{Trabajado:g.trab,Standby:g.stby,Inoperativo:g.inop}})),m=>({Trabajado:'var(--ok)',Standby:'var(--warn)',Inoperativo:'var(--bad)'})[m],'u'):_drVacio();
+  const vmT=D.vm.length?`<table class="drh-t drh-az"><thead><tr><th>Tipo de equipo</th><th>Código</th><th>Turno</th><th>Condición</th><th>Actividades</th></tr></thead><tbody>${D.vm.map(({p,e})=>`<tr class="${_drEstado(p)==='inop'?'inop':_drTurno(p)==='NOCHE'?'noche':'dia'}"><td>${_drE(e.sub||'')}</td><td class="cod">${_drE(e.codigo)}</td><td>${_drTurno(p)}</td><td>${_drCondTxt(p)}</td><td>${_drE(p.act||'')}</td></tr>`).join('')}</tbody></table>`:_drVacio();
+  const emT=D.em.length?`<table class="drh-t drh-az"><thead><tr><th>Tipo de equipo</th><th>Código</th><th>Condición</th><th>Actividades</th></tr></thead><tbody>${D.em.map(({p,e})=>`<tr class="${_drEstado(p)==='inop'?'inop':_drTurno(p)==='NOCHE'?'noche':'dia'}"><td>${_drE(e.sub||'')}</td><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td>${_drE(p.act||'')}</td></tr>`).join('')}</tbody></table>`:_drVacio();
+  const lumT=D.lum.length?`<table class="drh-t drh-az"><thead><tr><th>Código</th><th>Condición</th><th>Hr. inicio</th><th>Hr. fin</th><th>H. efect.</th></tr></thead><tbody>${D.lum.map(({p,e})=>{const h=+p.ef>0?+p.ef:Math.max(0,(+p.hrFin||0)-(+p.hrIni||0));return`<tr class="${_drEstado(p)==='inop'?'inop':_drTurno(p)==='NOCHE'?'noche':'dia'}"><td class="cod">${_drE(e.codigo)}</td><td>${_drCondTxt(p)}</td><td class="n">${+p.hrIni?_drN(p.hrIni):''}</td><td class="n">${+p.hrFin?_drN(p.hrFin):''}</td><td class="n b">${_drN(h)}</td></tr>`;}).join('')}</tbody></table>`:_drVacio();
 
-  const coms=D.comentarios.length?`<ul class="drh-coms">${D.comentarios.map(c=>`<li>${c.eqId?`<b>${_drE((DB.equipos||[]).find(e=>+e.id===+c.eqId)?.codigo||'')}:</b> `:''}${_drE(c.texto)}${impreso?'':` <span class="drh-pant"><button type="button" onclick="_drComEditar(${+c.id})" title="Editar">✏️</button><button type="button" onclick="_drComBorrar(${+c.id})" title="Quitar">🗑</button></span>`}</li>`).join('')}</ul>`:(impreso?'<div class="drh-lineas"><i></i><i></i><i></i></div>':'');
+  const coms=D.comentarios.length?`<ul class="drh-coms">${D.comentarios.map(c=>`<li>${c.eqId?`<b>${_drE((DB.equipos||[]).find(e=>+e.id===+c.eqId)?.codigo||'')}:</b> `:''}${_drE(c.texto)}${impreso?'':` <span class="drh-pant"><button type="button" onclick="_drComEditar(${+c.id})" title="Editar">✏️</button><button type="button" onclick="_drComBorrar(${+c.id})" title="Quitar">🗑</button></span>`}</li>`).join('')}</ul>`:(impreso?'<div class="drh-lineas"><i></i><i></i></div>':'');
   const comEd=impreso?'':`<div class="drh-pant drh-comed"><textarea id="drComTxt" rows="2" maxlength="600" placeholder="Escribe un comentario del día (se guarda y sale en el PDF)"></textarea><button type="button" class="drh-btn" id="drComBtn" onclick="_drComGuardar()">${_drComEdit==null?'＋ Agregar':'💾 Guardar cambios'}</button></div>`;
 
   const FT=[['cp',`C. DE PROYECTOS - ${emp}`],['res',`RESIDENTE O SUPER. - ${emp}`],['cli',`REPRESENTANTE SPONSOR - ${cfg.cliente||'CLIENTE'}`]];
@@ -314,8 +307,8 @@ function _drHoja(D,impreso){
     ${_drCard('Horas por turno','#3b82f6',_drSvgDona(D.turno.DIA,D.turno.NOCHE))}
     ${_drCard('Horas trabajadas promedio del día por tipo de equipo','#3b82f6',_drLey([['var(--dia)','Prom. H. efectivas día'],['var(--noche)','Prom. H. efectivas noche']])+_drSvgAgrupadas(D.porTipo))}</div>
   ${_drCard('Horas trabajadas por código de equipo y turno del día','#3b82f6',_drLey([['var(--dia)','Día'],['var(--noche)','Noche']])+_drSvgApiladas(D.porCodigo))}
-  ${_drCard(`Horas acumuladas trabajadas por código de equipo (${_drDMY(per.ini).replace(/\//g,'-')} hasta la fecha)`,'#8b5cf6',_drLey([...col].map(([s,c])=>[c,s]).concat([['var(--mu)','H. mín. mes','dashed'],['#ef4444',`H. mín. corte (${per.van}/${per.dias} días)`,'dotted']]))+_drSvgAcumulado(D.acumulado,col))}
-  <div class="drh-fila drh-f4">${_drCard('Vehículos menores','#06b6d4',vmT)}${_drCard('Equipos menores','#14b8a6',emT)}${_drCard('Luminarias','#eab308',lumT)}${_drCard('Gráfico de equipos menores','#14b8a6',emG)}</div>
+  ${_drCard(`Horas acumuladas trabajadas por código de equipo (${_drDMY(per.ini).replace(/\//g,'-')} hasta la fecha)`,'#8b5cf6',_drLey([...col].map(([s,c])=>[c,s]).concat([['var(--bad)','H. mín. mes','dashed']]))+_drSvgAcumulado(D.acumulado,col))}
+  <div class="drh-fila drh-f4">${_drCard('Vehículos menores','#06b6d4',vmT)}${_drCard('Equipos menores','#14b8a6',emT)}${_drCard('Luminarias','#eab308',lumT)}</div>
   ${_drCard('Comentarios / observaciones','#94a3b8',coms+comEd)}
   ${firmas}</div>`;
 }
@@ -391,25 +384,27 @@ function _drEstilos(){
 }
 function _drCss(){return`
   .drh{--bg:var(--panel,#131623);--bg2:var(--panel2,#171d2e);--bd:var(--border,#1e2740);--tx:var(--text,#fff);--mu:var(--muted2,#6b85a8);
-    --ac:#10b981;--dia:#5aa9ff;--noche:#6470f0;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;
+    --marco:#2b4c9e;--tit:#9dbcff;--diatx:#6cb2ff;--ac:#10b981;--dia:#5aa9ff;--noche:#6470f0;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;
+    --kdl:#9ca3af;--kpd:#6c8bff;--kpn:#e5e7eb;--kli:#a78bfa;--kfa:#f87171;--ktot:#34d399;--amar:rgba(252,225,161,.14);--amartx:var(--tx);
     display:flex;flex-direction:column;gap:8px;color:var(--tx);font-size:11px;line-height:1.3}
-  .drh.claro{--bg:#fff;--bg2:#f3f6fa;--bd:#cfd8e3;--tx:#0f172a;--mu:#52627a;--ac:#047857;--dia:#3b9cff;--noche:#1f3a93;--ok:#047857;--warn:#b45309;--bad:#b91c1c;font-size:8.6px;line-height:1.2}
+  .drh.claro{--marco:#1e3a8a;--tit:#1e3a8a;--diatx:#1d4ed8;--bg:#fff;--bg2:#f3f6fa;--bd:#cfd8e3;--tx:#0f172a;--mu:#52627a;--ac:#047857;--dia:#3b9cff;--noche:#1f3a93;--ok:#047857;--warn:#b45309;--bad:#b91c1c;--kdl:#6b7280;--kpd:#1a1ffc;--kpn:#000;--kli:#a78bfa;--kfa:#f87171;--ktot:#166534;--amar:#fce1a1;--amartx:#000;font-size:8.6px;line-height:1.2}
   .drh *{box-sizing:border-box}
-  .drh-cab{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:8px 12px;border:1px solid var(--ac);border-radius:10px;background:var(--bg)}
-  .drh-cab-i{display:flex;gap:8px;align-items:center}.drh-logo{height:38px;max-width:120px;object-fit:contain}
-  .drh-cab-c{text-align:center}.drh-tit{font-size:20px;font-weight:900;letter-spacing:.06em}.drh-tit span{font-size:13px;color:var(--mu);margin-left:6px}
-  .drh-obra{font-size:13px;font-weight:800;color:var(--ac);margin-top:2px;text-wrap:balance}
-  .drh-cab-d{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:10px;font-weight:700;color:var(--mu)}
-  .drh-kpi{border:1.5px solid var(--c);border-radius:8px;padding:4px 10px;background:var(--bg);text-align:center;min-width:80px}
-  .drh-kpi small{display:block;font-size:.78em;text-transform:uppercase;letter-spacing:.06em;color:var(--mu)}
-  .drh-kpi b{display:block;font-size:1.75em;font-weight:900;color:var(--c);line-height:1.15;font-variant-numeric:tabular-nums}
+  .drh-cab{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:8px 12px;border:1px solid var(--marco);border-radius:10px;background:var(--bg)}
+  .drh-cab-i{display:flex;gap:10px;align-items:center}
+  .drh-fd{display:flex;flex-direction:column;gap:1px;color:var(--diatx)}.drh-fd div{display:flex;align-items:baseline;gap:5px}.drh-fd small{font-size:.72em;letter-spacing:.08em;text-transform:uppercase}.drh-fd b{font-size:1.15em;font-variant-numeric:tabular-nums}.drh-logo{height:38px;max-width:120px;object-fit:contain}
+  .drh-cab-c{text-align:center}.drh-tit{font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:800;letter-spacing:.12em}
+  .drh-obra{font-size:12.5px;font-weight:800;color:var(--diatx);letter-spacing:.02em;margin-top:2px;text-wrap:balance}
+  .drh-cab-d{display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:10px;font-weight:700;color:var(--diatx)}
+  .drh-kpi{border:1.5px solid var(--marco)!important;border-radius:8px;padding:4px 10px;background:var(--bg);text-align:center;min-width:80px}
+  .drh-kpi small{display:block;font-family:Georgia,serif;font-size:.8em;text-transform:uppercase;letter-spacing:.08em;color:var(--tx)}
+  .drh-kpi b{display:block;font-size:1.75em;font-weight:900;color:var(--c,var(--tit));line-height:1.15;font-variant-numeric:tabular-nums}
   .drh-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   .drh-fila{display:grid;gap:8px;align-items:start}
-  .drh-f1{grid-template-columns:35% minmax(0,1fr)}.drh-f1b{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.drh-f2{grid-template-columns:15% 22% minmax(0,1fr)}.drh-f4{grid-template-columns:1.25fr 1.1fr 1.1fr .9fr}
+  .drh-f1{grid-template-columns:35% minmax(0,1fr)}.drh-f1b{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.drh-f2{grid-template-columns:15% 22% minmax(0,1fr)}.drh-f4{grid-template-columns:1fr 1fr 1fr}
   .drh-col{display:flex;flex-direction:column;gap:8px;min-width:0}
   .drh-pgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .drh-card{border:1px solid var(--c);border-radius:9px;background:var(--bg);padding:6px 8px;min-width:0;break-inside:avoid}
-  .drh-card h3{margin:0 0 5px;font-size:1em;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--c);text-align:center}
+  .drh-card h3{margin:0 0 5px;font-family:Georgia,'Times New Roman',serif;font-size:1em;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--tit);text-align:center}
   .drh-big{font-size:1.35em;color:var(--tx)}
   .drh-sub{display:block;text-align:center;color:var(--mu);font-size:.9em;margin-bottom:2px}
   .drh-t{width:100%;border-collapse:collapse;font-size:.92em}
@@ -418,7 +413,9 @@ function _drCss(){return`
   .drh-t .n{text-align:right;font-variant-numeric:tabular-nums}.drh-t .b{font-weight:800}
   .drh-t .cod{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
   .drh-t tfoot td{font-weight:800;background:var(--bg2);border-top:1px solid var(--bd)}
-  .drh-t tr.noche td{background:color-mix(in srgb,var(--noche) 9%,transparent)}
+  .drh-eq tr.dia td,.drh-az tr.dia td{color:var(--diatx)}.drh-eq tr.noche td,.drh-az tr.noche td{color:var(--tx)}.drh-eq tr.inop td,.drh-az tr.inop td{color:var(--bad)}
+  .drh-pers th,.drh-pers td:last-child,.drh-pers tfoot td{background:var(--amar);color:var(--amartx)}.drh-pers th:first-child{font-family:Georgia,serif}
+  .drh-prod th{white-space:normal;text-align:center;vertical-align:bottom}.drh-prod td:not(:first-child){text-align:center;font-variant-numeric:tabular-nums}.drh-prod .tot{background:var(--bg2);font-weight:800}
   .drh-pers td:first-child{font-size:.92em}.drh-pers th:not(:first-child),.drh-pers td:not(:first-child){text-align:center}
   .drh-eq td:nth-child(7){min-width:150px;max-width:200px}.drh-eq td:nth-child(1){white-space:nowrap}.drh-t .cnd{font-weight:700;white-space:nowrap}.drh-cods{font-weight:700;font-size:.92em}
   .drh.claro .drh-t td{padding:1.5px 3px}.drh.claro .drh-t th{padding:2px 3px}.drh.claro .drh-card{padding:4px 6px}
