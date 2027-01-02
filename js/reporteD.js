@@ -394,7 +394,7 @@ function printDailyReport(){
   if(!w){toast('El navegador bloqueó la ventana de impresión: permite las ventanas emergentes',true);return;}
   w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Daily Report – ${_drDMY(fecha)}${proy?' – '+_drE(proy):''}</title>
     <style>@page{size:A3 portrait;margin:7mm}html,body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:'Segoe UI',Arial,sans-serif}${_drCss()}.drh{width:1070px;margin:0 auto}</style></head>
-    <body>${_drHoja(D,true)}<script>window.onload=function(){var d=document.querySelector('.drh'),A=1530,W=1070;for(var i=0;i<4;i++){var z=parseFloat(d.style.zoom)||1,h=d.scrollHeight*z;if(h<=A)break;var nz=z*A/h;d.style.zoom=nz;d.style.width=(W/nz)+'px';}setTimeout(function(){window.print();},350);};<\/script></body></html>`);
+    <body><div id="hoja">${_drHoja(D,true)}</div><script>/* Ajusta la hoja a UNA página A3: la ensancha hasta 40 % y la reduce con transform (zoom de CSS mide y pagina distinto según el navegador) */window.onload=function(){var d=document.querySelector('.drh'),c=document.getElementById('hoja'),A=1490,W=1066,s=1,h,dw;d.style.margin='0';for(var i=0;i<8;i++){d.style.width=Math.min(W*1.4,W/s)+'px';h=d.offsetHeight;dw=d.offsetWidth;var ns=Math.min(1,A/h,W/dw);if(Math.abs(ns-s)<.002){s=ns;break;}s=ns;}h=d.offsetHeight;dw=d.offsetWidth;s=Math.min(1,A/h,W/dw);d.style.transformOrigin='0 0';d.style.transform='scale('+s+')';c.style.cssText='width:'+(dw*s)+'px;height:'+(h*s)+'px;overflow:hidden;margin:0 auto';setTimeout(function(){window.print();},350);};<\/script></body></html>`);
   w.document.close();
 }
 
