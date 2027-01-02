@@ -279,9 +279,53 @@ function _drPersTabla(titulo,c,data){
     <tfoot><tr><td>Total</td>${cols.map(t=>`<td class="n">${tot[t]||''}</td>`).join('')}<td class="n">${gran}</td></tr></tfoot></table>`:_drVacio('Sin tareaje.');
   return _drCard(titulo,c,cuerpo);
 }
+// Firmas: {cp:id,res:id,cli:id,extra:[{t:'CARGO',fid:id}]} recordado en el navegador
+const _DR_BUCKET='Equip_eco26';   // el mismo bucket de firmas del EDP y del Roster
 function _drFirmas(){try{return JSON.parse(localStorage.getItem(_DR_LS)||'{}')||{};}catch(e){return{};}}
-function _drFirmaDe(k){const id=_drFirmas()[k];return id?(DB.firmas||[]).find(f=>+f.id===+id)||null:null;}
-function _drElegirFirma(k,id){const s=_drFirmas();if(id)s[k]=+id;else delete s[k];try{localStorage.setItem(_DR_LS,JSON.stringify(s));}catch(e){}rDailyReport();}
+function _drGuardarF(s){try{localStorage.setItem(_DR_LS,JSON.stringify(s));}catch(e){}}
+function _drExtras(){const x=_drFirmas().extra;return Array.isArray(x)?x:[];}
+function _drFirmaDe(k){
+  const ix=/^x\d+$/.test(k)?+k.slice(1):-1,id=ix>=0?(_drExtras()[ix]||{}).fid:_drFirmas()[k];
+  return id?(DB.firmas||[]).find(f=>+f.id===+id)||null:null;
+}
+function _drElegirFirma(k,id){
+  if(id==='__up'){rDailyReport();_drSubirFirma(k);return;}
+  const s=_drFirmas(),ix=/^x\d+$/.test(k)?+k.slice(1):-1;
+  if(ix>=0){const x=_drExtras();if(!x[ix])return;x[ix].fid=+id||0;s.extra=x;}
+  else if(id)s[k]=+id;else delete s[k];
+  _drGuardarF(s);rDailyReport();
+}
+function _drAgregarFirma(){
+  const t=(prompt('Cargo que va debajo de la línea de firma\n(ej.: SUPERVISOR SSOMA - ECOSERMO):','')||'').trim();
+  if(!t)return;
+  const s=_drFirmas();s.extra=_drExtras().concat([{t:t.toUpperCase(),fid:0}]);_drGuardarF(s);rDailyReport();
+}
+function _drQuitarFirma(i){
+  const s=_drFirmas(),x=_drExtras();if(!x[i])return;
+  if(!confirm('¿Quitar la firma "'+x[i].t+'" del Daily Report?'))return;
+  x.splice(i,1);if(x.length)s.extra=x;else delete s.extra;_drGuardarF(s);rDailyReport();
+}
+// Sube la imagen de una firma nueva (queda en la lista de firmas de GDAR) y la pone en ese espacio
+function _drSubirFirma(k){
+  const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.style.display='none';
+  inp.addEventListener('change',async()=>{
+    const file=inp.files[0];inp.remove();if(!file)return;
+    const nombre=(prompt('Nombre del firmante (sale debajo de la línea):','')||'').trim();
+    if(!nombre){toast('Se necesita el nombre del firmante',true);return;}
+    toast('Subiendo firma...');
+    const ext=(file.name.split('.').pop()||'png').toLowerCase();
+    const path='firmas/'+Date.now()+'_'+Math.random().toString(36).slice(2)+'.'+ext;
+    const{error}=await supa.storage.from(_DR_BUCKET).upload(path,file,{upsert:false});
+    if(error){toast('Error al subir: '+error.message,true);return;}
+    const{data:{publicUrl}}=supa.storage.from(_DR_BUCKET).getPublicUrl(path);
+    const rol={cp:'CONTROL DE PROYECTOS',res:'RESIDENTE',cli:'CLIENTE'}[k]||'OTRO';
+    const rec={id:nidSeguro('frm','firmas'),rol,nombre,imgUrl:publicUrl,imgPath:path,creadoEn:new Date().toISOString()};
+    if(await supaUpsert('firmas',rec))return;
+    (DB.firmas=DB.firmas||[]).push(rec);
+    _drElegirFirma(k,rec.id);toast('✓ Firma guardada');
+  });
+  document.body.appendChild(inp);inp.click();
+}
 function _drUrl(r){if(!r)return'';if(/^(https?:|data:)/i.test(r))return r;return String(window.location.href).split(/[?#]/)[0].replace(/[^\/\\]+$/,'')+r;}
 
 function _drHoja(D,impreso){
@@ -324,9 +368,12 @@ function _drHoja(D,impreso){
   const comEd=impreso?'':`<div class="drh-pant drh-comed"><textarea id="drComTxt" rows="2" maxlength="600" placeholder="Escribe un comentario del día (se guarda y sale en el PDF)"></textarea><button type="button" class="drh-btn" id="drComBtn" onclick="_drComGuardar()">${_drComEdit==null?'＋ Agregar':'💾 Guardar cambios'}</button></div>`;
 
   const FT=[['cp',`C. DE PROYECTOS - ${emp}`],['res',`RESIDENTE O SUPER. - ${emp}`],['cli',`REPRESENTANTE SPONSOR - ${cfg.cliente||'CLIENTE'}`]];
-  const firmas=`<div class="drh-firmas">${FT.map(([k,t])=>{const f=_drFirmaDe(k),url=f&&(f.imgUrl||f.img_url);
+  const FX=_drExtras().map((x,i)=>['x'+i,x.t,i]);
+  const FA=FT.concat(FX),nCol=Math.min(FA.length,4);
+  const opts=f=>`<option value="">— Sin firma (solo la línea) —</option>${(DB.firmas||[]).map(x=>`<option value="${+x.id}"${f&&+f.id===+x.id?' selected':''}>${_drE(x.nombre)}${x.rol?' · '+_drE(x.rol):''}</option>`).join('')}<option value="__up">⬆ Subir nueva firma…</option>`;
+  const firmas=`<div class="drh-firmas" style="grid-template-columns:repeat(${nCol},1fr)">${FA.map(([k,t,ix])=>{const f=_drFirmaDe(k),url=f&&(f.imgUrl||f.img_url);
     return`<div class="drh-firma"><div class="drh-fimg">${url?`<img src="${_drE(_drUrl(url))}" alt="" onerror="this.remove()">`:''}</div><div class="drh-fl"></div><div class="drh-fn">${_drE(f?f.nombre:'')}</div><b>${_drE(t)}</b>
-      ${impreso?'':`<select class="drh-pant" onchange="_drElegirFirma('${k}',this.value)" aria-label="Firma ${_drE(t)}"><option value="">— Sin firma (solo la línea) —</option>${(DB.firmas||[]).map(x=>`<option value="${+x.id}"${f&&+f.id===+x.id?' selected':''}>${_drE(x.nombre)}${x.rol?' · '+_drE(x.rol):''}</option>`).join('')}</select>`}</div>`;}).join('')}</div>`;
+      ${impreso?'':`<div class="drh-pant drh-fsel"><select onchange="_drElegirFirma('${k}',this.value)" aria-label="Firma ${_drE(t)}">${opts(f)}</select>${ix!==undefined?`<button type="button" class="drh-fx" onclick="_drQuitarFirma(${ix})" title="Quitar esta firma">✕</button>`:''}</div>`}</div>`;}).join('')}</div>${impreso?'':`<div class="drh-pant drh-fadd"><button type="button" onclick="_drAgregarFirma()">＋ Agregar otra firma</button></div>`}`;
 
   const per=D.per;
   return`<div class="drh${impreso?' claro':''}">${cab}
@@ -460,7 +507,10 @@ function _drCss(){return`
   .drh-comed{display:flex;gap:6px;margin-top:6px}.drh-comed textarea{flex:1;resize:vertical;background:var(--bg2);border:1px solid var(--bd);border-radius:6px;color:var(--tx);font:inherit;padding:5px 7px}
   .drh-btn{background:var(--bg2);border:1px solid var(--bd);border-radius:7px;color:var(--tx);font:inherit;font-weight:700;padding:5px 11px;cursor:pointer}
   .drh-btn:hover{border-color:var(--ac)}
-  .drh-firmas{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;padding:8px 10px 4px}
+  .drh-firmas{display:grid;grid-template-columns:repeat(3,1fr);gap:24px 20px;padding:8px 10px 4px}
+  .drh-fsel{display:flex;gap:4px;justify-content:center;margin-top:4px}.drh-fsel select{max-width:230px}
+  .drh-fx{border:1px solid #ef4444;color:#ef4444;background:transparent;border-radius:6px;padding:0 7px;cursor:pointer}
+  .drh-fadd{text-align:center;padding:2px 0 8px}.drh-fadd button{border:1px dashed var(--ac,#3b82f6);color:var(--ac,#3b82f6);background:transparent;border-radius:8px;padding:5px 14px;cursor:pointer;font-weight:600}
   .drh-firma{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
   .drh-fimg{height:95px;display:flex;align-items:flex-end;justify-content:center;margin-bottom:-10px;position:relative}.drh-fimg img{max-height:95px;max-width:280px;object-fit:contain}
   .drh-fl{width:82%;border-top:1.2px solid var(--tx)}.drh-fn{font-weight:700;font-size:1.15em;min-height:1.2em;margin-top:2px}.drh-firma b{font-size:1.05em;color:var(--tx);letter-spacing:.03em}
